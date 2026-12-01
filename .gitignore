@@ -4,3 +4,6 @@ teltonika_debug.log
 rally_stopped.log
 fia_migration.php
 vendor/
+*.bak*
+*.broken*
+*.save
