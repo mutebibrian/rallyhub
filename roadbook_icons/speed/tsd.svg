@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="60" height="60">
+<rect x="2" y="2" width="56" height="56" rx="6" fill="#fff" stroke="#E87722" stroke-width="4"/>
+<text x="30" y="24" text-anchor="middle" font-family="Arial,sans-serif" font-weight="bold" font-size="12" fill="#111">TSD</text>
+<text x="30" y="40" text-anchor="middle" font-family="Arial,sans-serif" font-weight="bold" font-size="12" fill="#111">TIME</text>
+</svg>

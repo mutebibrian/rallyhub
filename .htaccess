@@ -1,0 +1,10 @@
+RewriteEngine On
+
+# Block ?delete= and ?remove= in query string
+RewriteCond %{QUERY_STRING} (delete|remove)= [NC]
+RewriteRule .* - [F,L]
+
+# Block delete_section.php and any delete_*.php files
+<FilesMatch "^delete_">
+    Require all denied
+</FilesMatch>

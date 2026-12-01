@@ -1,0 +1,7 @@
+{
+    "name": "walts/rallyhub",
+    "description": "Rally Hub Organiser",
+    "require": {
+        "mpdf/mpdf": "^8.3"
+    }
+}

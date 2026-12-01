@@ -1,0 +1,478 @@
+<?php
+require_once 'config/database.php';
+$eventId=intval($_GET['event_id']??0);
+if(!$eventId){$ev=$pdo->query("SELECT id FROM rally_events WHERE status='active' ORDER BY event_date DESC LIMIT 1")->fetch();$eventId=$ev['id']??0;}
+$event=$pdo->prepare("SELECT * FROM rally_events WHERE id=?");$event->execute([$eventId]);$event=$event->fetch();
+if(!$event)die('Event not found');
+$branding=$pdo->prepare("SELECT * FROM rally_branding WHERE event_id=?");$branding->execute([$eventId]);$branding=$branding->fetch();
+$primary=$branding['primary_color']??'#1565C0';
+$secondary=$branding['secondary_color']??'#003087';
+$champName=$branding['championship_name']??'Uganda National Rally Championship';
+$venue=$branding['venue']??$event['location'];
+$dateRange=$branding['date_range']??date('d M Y',strtotime($event['event_date']));
+$sections=$pdo->prepare("SELECT * FROM rally_sections WHERE event_id=? ORDER BY day_number,sort_order,section_code");
+$sections->execute([$eventId]);$sections=$sections->fetchAll();
+$days=[];foreach($sections as $s)$days[$s['day_number']??1][]=$s;
+$devices=$pdo->query("SELECT * FROM devices WHERE status='active' ORDER BY CAST(car_number AS UNSIGNED)")->fetchAll();
+$results=[];
+if($sections){
+    $sids=array_column($sections,'id');
+    $in=implode(',',array_fill(0,count($sids),'?'));
+
+    // ── 1. AUTO times from section_times (most accurate first) ──────────────
+    // Priority within section_times: completed > notional
+    $autoRes=$pdo->prepare("
+        SELECT st.device_id, st.section_id,
+               st.total_seconds   AS time_seconds,
+               st.penalty_seconds,
+               st.status          AS st_status,
+               st.notional_reason,
+               d.driver_name, d.co_driver, d.car_number, d.class,
+               d.car_model, d.vehicle_name, d.nationality, d.team_name
+        FROM section_times st
+        JOIN devices d ON d.id = st.device_id
+        WHERE st.event_id = ? AND st.section_id IN ($in)
+          AND st.status IN ('completed','notional','dnf','dns')
+        ORDER BY st.section_id, st.device_id,
+                 FIELD(st.status,'completed','notional','dnf','dns'),
+                 st.total_seconds ASC
+    ");
+    $autoRes->execute(array_merge([$eventId],$sids));
+    foreach($autoRes->fetchAll() as $r){
+        $sid=$r['section_id']; $did=$r['device_id'];
+        // Keep best (first) entry per device/section
+        if(isset($results[$sid][$did])) continue;
+        // Normalise status to match display logic
+        $st=$r['st_status'];
+        $r['status'] = ($st==='completed'||$st==='notional') ? 'classified' : $st;
+        $r['time_source'] = $st; // 'completed','notional','dnf','dns'
+        $results[$sid][$did]=$r;
+    }
+
+    // ── 2. MANUAL backup — only fills gaps where auto has no entry ───────────
+    $manRes=$pdo->prepare("
+        SELECT r.*, r.time_seconds, r.penalty_seconds, r.status,
+               d.driver_name, d.co_driver, d.car_number, d.class,
+               d.car_model, d.vehicle_name, d.nationality, d.team_name
+        FROM results_manual r
+        JOIN devices d ON d.id=r.device_id
+        WHERE r.event_id=? AND r.section_id IN ($in)
+    ");
+    $manRes->execute(array_merge([$eventId],$sids));
+    foreach($manRes->fetchAll() as $r){
+        $sid=$r['section_id']; $did=$r['device_id'];
+        if(!isset($results[$sid][$did])){
+            $r['time_source']='manual';
+            $results[$sid][$did]=$r;
+        }
+    }
+
+    // ── 3. RallyHub Live marshal times (rhl_ff_times) — fills remaining gaps ──
+    // rhl_sections.rally_section_id links to rally_sections.id (same as $sids)
+    $rhlRes=$pdo->prepare("
+        SELECT rs.id                AS section_id,
+               d.id                AS device_id,
+               f.car_number        AS car_number_raw,
+               CASE WHEN f.is_dnf=1 THEN NULL
+                    WHEN f.elapsed_seconds IS NOT NULL THEN f.elapsed_seconds
+                    WHEN st.start_time IS NOT NULL AND f.ff_time IS NOT NULL
+                         THEN TIMESTAMPDIFF(SECOND, st.start_time, f.ff_time)
+                    ELSE NULL
+               END AS time_seconds,
+               0                   AS penalty_seconds,
+               CASE WHEN f.is_dnf=1 THEN 'dnf' ELSE 'completed' END AS st_status,
+               COALESCE(d.driver_name, CONCAT('Car ',f.car_number)) AS driver_name,
+               d.co_driver,
+               COALESCE(d.car_number, f.car_number) AS car_number,
+               d.class, d.car_model, d.vehicle_name, d.nationality, d.team_name
+        FROM rhl_ff_times f
+        JOIN rhl_sections rhs ON rhs.id = f.section_id
+        JOIN rally_sections rs  ON rs.section_code = rhs.section_code AND rs.event_id = ?
+        LEFT JOIN devices d     ON d.car_number = f.car_number
+        LEFT JOIN rhl_start_times st ON st.section_id = f.section_id AND st.car_number = f.car_number
+        WHERE rs.id IN ($in)
+          AND f.status != 'cancelled'
+          AND (f.is_dnf=1 OR f.elapsed_seconds IS NOT NULL OR (st.start_time IS NOT NULL AND f.ff_time IS NOT NULL))
+        ORDER BY (rhs.rally_section_id = rs.id) DESC, f.car_number, f.id DESC
+    ");
+    $rhlRes->execute(array_merge([$eventId], $sids));
+    $rhlSeen=[];
+    foreach($rhlRes->fetchAll() as $r){
+        $sid=$r['section_id'];
+        // Use device id if available, else use car_number as key
+        $did=$r['device_id'] ?? ('car_'.$r['car_number_raw']);
+        $carKey=$sid.'_'.($r['device_id']??$r['car_number_raw']);
+        if(isset($rhlSeen[$carKey])) continue;
+        $rhlSeen[$carKey]=true;
+        // If no device row, build minimal info from rhl data
+        if(!$r['device_id']){
+            $r['device_id']  = 'rhl_'.$r['car_number_raw'];
+            $r['driver_name']= $r['driver_name'] ?? ('Car '.$r['car_number_raw']);
+            $r['co_driver']  = '';
+            $r['class']      = '';
+            $r['car_model']  = '';
+            $r['vehicle_name']='';
+            $r['nationality']='';
+            $r['team_name']  = '';
+        }
+        $did=$r['device_id'];
+        if(!isset($results[$sid][$did])){
+            $st=$r['st_status'];
+            $r['status']     = ($st==='completed') ? 'classified' : $st;
+            $r['time_source']= 'rhl';
+            $results[$sid][$did]=$r;
+        }
+    }
+}
+$classes=['All'];
+foreach($devices as $d){if(!empty($d['class'])&&!in_array($d['class'],$classes))$classes[]=$d['class'];}
+$selSection=intval($_GET['section_id']??($sections[0]['id']??0));
+$selClass=$_GET['class']??'All';
+$view=$_GET['view']??'stage';
+$selSec=null;foreach($sections as $s){if($s['id']==$selSection){$selSec=$s;break;}}
+function fmtT($s){if(!$s)return "--:--:--";$h=floor($s/3600);$m=floor(fmod($s,3600)/60);$sc=floor(fmod($s,60));$cs=round(fmod($s,1)*100);return $h.":".str_pad($m,2,"0",STR_PAD_LEFT).":".str_pad($sc,2,"0",STR_PAD_LEFT).".".str_pad($cs,2,"0",STR_PAD_LEFT);}
+function fmtD($s){if(!$s||$s<=0)return "";return "+".number_format($s,1);}
+function srcBadge($src){
+    if($src==='completed') return '<span class="src-badge src-auto" title="Auto-timed by system">●AUTO</span>';
+    if($src==='notional')  return '<span class="src-badge src-notional" title="Notional backup time">●NTL</span>';
+    if($src==='manual')    return '<span class="src-badge src-manual" title="Manually entered backup">✎MAN</span>';
+    if($src==='rhl')       return '<span class="src-badge src-rhl" title="RallyHub marshal time">📱RHL</span>';
+    return '';
+}
+function carLogoHtml($model,$size=28){
+    $m=strtolower(trim($model??""));
+    $first=preg_replace("/\s.*/","",trim($m));
+    $slug=preg_replace("/[^a-z0-9-]/","",$first);
+    $up=__DIR__."/uploads/logos/".$slug.".png";
+    if($slug&&file_exists($up))return "<img src=\"uploads/logos/".htmlspecialchars($slug).".png\" style=\"height:22px;width:auto;vertical-align:middle;margin-right:5px;object-fit:contain\">";
+    $brands=["subaru"=>["#003399","#fff","SUB"],"toyota"=>["#EB0A1E","#fff","TOY"],"mitsubishi"=>["#E60026","#fff","MIT"],"volkswagen"=>["#00437A","#fff","VW"],"vw"=>["#00437A","#fff","VW"],"ford"=>["#003478","#fff","FOR"],"hyundai"=>["#002C5F","#fff","HYU"],"skoda"=>["#4BA82E","#fff","SKO"],"peugeot"=>["#1A1A1A","#fff","PEU"],"suzuki"=>["#C0392B","#fff","SUZ"],"honda"=>["#CC0000","#fff","HON"],"nissan"=>["#C00","#fff","NIS"]];
+    foreach($brands as $b=>$v){if(strpos($m,$b)!==false)return "<span style=\"display:inline-block;background:{$v[0]};color:{$v[1]};font-family:Arial,sans-serif;font-weight:900;font-size:9px;padding:2px 5px;border-radius:3px;margin-right:5px;vertical-align:middle\">{$v[2]}</span>";}
+    return "<span style=\"display:inline-block;background:#555;color:#fff;font-family:Arial,sans-serif;font-weight:900;font-size:9px;padding:2px 5px;border-radius:3px;margin-right:5px;vertical-align:middle\">CAR</span>";
+}
+function flagE($code){
+    static $flags=["UG"=>"&#x1F1FA;&#x1F1EC;","KE"=>"&#x1F1F0;&#x1F1EA;","TZ"=>"&#x1F1F9;&#x1F1FF;","RW"=>"&#x1F1F7;&#x1F1FC;","ET"=>"&#x1F1EA;&#x1F1F9;","ZA"=>"&#x1F1FF;&#x1F1E6;","NG"=>"&#x1F1F3;&#x1F1EC;","GH"=>"&#x1F1EC;&#x1F1ED;","GB"=>"&#x1F1EC;&#x1F1E7;","UK"=>"&#x1F1EC;&#x1F1E7;","US"=>"&#x1F1FA;&#x1F1F8;","FR"=>"&#x1F1EB;&#x1F1F7;","DE"=>"&#x1F1E9;&#x1F1EA;","ZW"=>"&#x1F1FF;&#x1F1FC;","ZM"=>"&#x1F1FF;&#x1F1F2;","MW"=>"&#x1F1F2;&#x1F1FC;","BI"=>"&#x1F1E7;&#x1F1EE;"];
+    $c=strtoupper(trim($code??""));
+    if(!isset($flags[$c])) return "";
+    return '<span style="font-size:1.1em;margin-right:3px">'.$flags[$c].'</span>';
+}
+function driverCountry($name){$map=["walter kibande"=>"UG","kibande"=>"UG","walter"=>"UG","mubiru"=>"UG","alwi"=>"UG","kansiime"=>"UG","mutebi"=>"UG","ruparelia"=>"UG"];$k=strtolower(trim($name??""));foreach($map as $n=>$c){if(strpos($k,$n)!==false)return $c;}return "";}
+function stageRows($results,$sid,$cls){
+    $rows=$results[$sid]??[];
+    if($cls&&$cls!=="All")$rows=array_filter($rows,fn($r)=>$r["class"]===$cls);
+    usort($rows,function($a,$b){if($a["status"]!=="classified")return 1;if($b["status"]!=="classified")return -1;return($a["time_seconds"]+$a["penalty_seconds"])<=>($b["time_seconds"]+$b["penalty_seconds"]);});
+    return array_values($rows);
+}
+function overallRows($results,$sections,$devices,$cls,$selSid=0){
+    $secsToUse=[];foreach($sections as $s){$secsToUse[]=$s;if($selSid&&$s["id"]==$selSid)break;}
+    $t=[];
+    foreach($devices as $d){
+        if($cls&&$cls!=="All"&&$d["class"]!==$cls)continue;
+        $tot=0;$pen=0;$st=0;$out=false;if($selSid&&(!isset($results[$selSid][$d["id"]])||in_array($results[$selSid][$d["id"]]["status"]??"",["dnf","dns","dsq"])))continue;
+        foreach($secsToUse as $s){$r=$results[$s["id"]][$d["id"]]??null;if(!$r){$out=true;break;}$st++;if(in_array($r["status"],["dnf","dns","dsq"])){$out=true;break;}$tot+=$r["time_seconds"];$pen+=$r["penalty_seconds"];}
+        if($st>0)$t[]=array_merge($d,["total"=>$tot,"penalty"=>$pen,"grand_total"=>$tot+$pen,"stages"=>$st,"out"=>$out]);
+    }
+    usort($t,fn($a,$b)=>$a["out"]<=>$b["out"]?:$a["grand_total"]<=>$b["grand_total"]);
+    return $t;
+}
+$sRows=stageRows($results,$selSection,$selClass);
+$oRows=overallRows($results,$sections,$devices,$selClass,$selSection);
+?><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title><?=htmlspecialchars($event["event_name"])?> - Results</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+<style>
+:root{--p:<?=$primary?>;--s:<?=$secondary?>;--dark:#111318;--mist:#6B7280;--bd:#ddd;--bg:#f4f4f4;--amber:#D9831E;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);font-family:Barlow,sans-serif;font-size:14px;color:var(--dark);}
+.rh{background:#fff;border-bottom:1px solid var(--bd);}
+.hm{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;max-width:1400px;margin:0 auto;flex-wrap:wrap;gap:8px;}
+.ll img,.rl img{height:70px;object-fit:contain;}
+.ll-ph{width:80px;height:60px;background:var(--p);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:2rem;}
+.rl-ph{width:80px;height:60px;background:var(--s);border-radius:8px;display:flex;align-items:center;justify-content:center;font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:0.8rem;color:#fff;text-align:center;line-height:1.3;padding:4px;}
+.hc{text-align:center;flex:1;padding:0 10px;min-width:200px;}
+.cn{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:0.78rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--mist);margin-bottom:2px;}
+.en{font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:1.7rem;line-height:1;color:var(--dark);margin-bottom:3px;}
+.es{font-size:0.78rem;color:var(--mist);}
+.ntabs{background:#fff;border-bottom:2px solid var(--bd);display:flex;justify-content:center;gap:2px;overflow-x:auto;padding:0 8px;scrollbar-width:none;}
+.ntabs::-webkit-scrollbar{display:none;}
+.ntab{padding:8px 12px;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:0.76rem;text-transform:uppercase;color:var(--mist);text-decoration:none;border-bottom:3px solid transparent;white-space:nowrap;margin-bottom:-2px;}
+.ntab:hover{color:var(--dark);}
+.ntab.act{color:var(--p);border-bottom-color:var(--p);}
+.ntab.live{background:var(--p);color:#fff;border-radius:4px 4px 0 0;border-bottom:none;margin-bottom:0;}
+.snav{background:#fff;border-bottom:1px solid var(--bd);padding:5px 0;text-align:center;}
+.srow{display:flex;align-items:center;justify-content:center;gap:3px;flex-wrap:wrap;padding:2px 8px;}
+.ll2{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:0.68rem;color:var(--mist);text-transform:uppercase;margin-right:3px;white-space:nowrap;}
+.sb{padding:3px 7px;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:0.68rem;border-radius:3px;background:#f0f0f0;color:#555;text-decoration:none;border:1px solid #ddd;white-space:nowrap;}
+.sb:hover{background:#e0e0e0;}
+.sb.act{background:var(--p);color:#fff;border-color:var(--p);}
+.sb.done{background:#dcfce7;color:#166534;border-color:#166534;}
+.cf{background:#fff;border-bottom:1px solid var(--bd);padding:5px;display:flex;justify-content:center;gap:3px;flex-wrap:wrap;}
+.cb{padding:3px 10px;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:0.7rem;border-radius:3px;background:#f5f5f5;color:#555;text-decoration:none;border:1px solid #ddd;}
+.cb:hover{background:#e8e8e8;}
+.cb.act{background:var(--p);color:#fff;border-color:var(--p);}
+.ro{max-width:1400px;margin:0 auto;padding:12px 12px;}
+.rg{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+@media(max-width:800px){.rg{grid-template-columns:1fr;}}
+.rp{background:#fff;border:1px solid var(--bd);border-radius:4px;}
+.ph{background:#003087;color:#fff;padding:8px 12px;}
+.pt{font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.85rem;text-transform:uppercase;}
+table.rt{width:100%;border-collapse:collapse;}
+.rt th{background:#e8eef8;color:#003087;padding:6px 8px;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.65rem;text-transform:uppercase;border-bottom:2px solid #c8d4e8;text-align:left;}
+.rt td{padding:5px 8px;vertical-align:middle;}
+tr.dr td{padding:5px 8px 2px;border-bottom:none;}
+tr.cr td{padding:1px 8px 5px;border-bottom:1px solid #f0f0f0;font-size:0.74rem;color:var(--mist);}
+.rt tr:hover td{background:#f9f9f9;}
+.pn{font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:1rem;width:26px;text-align:center;}
+.pn.p1{color:var(--p);}
+.cn2{display:inline-block;background:var(--dark);color:#fff;font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:0.72rem;border-radius:2px;padding:1px 5px;min-width:22px;text-align:center;}
+.dn{font-weight:600;font-size:0.84rem;}
+.cls{display:inline-block;padding:1px 5px;border-radius:2px;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.63rem;text-transform:uppercase;}
+.cls-RC2,.cls-RC1{background:#dbeafe;color:#1d4ed8;}
+.cls-RC3{background:#fef3c7;color:#92400e;}
+.cls-RC4{background:#fee2e2;color:#991b1b;}
+.cls-NRC,.cls-NRC2{background:#dcfce7;color:#166534;}
+.cls-NRC3{background:#f3f4f6;color:#374151;}
+.cls-National{background:#f3e8ff;color:#6b21a8;}
+.tv{font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.92rem;}
+.tv.b{color:var(--p);}
+.spd{font-size:0.7rem;color:var(--mist);}
+.pen{font-size:0.62rem;background:#fef3c7;color:#92400e;padding:1px 3px;border-radius:2px;margin-left:2px;}
+.dv{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:0.8rem;color:var(--mist);}
+.dnf{font-family:"Barlow Condensed",sans-serif;font-weight:900;color:#dc2626;}
+.nr{text-align:center;padding:24px;color:var(--mist);}
+.ab{background:#f8f8f8;border-bottom:1px solid var(--bd);padding:4px 16px;text-align:right;font-size:0.7rem;}
+.ab a{color:var(--mist);text-decoration:none;}
+/* ── Source badges ── */
+.src-badge{display:inline-block;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.58rem;padding:1px 4px;border-radius:3px;letter-spacing:0.04em;vertical-align:middle;margin-left:3px;}
+.src-auto{background:#dcfce7;color:#166534;border:1px solid #bbf7d0;}
+.src-notional{background:#fef3c7;color:#92400e;border:1px solid #fde68a;}
+.src-manual{background:#f3f4f6;color:#374151;border:1px solid #d1d5db;}
+.src-rhl{background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd;}
+/* ── Legend ── */
+.src-legend{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:4px 12px;background:#fafafa;border-bottom:1px solid var(--bd);font-size:0.68rem;color:var(--mist);justify-content:center;}
+@media(max-width:600px){
+.hm{padding:8px 10px;}
+.ll img,.rl img{height:45px;}
+.ll-ph,.rl-ph{width:50px;height:45px;}
+.en{font-size:1.15rem;}
+.ntab{padding:6px 8px;font-size:0.68rem;}
+.sb{padding:2px 5px;font-size:0.62rem;}
+.ro{padding:8px 6px;}
+.rt th{padding:4px 5px;font-size:0.58rem;}
+.rt td{padding:3px 5px;font-size:0.76rem;}
+.rg{grid-template-columns:1fr;}
+}
+@media(max-width:700px){
+.hm{flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:space-between;padding:8px 10px;gap:4px;}
+.ll img,.rl img{height:40px;}
+.ll-ph,.rl-ph{width:45px;height:38px;font-size:1.4rem;}
+.en{font-size:1.2rem;}
+.es{font-size:0.72rem;}
+.cn{font-size:0.7rem;}
+.ntabs{gap:0;padding:0 4px;}
+.ntab{padding:7px 10px;font-size:0.7rem;}
+.snav{padding:4px 0;}
+.srow{gap:3px;padding:3px 6px;}
+.sb{padding:3px 7px;font-size:0.65rem;}
+.ll2{font-size:0.62rem;}
+.cf{padding:4px;gap:3px;}
+.cb{padding:3px 8px;font-size:0.67rem;}
+.ro{padding:6px 4px;}
+.rg{grid-template-columns:1fr;gap:8px;}
+.rp{border-radius:4px;}
+.ph{padding:7px 10px;}
+.pt{font-size:0.8rem;}
+.rt th{padding:4px 5px;font-size:0.6rem;white-space:nowrap;}
+.rt td{padding:4px 5px;font-size:0.78rem;}
+tr.dr td{padding:4px 5px 2px;}
+tr.cr td{padding:1px 5px 4px;font-size:0.68rem;}
+.pn{font-size:0.9rem;width:22px;}
+.cn2{font-size:0.65rem;padding:1px 4px;}
+.dn{font-size:0.78rem;}
+.tv{font-size:0.85rem;}
+.spd{font-size:0.65rem;}
+.rt th:last-child,.rt td:last-child{display:none;}
+.rt td:nth-child(4){max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+}
+@media(max-width:420px){
+.en{font-size:1.05rem;}
+.ntab{padding:6px 7px;font-size:0.65rem;}
+.ll img,.rl img{height:32px;}
+.rt th,.rt td{padding:3px 4px;font-size:0.62rem;}
+.tv{font-size:0.8rem;}
+.hc{flex:1;text-align:center;padding:0 4px;min-width:0;}
+}
+</style>
+<script>
+// Auto-refresh results every 15 seconds
+(function(){
+  var INTERVAL = 15000;
+  var countdown = INTERVAL / 1000;
+  var badge = document.createElement('div');
+  badge.style.cssText = 'position:fixed;bottom:12px;right:12px;background:rgba(0,0,0,0.65);color:#f5c842;font-size:11px;padding:4px 10px;border-radius:20px;z-index:9999;font-family:monospace;pointer-events:none;';
+  document.addEventListener('DOMContentLoaded', function(){ document.body.appendChild(badge); });
+  setInterval(function(){
+    countdown--;
+    badge.textContent = '⟳ Refreshing in ' + countdown + 's';
+    if(countdown <= 0){ location.reload(); }
+  }, 1000);
+  badge.textContent = '⟳ Refreshing in ' + countdown + 's';
+})();
+</script>
+</head>
+<body>
+<div class="rh">
+<div class="hm">
+<div class="ll"><?php if(!empty($branding["logo_path"])&&file_exists(__DIR__."/uploads/".$branding["logo_path"])):?><img src="uploads/<?=htmlspecialchars($branding["logo_path"])?>" alt=""><?php else:?><div class="ll-ph">&#x1F3C1;</div><?php endif;?></div>
+<div class="hc">
+<div class="cn"><?=htmlspecialchars($champName)?></div>
+<div class="en"><?=htmlspecialchars($event["event_name"])?></div>
+<div class="es"><?=htmlspecialchars($venue)?> &nbsp;<?=htmlspecialchars($dateRange)?></div>
+</div>
+<div class="rl"><?php if(!empty($branding["championship_logo_path"])&&file_exists(__DIR__."/uploads/".$branding["championship_logo_path"])):?><img src="uploads/<?=htmlspecialchars($branding["championship_logo_path"])?>" alt=""><?php else:?><div class="rl-ph">UG NRC 2026</div><?php endif;?></div>
+</div>
+<div class="ntabs">
+<a class="ntab live">&#x25CF; Live</a>
+<a class="ntab <?=$view==="stage"?"act":""?>" href="?event_id=<?=$eventId?>&view=stage&section_id=<?=$selSection?>&class=<?=$selClass?>">Stage Results</a>
+<a class="ntab <?=$view==="overall"?"act":""?>" href="?event_id=<?=$eventId?>&view=overall&class=<?=$selClass?>">Result All SS</a>
+</div>
+<div class="snav">
+<?php foreach($days as $dn=>$ds):?>
+<div class="srow">
+<span class="ll2">Leg<?=$dn?></span>
+<?php foreach($ds as $s):$done=!empty($results[$s["id"]]);?>
+<a href="?event_id=<?=$eventId?>&view=stage&section_id=<?=$s["id"]?>&class=<?=$selClass?>" class="sb <?=$s["id"]==$selSection?"act":($done?"done":"")?>">
+<?=htmlspecialchars($s["section_code"]??"SS")?>
+</a>
+<?php endforeach;?>
+</div>
+<?php endforeach;?>
+</div>
+<div class="cf">
+<?php foreach($classes as $cl):?>
+<a href="?event_id=<?=$eventId?>&view=<?=$view?>&section_id=<?=$selSection?>&class=<?=urlencode($cl)?>" class="cb <?=$selClass===$cl?"act":""?>"><?=htmlspecialchars($cl)?></a>
+<?php endforeach;?>
+</div>
+<!-- Time source legend -->
+<div class="src-legend">
+  <span><span class="src-badge src-auto">●AUTO</span> System-timed</span>
+  <span><span class="src-badge src-notional">●NTL</span> Notional backup</span>
+  <span><span class="src-badge src-manual">✎MAN</span> Manual entry</span>
+  <span><span class="src-badge src-rhl">📱RHL</span> Marshal app</span>
+</div>
+</div>
+<?php if(isset($_GET["admin"])&&$_GET["admin"]==="1"):?><div class="ab"><a href="results_entry.php?event_id=<?=$eventId?>">&#x270F; Admin Entry</a> &nbsp;|&nbsp; <a href="logo_upload.php">&#x1F3F7; Car Logos</a></div><?php endif;?>
+<div class="ro">
+<?php if($view==="stage"):?>
+<div class="rg">
+<div class="rp">
+<div class="ph"><div class="pt">Results for <?=htmlspecialchars($selSec["section_code"]??"SS")?> <?=htmlspecialchars($selSec["section_name"]??"")?> (<?=number_format($selSec["distance_km"]??0,2)?> km)</div></div>
+<?php if(empty($sRows)):?><div class="nr">No results yet for this stage</div>
+<?php else:?>
+<table class="rt">
+<thead><tr><th>Pos</th><th>Drivers</th><th>Class</th><th>Car/Team</th><th>Time</th><th>Diff</th></tr></thead>
+<tbody>
+<?php
+$_classRows=array_values(array_filter($sRows,fn($r)=>$r["status"]==="classified"));
+$_dnfRows=array_values(array_filter($sRows,fn($r)=>$r["status"]!=="classified"));
+$_prevSids=[];foreach($sections as $_s){if($_s["id"]==$selSection)break;$_prevSids[]=$_s["id"];}
+$ld=null;$p=0;foreach($_classRows as $r):
+$_isRestart=!empty($_prevSids)&&(function()use($results,$_prevSids,$r){foreach($_prevSids as $ps){$rx=$results[$ps][$r["device_id"]]??null;if($rx&&in_array($rx["status"],["dnf","dns","dsq"]))return true;}return false;})();
+$p++;$tot=$r["time_seconds"]+$r["penalty_seconds"];
+if($p===1)$ld=$tot;
+$df=$p>1?$tot-$ld:null;
+$spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/($r["time_seconds"]/3600),1):null;
+?>
+<tr class="dr">
+<td rowspan="2"><div class="pn <?=$p===1?"p1":""?>"><?=$p?></div></td>
+<td><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span> <span class="dn"><?=flagE($r["nationality"]??"")?><?=htmlspecialchars($r["driver_name"])?></span></td>
+<td rowspan="2"><span class="cls cls-<?=htmlspecialchars($r["class"]??"NRC")?>"><?=htmlspecialchars($r["class"]??"")?></span></td>
+<td style="font-size:0.8rem;font-weight:600"><?=carLogoHtml($r["car_model"]??$r["vehicle_name"]??"")?><?=htmlspecialchars($r["car_model"]??$r["vehicle_name"]??"")?></td>
+<td rowspan="2"><div class="tv <?=$p===1?"b":""?>"><?=fmtT($tot)?><?php if($r["penalty_seconds"]>0):?><span class="pen">+<?=$r["penalty_seconds"]?>s</span><?php endif;?><?=srcBadge($r["time_source"]??"")?><?php if($_isRestart??false):?><span class="src-badge" style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;margin-left:3px">&#8629;RESTART</span><?php endif;?></div><?php if($spd):?><div class="spd"><?=$spd?>km/h</div><?php endif;?></td>
+<td rowspan="2" class="dv"><?=$df?fmtD($df):""?></td>
+</tr>
+<tr class="cr">
+<td><?php if(!empty($r["co_driver"])):?><span class="cn2" style="background:#555"><?=intval($r["car_number"])?></span> <span><?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></td>
+<td style="font-size:0.7rem;font-weight:600;text-transform:uppercase;color:var(--mist)"><?=htmlspecialchars($r["team_name"]??"")?></td>
+</tr>
+<?php endforeach;?>
+</tbody></table>
+<?php if(!empty($_dnfRows??[])):?>
+<div style="margin-top:10px;border:1px solid #fee2e2;border-radius:4px;overflow:hidden">
+<div style="background:#7f1d1d;color:#fff;padding:6px 12px"><div class="pt">&#x26A0; Did Not Finish / Did Not Start</div></div>
+<table class="rt">
+<thead><tr><th>#</th><th>Driver</th><th>Class</th><th>Car / Team</th><th>Status</th></tr></thead>
+<tbody>
+<?php foreach($_dnfRows as $_dr):?>
+<tr class="dr">
+<td><span class="cn2"><?=htmlspecialchars($_dr["car_number"])?></span></td>
+<td class="dn"><?=flagE($_dr["nationality"]??"")?><?=htmlspecialchars($_dr["driver_name"]??"")?></td>
+<td><span class="cls cls-<?=htmlspecialchars($_dr["class"]??"NRC")?>"><?=htmlspecialchars($_dr["class"]??"")?></span></td>
+<td style="font-size:0.8rem"><?=carLogoHtml($_dr["car_model"]??$_dr["vehicle_name"]??"")?><?=htmlspecialchars($_dr["car_model"]??$_dr["vehicle_name"]??"")?></td>
+<td><span class="dnf"><?=strtoupper($_dr["status"])?></span></td>
+</tr>
+<?php endforeach;?>
+</tbody></table>
+</div>
+<?php endif;?>
+<?php endif;?>
+</div>
+<div class="rp">
+<div class="ph"><div class="pt">Overall after <?=htmlspecialchars($selSec["section_code"]??"SS")?></div></div>
+<?php if(empty($oRows)):?><div class="nr">No standings yet</div>
+<?php else:?>
+<table class="rt">
+<thead><tr><th>Pos</th><th>Drivers</th><th>Class</th><th>Car/Team</th><th>Pen</th><th>Total</th><th>Diff</th></tr></thead>
+<tbody>
+<?php $ol=null;$op=0;foreach($oRows as $r):$op++;if($op===1)$ol=$r["grand_total"];$df2=$op>1?$r["grand_total"]-$ol:null;?>
+<tr class="dr">
+<td rowspan="2"><div class="pn <?=$op===1?"p1":""?>"><?=$op?></div></td>
+<td><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span> <span class="dn"><?=flagE($r["nationality"]??"")?><?=htmlspecialchars($r["driver_name"])?></span></td>
+<td rowspan="2"><span class="cls cls-<?=htmlspecialchars($r["class"]??"NRC")?>"><?=htmlspecialchars($r["class"]??"")?></span></td>
+<td style="font-size:0.8rem;font-weight:600"><?=htmlspecialchars($r["car_model"]??"")?></td>
+<td rowspan="2"><?=$r["penalty"]>0?"<span class='pen'>+".intval($r["penalty"])."s</span>":"-"?></td>
+<td rowspan="2"><div class="tv <?=$op===1?"b":""?>"><?=fmtT($r["grand_total"])?></div></td>
+<td rowspan="2" class="dv"><?=$df2?fmtD($df2):""?></td>
+</tr>
+<tr class="cr">
+<td><?php if(!empty($r["co_driver"])):?><span class="cn2" style="background:#555"><?=intval($r["car_number"])?></span> <span><?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></td>
+<td style="font-size:0.7rem;font-weight:600;text-transform:uppercase;color:var(--mist)"><?=htmlspecialchars($r["team_name"]??"")?></td>
+</tr>
+<?php endforeach;?>
+</tbody></table>
+<?php endif;?>
+</div>
+</div>
+<?php else:?>
+<div class="rp">
+<div class="ph"><div class="pt">Result All SS - <?=htmlspecialchars($event["event_name"])?></div></div>
+<?php if(empty($oRows)):?><div class="nr">No standings yet</div>
+<?php else:?>
+<table class="rt">
+<thead><tr><th>Pos</th><th>Drivers</th><th>Class</th><th>Car/Team</th><th>Penalties</th><th>Total</th><th>Diff</th></tr></thead>
+<tbody>
+<?php $ol2=null;$op2=0;foreach($oRows as $r):$op2++;if($op2===1)$ol2=$r["grand_total"];$df3=$op2>1?$r["grand_total"]-$ol2:null;?>
+<tr class="dr">
+<td rowspan="2"><div class="pn <?=$op2===1?"p1":""?>"><?=$op2?></div></td>
+<td><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span> <span class="dn"><?=flagE($r["nationality"]??"")?><?=htmlspecialchars($r["driver_name"])?></span></td>
+<td rowspan="2"><span class="cls cls-<?=htmlspecialchars($r["class"]??"NRC")?>"><?=htmlspecialchars($r["class"]??"")?></span></td>
+<td style="font-size:0.8rem;font-weight:600"><?=htmlspecialchars($r["car_model"]??"")?></td>
+<td rowspan="2"><?=$r["penalty"]>0?"<span class='pen'>+".intval($r["penalty"])."s</span>":"-"?></td>
+<td rowspan="2"><div class="tv <?=$op2===1?"b":""?>"><?=fmtT($r["grand_total"])?></div></td>
+<td rowspan="2" class="dv"><?=$df3?fmtD($df3):""?></td>
+</tr>
+<tr class="cr">
+<td><?php if(!empty($r["co_driver"])):?><span class="cn2" style="background:#555"><?=intval($r["car_number"])?></span> <span><?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></td>
+<td style="font-size:0.7rem;font-weight:600;text-transform:uppercase;color:var(--mist)"><?=htmlspecialchars($r["team_name"]??"")?></td>
+</tr>
+<?php endforeach;?>
+</tbody></table>
+<?php endif;?>
+</div>
+<?php endif;?>
+</div>
+</body></html>

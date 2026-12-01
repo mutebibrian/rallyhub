@@ -1,0 +1,579 @@
+<?php
+require_once 'config/database.php';
+$eventId=intval($_GET['event_id']??0);
+if(!$eventId){$ev=$pdo->query("SELECT id FROM rally_events WHERE status='active' ORDER BY event_date DESC LIMIT 1")->fetch();$eventId=$ev['id']??0;}
+$event=$pdo->prepare("SELECT * FROM rally_events WHERE id=?");$event->execute([$eventId]);$event=$event->fetch();
+if(!$event)die('Event not found');
+$branding=$pdo->prepare("SELECT * FROM rally_branding WHERE event_id=?");$branding->execute([$eventId]);$branding=$branding->fetch();
+$primary=$branding['primary_color']??'#1565C0';
+$secondary=$branding['secondary_color']??'#003087';
+$champName=$branding['championship_name']??'Uganda National Rally Championship';
+$venue=$branding['venue']??$event['location'];
+$dateRange=$branding['date_range']??date('d M Y',strtotime($event['event_date']));
+$sections=$pdo->prepare("SELECT * FROM rally_sections WHERE event_id=? ORDER BY day_number,sort_order,section_code");
+$sections->execute([$eventId]);$sections=$sections->fetchAll();
+$days=[];foreach($sections as $s)$days[$s['day_number']??1][]=$s;
+$devices=$pdo->query("SELECT * FROM devices WHERE status='active' ORDER BY CAST(car_number AS UNSIGNED)")->fetchAll();
+$results=[];
+if($sections){
+    $sids=array_column($sections,'id');
+    $in=implode(',',array_fill(0,count($sids),'?'));
+
+    // -- 1. AUTO times from section_times (most accurate first) --------------
+    // Priority within section_times: completed > notional
+    $autoRes=$pdo->prepare("
+        SELECT st.device_id, st.section_id,
+               st.total_seconds   AS time_seconds,
+               st.penalty_seconds,
+               st.status          AS st_status,
+               st.notional_reason,
+               d.driver_name, d.co_driver, d.car_number, d.class,
+               d.car_model, d.vehicle_name, d.nationality, d.team_name
+        FROM section_times st
+        JOIN devices d ON d.id = st.device_id
+        WHERE st.event_id = ? AND st.section_id IN ($in)
+          AND st.status IN ('completed','notional','dnf','dns')
+        ORDER BY st.section_id, st.device_id,
+                 FIELD(st.status,'completed','notional','dnf','dns'),
+                 st.total_seconds ASC
+    ");
+    $autoRes->execute(array_merge([$eventId],$sids));
+    foreach($autoRes->fetchAll() as $r){
+        $sid=$r['section_id']; $did=$r['device_id'];
+        if(isset($results[$sid][$did])) continue;
+        $st=$r['st_status'];
+        $r['status'] = ($st==='completed'||$st==='notional') ? 'classified' : $st;
+        $r['time_source'] = $st;
+        $results[$sid][$did]=$r;
+    }
+
+    // -- 2. MANUAL backup — only fills gaps where auto has no entry ----------
+    $manRes=$pdo->prepare("
+        SELECT r.*, r.time_seconds, r.penalty_seconds, r.status,
+               d.driver_name, d.co_driver, d.car_number, d.class,
+               d.car_model, d.vehicle_name, d.nationality, d.team_name
+        FROM results_manual r
+        JOIN devices d ON d.id=r.device_id
+        WHERE r.event_id=? AND r.section_id IN ($in)
+    ");
+    $manRes->execute(array_merge([$eventId],$sids));
+    foreach($manRes->fetchAll() as $r){
+        $sid=$r['section_id']; $did=$r['device_id'];
+        if(!isset($results[$sid][$did])){
+            $r['time_source']='manual';
+            $results[$sid][$did]=$r;
+        }
+    }
+
+    // -- 3. RallyHub Live marshal times (rhl_ff_times) — fills remaining gaps --
+    $rhlRes=$pdo->prepare("
+        SELECT rs.id                AS section_id,
+               d.id                AS device_id,
+               f.car_number        AS car_number_raw,
+               CASE WHEN f.is_dnf=1 THEN NULL
+                    WHEN f.elapsed_seconds IS NOT NULL THEN f.elapsed_seconds
+                    WHEN st.start_time IS NOT NULL AND f.ff_time IS NOT NULL
+                         THEN TIMESTAMPDIFF(SECOND, st.start_time, f.ff_time)
+                    ELSE NULL
+               END AS time_seconds,
+               0                   AS penalty_seconds,
+               CASE WHEN f.is_dnf=1 THEN 'dnf' ELSE 'completed' END AS st_status,
+               COALESCE(d.driver_name, CONCAT('Car ',f.car_number)) AS driver_name,
+               d.co_driver,
+               COALESCE(d.car_number, f.car_number) AS car_number,
+               d.class, d.car_model, d.vehicle_name, d.nationality, d.team_name
+        FROM rhl_ff_times f
+        JOIN rhl_sections rhs ON rhs.id = f.section_id
+        JOIN rally_sections rs  ON rs.id = rhs.rally_section_id AND rs.event_id = ?
+        LEFT JOIN devices d     ON d.car_number = f.car_number
+        LEFT JOIN rhl_start_times st ON st.section_id = f.section_id AND st.car_number = f.car_number
+        WHERE rs.id IN ($in)
+          AND f.status != 'cancelled'
+          AND (f.is_dnf=1 OR f.elapsed_seconds IS NOT NULL OR (st.start_time IS NOT NULL AND f.ff_time IS NOT NULL))
+        ORDER BY (rhs.rally_section_id = rs.id) DESC, f.car_number, f.id DESC
+    ");
+    $rhlRes->execute(array_merge([$eventId], $sids));
+    $rhlSeen=[];
+    foreach($rhlRes->fetchAll() as $r){
+        $sid=$r['section_id'];
+        $did=$r['device_id'] ?? ('car_'.$r['car_number_raw']);
+        $carKey=$sid.'_'.($r['device_id']??$r['car_number_raw']);
+        if(isset($rhlSeen[$carKey])) continue;
+        $rhlSeen[$carKey]=true;
+        if(!$r['device_id']){
+            $r['device_id']  = 'rhl_'.$r['car_number_raw'];
+            $r['driver_name']= $r['driver_name'] ?? ('Car '.$r['car_number_raw']);
+            $r['co_driver']  = '';
+            $r['class']      = '';
+            $r['car_model']  = '';
+            $r['vehicle_name']='';
+            $r['nationality']='';
+            $r['team_name']  = '';
+        }
+        $did=$r['device_id'];
+        if(!isset($results[$sid][$did])){
+            $st=$r['st_status'];
+            $r['status']     = ($st==='completed') ? 'classified' : $st;
+            $r['time_source']= 'rhl';
+            $results[$sid][$did]=$r;
+        }
+    }
+}
+$classes=['All'];
+foreach($devices as $d){if(!empty($d['class'])&&!in_array($d['class'],$classes))$classes[]=$d['class'];}
+$selSection=intval($_GET['section_id']??($sections[0]['id']??0));
+$selClass=$_GET['class']??'All';
+$view=$_GET['view']??'stage';
+$selSec=null;foreach($sections as $s){if($s['id']==$selSection){$selSec=$s;break;}}
+function fmtT($s){if(!$s)return "--:--:--";$h=floor($s/3600);$m=floor(fmod($s,3600)/60);$sc=floor(fmod($s,60));$cs=round(fmod($s,1)*100);return $h.":".str_pad($m,2,"0",STR_PAD_LEFT).":".str_pad($sc,2,"0",STR_PAD_LEFT).".".str_pad($cs,2,"0",STR_PAD_LEFT);}
+function fmtD($s){if(!$s||$s<=0)return "";return "+".number_format($s,1);}
+function srcBadge($src){
+    if($src==='completed') return '<span class="src-badge src-auto" title="Auto-timed by system"></span>';
+    if($src==='notional')  return '<span class="src-badge src-ntl"  title="Notional backup time"></span>';
+    if($src==='manual')    return '<span class="src-badge src-man"  title="Manually entered backup"></span>';
+    if($src==='rhl')       return '<span class="src-badge src-rhl"  title="RallyHub marshal time"></span>';
+    return '';
+}
+function carLogoHtml($model,$size=28){
+    $m=strtolower(trim($model??""));
+    if(!$m)return "";
+    $first=preg_replace("/\s.*/","",trim($m));
+    $slug=preg_replace("/[^a-z0-9-]/","",$first);
+    // 1. Local uploaded logo takes priority
+    $up=__DIR__."/uploads/logos/".$slug.".png";
+    if($slug&&file_exists($up))return "<img src=\"uploads/logos/".htmlspecialchars($slug).".png\" style=\"height:22px;width:52px;vertical-align:middle;margin-right:4px;object-fit:contain\" alt=\"".htmlspecialchars($slug)."\">";
+    // 2. Wikimedia Commons logos for known brands
+    $wikiLogos=[
+        "subaru"    =>"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAQCAYAAABk1z2tAAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAAyFpVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADw/eHBhY2tldCBiZWdpbj0i77u/IiBpZD0iVzVNME1wQ2VoaUh6cmVTek5UY3prYzlkIj8+IDx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IkFkb2JlIFhNUCBDb3JlIDUuNS1jMDE0IDc5LjE1MTQ4MSwgMjAxMy8wMy8xMy0xMjowOToxNSAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczp4bXBNTT0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL21tLyIgeG1sbnM6c3RSZWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9zVHlwZS9SZXNvdXJjZVJlZiMiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIENDIChXaW5kb3dzKSIgeG1wTU06SW5zdGFuY2VJRD0ieG1wLmlpZDoxMTBCOUUyMzQxRkUxMUUzOEU2MUUxMDBERkIyRUVENiIgeG1wTU06RG9jdW1lbnRJRD0ieG1wLmRpZDoxMTBCOUUyNDQxRkUxMUUzOEU2MUUxMDBERkIyRUVENiI+IDx4bXBNTTpEZXJpdmVkRnJvbSBzdFJlZjppbnN0YW5jZUlEPSJ4bXAuaWlkOjExMEI5RTIxNDFGRTExRTM4RTYxRTEwMERGQjJFRUQ2IiBzdFJlZjpkb2N1bWVudElEPSJ4bXAuZGlkOjExMEI5RTIyNDFGRTExRTM4RTYxRTEwMERGQjJFRUQ2Ii8+IDwvcmRmOkRlc2NyaXB0aW9uPiA8L3JkZjpSREY+IDwveDp4bXBtZXRhPiA8P3hwYWNrZXQgZW5kPSJyIj8+LeU+sQAABmtJREFUeNqUVmtvY1cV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",
+        "toyota"    =>"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAYAAAD/Rn+7AAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAAyFpVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADw/eHBhY2tldCBiZWdpbj0i77u/IiBpZD0iVzVNME1wQ2VoaUh6cmVTek5UY3prYzlkIj8+IDx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IkFkb2JlIFhNUCBDb3JlIDUuNS1jMDE0IDc5LjE1MTQ4MSwgMjAxMy8wMy8xMy0xMjowOToxNSAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczp4bXBNTT0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL21tLyIgeG1sbnM6c3RSZWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9zVHlwZS9SZXNvdXJjZVJlZiMiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIENDIChXaW5kb3dzKSIgeG1wTU06SW5zdGFuY2VJRD0ieG1wLmlpZDpBQkY3QzEwOTQxRjUxMUUzODMxQ0M4NTlENEI3NDA1QSIgeG1wTU06RG9jdW1lbnRJRD0ieG1wLmRpZDpBQkY3QzEwQTQxRjUxMUUzODMxQ0M4NTlENEI3NDA1QSI+IDx4bXBNTTpEZXJpdmVkRnJvbSBzdFJlZjppbnN0YW5jZUlEPSJ4bXAuaWlkOkFCRjdDMTA3NDFGNTExRTM4MzFDQzg1OUQ0Qjc0MDVBIiBzdFJlZjpkb2N1bWVudElEPSJ4bXAuZGlkOkFCRjdDMTA4NDFGNTExRTM4MzFDQzg1OUQ0Qjc0MDVBIi8+IDwvcmRmOkRlc2NyaXB0aW9uPiA8L3JkZjpSREY+IDwveDp4bXBtZXRhPiA8P3hwYWNrZXQgZW5kPSJyIj8+lfD07AAACKVJREFUeNqclllsHPUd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",
+        "mitsubishi"=>"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAYAAAD/Rn+7AAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAABH9JREFUeNqslmtoHFUUx//3zmN3u3ltNo3m5aON1tYo9fHFVm2wWEuwhJJCoUlbPwi1RVT6pQEbqBVFEWJrMVArFWOsTZpUgoTUGLURsUmhxCRVhDa2kibrJjTZJLuzu/O41zu7IWxsk93ADhyGGe7jd885/3Mu4Zwj2ePnkaRjQGTA58/NHJ9wqfcVjXJdTzpFuaco+bKpAI5bRpJVAJkqCO2r3a/8dbMw68LJOmYygLElp2Vke5PuLSOFx+RLA0qSAnRdWGN+1rbVQoTifHe5VF11UcxcGjCFvVPy4L9YClACZRaMF2re1XsurSfiWyku8Tl+P3fQ8OYEYS4OWSC7k+5NU/GgpEUWNTsEvP37Z/SePgHnFF8q9FvDBeFTrRWAA9DZ4pYuD/qDgUWyXAHx+bMiG/Z+yHyjxeJH7DcXoZVpzqz78ulD5pOPjUC/ewTyHY70eDA7MH1Xy4mEwU80Vpq+6/Nwcc0oMJkvM3q4vkbRTUgCUIrqd1gqT4oiSTwSictW5B0xTJCyNcMErpjfYv/nfMgFpHNj2TXP9Bi4SAVCaVzVicrOWpcmkVjBudEELKKDSyLXHDYUEyekYK/X7o982lRB4J7DC8O9acOVlWffP8INS6SlDGtWg+nJhu71gLO4cHJodnpCTE0jboSDDt+E+d5x4FIvYJgxyMzXdrYRZ8E0YmpnYlEnJ+8caJ28txC3vV7cvvo3plq7YIQMRIRwdOFNnUophTglwIWSpuD/jMJq+Ao40wJqadDLnhhfcfSVcwxR4T0NGXu3dZJNz1/VrvsQbmyH9vV3MIMh0WwkkQR83tKWg3Zo599EnMnpFJuJ0P7aj+iYH/JLz8K5e1uH0tz9HEYm8vgHb52xfugGvu0CsRWsyCBC8fH85cvyR2qAc2WCCDhiMRVaOA+yzG1g/ucN6IPXwFaVROTyx7uZ2+0NN3eA9w0UElUVOSEOJPoyD8xSHoqKekVDaQd0TE2Ig4u9ctwINXdUsqbOPRwuPbEZWwiq8paN/axo5SQ7eqJJSEBP9JYJTSWByI+OLz46Zi0js1K7LOgRUJlA/mMoP/D0vo+hT2UtPBsTiISrvzS+rRbkjwcfqjrOMeO+cwyQ23XycPTFzQNM9Pd8oqRHJFx1glMHtE9aqrjuz4oXZTJvXGjTteflTtdT64as0tV+qf7AWS4EkzjG7tkMOqbrGqq5GSUWQfpUbA+yunvW65+3VcSLcgK8CK6E3JDn4K72bFH/VMzA/Wpll1T6yC2RfP+7lblg9l1ey+pPbc9IctNZHmB0khh1x3bxWJ2jCUq03wLqze0d2urisUAkCpWH4Mp0aM7a6hYWg0gca3cYFdFDp3es+G0wP22A+jed5UZv71o7TDakfRmw30zUPOXhR0ekI2+cn8kogOYphCnyKspFG9xddVHauvkKRzBhThzYwFjmVMOXO9Imktmffi61bvg8lNIFceGmJSmrSnzO0gdGeVQUaVGIJ+8vFq2QxgqENDjklfv6H6Syai2Yxzg1HNTMq9k5kGzv/wQYADyRG2jobcINAAAAAElFTkSuQmCC",
+        "volkswagen"=>"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAYAAAD/Rn+7AAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAAyFpVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADw/eHBhY2tldCBiZWdpbj0i77u/IiBpZD0iVzVNME1wQ2VoaUh6cmVTek5UY3prYzlkIj8+IDx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IkFkb2JlIFhNUCBDb3JlIDUuNS1jMDE0IDc5LjE1MTQ4MSwgMjAxMy8wMy8xMy0xMjowOToxNSAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczp4bXBNTT0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL21tLyIgeG1sbnM6c3RSZWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9zVHlwZS9SZXNvdXJjZVJlZiMiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIENDIChXaW5kb3dzKSIgeG1wTU06SW5zdGFuY2VJRD0ieG1wLmlpZDozRUZCQTYzMzQxRjYxMUUzOUIyQUNDRjQ2MjgyMTVFMyIgeG1wTU06RG9jdW1lbnRJRD0ieG1wLmRpZDozRUZCQTYzNDQxRjYxMUUzOUIyQUNDRjQ2MjgyMTVFMyI+IDx4bXBNTTpEZXJpdmVkRnJvbSBzdFJlZjppbnN0YW5jZUlEPSJ4bXAuaWlkOjNFRkJBNjMxNDFGNjExRTM5QjJBQ0NGNDYyODIxNUUzIiBzdFJlZjpkb2N1bWVudElEPSJ4bXAuZGlkOjNFRkJBNjMyNDFGNjExRTM5QjJBQ0NGNDYyODIxNUUzIi8+IDwvcmRmOkRlc2NyaXB0aW9uPiA8L3JkZjpSREY+IDwveDp4bXBtZXRhPiA8P3hwYWNrZXQgZW5kPSJyIj8+MfVlRAAABb1JREFUeNq0lulPVGcUxp/Z92Fg2AeYYQYYLYgLgiBGQVxSBbXGnRq6+cUuNm1t0w+2/WQTmwZtmiamMWmDKMY2bkVcq1hQQFpQREERZpEZGBiYgQHuNnP7Dv0HIJneb2/ue9/zu+c857yPgOd5zOUZfGWHQCAAyzAYG/MiMEWF12ouKMgeHKaWu0ZmLD4/G82wLGSS0ERSrMxuSlW3S8XCRyKR0B8XHw2VSgOFQjl7TmJi8pziijHPh5wNoQBijuPzntmpPb2DfAbNiKHT6CFT8gjSHNzjgdi2bo8ZjLN0iVXpXL0ypY5AtQiFAmbe8eaTQaFQiBDHSjufOnY1PqZ28xId8nPisNQajRi1kBzGkT0ChHgRXB4at5r7cOFSO0K0BwfeXHaprHTZabFEToVjRjyD4bKQ2ILnDt/uhnZqV3q6Efs2poGUMvwWx06cwaCXB0/gFi9IwruVa5GzIAHbNlhx+Ovz+K761la5TMqXlRX8EgzxwbnGFc51YyjIYcjjy6+/79lpInDv77Cgs60F9Tf+QbgIIrES46EEeLk4ROkNoGamcbbuBmamp3HqRBUsphQcr76yraenv5CiKEQckIhf1dI1vD8o0grerrDgYctDnL3+Ao5JJWhOiMo3iqEUBJCVHoMt67LgcAzh+M9/4vOjt+Edp/D9sSoCG8S5utuVE36/JuKAI95ATvcAYyrMTYBeK8VLpw+GdAt0cfGwuyeQmJwIo55HjlEJiSiIu81dmEEUxiaBJ71uWDJSUFFegKZ7z1Ld7tFFEQe0Of0rKFqMvIUxs+tsqxFS0PB4J9BlnwDDBbF3WxHW5Bng8Yzj5r0eqLQJsJp1yLEmzn6zefMK0BSLR4/6CiMO6ByaMmvVCsRoJBiwObHQmoZoBQ+324Ne5xQGXAGYTAbExmrR9KALg6M8mXtyFC4xID1Vh74XNpgtBiQk6PC812GKOOCYj45Sy4XgOBpXrreDCYmxKCsBvqFheEamcO0vG+40d6PhRhsuXOuEXJOIGK0Eq4vM6Hk2gHPnGyGRymZ/wOMZ00YckAsGBSzHEn0JYRucQEf3MFYWZEEtmoLb7gIfDEGrUUMXrYNSqcMMHUR2ph4LLLG4dacDfXYfZAoFEGTBh0KR72KlDP7RsRlISRbkUinu3n8JhYroKyMa/mE3Soj28nKNKMrPwobVFrCBEawtzgTL0rh5uwtx8frZQT7q9SFWr52MOGBKvKLfYXdjxMeiYHEamluf4oUjgJLiRShZHo00g4rozA6Xa4RkNhtbStJQtDwVjXf+RtdTJ9avXQpbn43cSMPIyEodiDhgllnfxk6N4PL1bmwozYVGxuLM762kMdJw8K31iNGp8NPJy6i72Ink5Fh88kE5ggyFmtrbyHnNhLLSbJytbYBQBCxZam2NOGBcnLYrP0frqKm5SWZbEN8crkB7SyfJZD+iiO6cpLPbOlxoandjMkBDrdWiob4JDvsQjn17APa+AdT8+gdWrVk8aDQaHkccUK1WBbaWL6uV8WP48NBJMmaMOPLZZnhHPGAoBj/8+Bts7hl0dPTiVM0dhK+zqcA0qo9/jNRkFd6rOgK5Sor9VRWnNRp15DUYHhFmc2rLRwfXXXjxpAv79h5FNCnrlvJCSOVS4k4SUbZmIUoKU6GSiyGXy1FZVQG1Qojt5YfQ+9yOL79659LC7MwHUpks8nbL5XLOekGOY+X3Gjv2Hq++uJ1lhNixswSvbypCRmYKiFuZ3UNTNHp7+lF/pRFnT1+FgHimT7+ovLhhY3GtRPqf3UpOMkQeMLyXIY6aYWgp6diCq/Wte5qbnhpZjnS5IR56vYbMODJKyFX3yumGgNSnaFW2Y1PFyrosa3qrUq5i5ErFrHX73wDD2mJZBm7XMCia0VIzTG53d39+f5/L5PX6o8IzmIBOmC3JtkW5locSqfixSCTyG1KSoJApoFSr5gX4rwADABzahlfC844sAAAAAElFTkSuQmCC",
+        "vw"        =>"https://upload.wikimedia.org/wikipedia/commons/thumb/6/6d/Volkswagen_logo_2019.svg/80px-Volkswagen_logo_2019.svg.png",
+        "ford"      =>"data:image/png;base64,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",
+        "hyundai"   =>"https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/Hyundai_Motor_Company_logo.svg/120px-Hyundai_Motor_Company_logo.svg.png",
+        "skoda"     =>"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAYAAAD/Rn+7AAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAAyFpVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADw/eHBhY2tldCBiZWdpbj0i77u/IiBpZD0iVzVNME1wQ2VoaUh6cmVTek5UY3prYzlkIj8+IDx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IkFkb2JlIFhNUCBDb3JlIDUuNS1jMDE0IDc5LjE1MTQ4MSwgMjAxMy8wMy8xMy0xMjowOToxNSAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczp4bXBNTT0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL21tLyIgeG1sbnM6c3RSZWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9zVHlwZS9SZXNvdXJjZVJlZiMiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIENDIChXaW5kb3dzKSIgeG1wTU06SW5zdGFuY2VJRD0ieG1wLmlpZDozQ0ZDNzhFOTQxRjUxMUUzOTc1MzlENjYzQUZBQzQ3RSIgeG1wTU06RG9jdW1lbnRJRD0ieG1wLmRpZDozQ0ZDNzhFQTQxRjUxMUUzOTc1MzlENjYzQUZBQzQ3RSI+IDx4bXBNTTpEZXJpdmVkRnJvbSBzdFJlZjppbnN0YW5jZUlEPSJ4bXAuaWlkOjNDRkM3OEU3NDFGNTExRTM5NzUzOUQ2NjNBRkFDNDdFIiBzdFJlZjpkb2N1bWVudElEPSJ4bXAuZGlkOjNDRkM3OEU4NDFGNTExRTM5NzUzOUQ2NjNBRkFDNDdFIi8+IDwvcmRmOkRlc2NyaXB0aW9uPiA8L3JkZjpSREY+IDwveDp4bXBtZXRhPiA8P3hwYWNrZXQgZW5kPSJyIj8+x60g2wAABWRJREFUeNq0VmtMU2cYfk57Wg4tcOgFeoEKclNAKGOAY4kZQ90iGLO4oMxhXIwu27I/umRbsh+LcUv2az+2OTY1WWbihmBUcJmRKYgCAgUEgVjurFxKbbm0pffTdl+Jly3ZEljKd36cnOS87/t87/s9z/dQ0WAQa1mt7fchFAghEAhgtVlhmjfhhTwtMzE5lURyaO12e6plwaIym820cXbO5PP5/hRHiQcWLQvD8vj4lenpaeRptcjMzobX48Ghtw6uqS6N/7F8Pg5KpSLd7fYcpGl+UVeXjlo0L5LCHLiAFxazWWM0zhdwfu7NmJgYPSuRXKFpuoOEBtdba90AOY6DXC4rXbFZ37nZ+IdEwKdJZ3LBqkWIlvDgswihVCRjZs6AO83NaGj4bevdOy2fJGoSa/g0fYXH43n9fv/GAORIYpVSWTI1NfF+Q8N1puz1cmRuSUc0K8Ht/kv4bugn+BdEqEw+hv37DmB7USH27NmDU6dO89vb296empnJ35yyuUYqla4ZIW89AFk2OuXxvPF4/bUG5nBVFegsIz5r+gDnLn6DCFsCUgL5GBeP41f9D6ivv7oak5ubgx/PVmPHjh24Xt+wn5zdYplchrADdDocjFgkrrrb2h5TVlaG1NRUNDU2YdzXh9/pWuimG7HFXYR8bMN0/ASaRq/DOGdcjZXLZPjiy9PkLRc23bp9yO1ysxvQQSqJMLFASFictW0r2rvaUZxQgX3Co2CEAbSIGjFoa8U2bxFktBpzokEMDg88i85IT8fhI1WYmZnR6Lq7c8IOUCKRaIeGHlHabC30zlacG/wcjUN1iPLGY6e7EtIgiwF5ByIVBIxQhSWhGSPTQ/i7jJWUvgqRSITRkZEXww6Qz+dvtlltUGvk6JzowZjAgE7pTbTxLoOWcCgWv0xExIEbjhqYvKMI8iOw5HwMp9P1LEdqSgrUCQnweDxJYWcxRSHRx3kRI5Gi1FGOeK8UnYttGA4MYdn3M1QCJRiKB4ffATv5z0NFQhDJQzDwvINMRATi4uSIYBh2I2SGH9KvKHEUivNLUJxTgt1zI7jYUY1mWwMMASNYAYskkwYJUg16+TpoNGoy0sh/JAndROoEdfhZTMYyS/F4WFpaelIJSE7KwLFXPkZ+dCEc4MDY5ajKO4mT+77CG8nl0CgSweM/L7HicMIfCBAtVdnCDtBuXzGERjQ2Nr76HSCFXC43FAoVKgqOQ0hSrfhcmDCMweFxQkhTSIhNg81qf0aUsfExMAwDmUxmCPuIbTZbfyzLHhh+NIq0HAVu6eswZ1rCFkku4hSxEPlpLIpMuOk6i3s3LsAXsQKFOAO/9J6HPJCOd4+8h57uHmRkZEAoFHaHHSATyYyT3T/q73uY+diQDRNlR425Ca9xM0h2J2GnqhwUefwUh0AwAH6QRsfUbegcD7E7Ng4tLW2YN5qwc1fpLLmPB8IOkIzUQdh3yeVxfXrxwlXmwxNHUbGpEvEsuYujo/81xrXiwci4npgLBc58fwbZWVlcbCxbY1lYXA77GXS73URqqAeaxMS6vv5efPv1eTBQ/ye40IqMioBMKkd1dTXUajVS0lKvTE0Z7i0/JVo4O0i8X0i/AsTRXIuOiaF7H/RUnvzoBLV3715sf2k7NmkSVwmwynivFyGD2nG/E106HZRqJTl3gsudHZ21ISezVpO8TqGmno7ay6OoGm1e3uywXl9BupNUe6kWCqUixE5QPArWJSvMFvMqe4nFMqalptUNDgw2hxxbqJNesoENM6xPQAaIQ24pKCzsI5e/1rq8nE86tmlycpIlQkyRTtojRaIZlUrVSxx1v9PptJD/VwGvp3uh9ZcAAwDSSz4+420ZoAAAAABJRU5ErkJggg==",
+        "peugeot"   =>"https://upload.wikimedia.org/wikipedia/commons/thumb/5/5e/Peugeot_2021_logo.svg/80px-Peugeot_2021_logo.svg.png",
+        "suzuki"    =>"https://upload.wikimedia.org/wikipedia/commons/thumb/1/12/Suzuki_logo_2.svg/120px-Suzuki_logo_2.svg.png",
+        "honda"     =>"https://upload.wikimedia.org/wikipedia/commons/thumb/7/76/Honda_logo.svg/120px-Honda_logo.svg.png",
+        "nissan"    =>"https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/Nissan_Motor_logo.svg/120px-Nissan_Motor_logo.svg.png",
+        "mazda"     =>"https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/Mazda_logo.svg/120px-Mazda_logo.svg.png",
+        "renault"   =>"https://upload.wikimedia.org/wikipedia/commons/thumb/9/90/Renault_2021_Text.svg/120px-Renault_2021_Text.svg.png",
+        "citroen"   =>"https://upload.wikimedia.org/wikipedia/commons/thumb/5/5d/Citro%C3%ABn_logo.svg/120px-Citroen_logo.svg.png",
+    ];
+    foreach($wikiLogos as $b=>$url){
+        if(strpos($m,$b)!==false)
+            return "<img src=\"".htmlspecialchars($url)."\" style=\"height:22px;width:52px;vertical-align:middle;margin-right:4px;object-fit:contain\" alt=\"".htmlspecialchars($b)."\" onerror=\"this.style.display='none';this.nextSibling&&(this.nextSibling.style.display='inline')\">"
+                  ."<span class=\"make-badge make-{$b}\" style=\"display:none\">".strtoupper(substr($b,0,3))."</span>";
+    }
+    // 3. Fallback text badge
+    $brands=["subaru"=>"SUB","toyota"=>"TOY","mitsubishi"=>"MIT","volkswagen"=>"VW","vw"=>"VW","ford"=>"FOR","hyundai"=>"HYU","skoda"=>"SKO","peugeot"=>"PEU","suzuki"=>"SUZ","honda"=>"HON","nissan"=>"NIS"];
+    foreach($brands as $b=>$label){if(strpos($m,$b)!==false)return "<span class=\"make-badge make-{$b}\">{$label}</span>";}
+    return "";
+}
+function flagE($code){
+    static $flags=["KE"=>"????","TZ"=>"????","RW"=>"????","ET"=>"????","ZA"=>"????","NG"=>"????","GH"=>"????","GB"=>"????","UK"=>"????","US"=>"????","FR"=>"????","DE"=>"????","ZW"=>"????","ZM"=>"????","MW"=>"????","BI"=>"????"];
+    $c=strtoupper(trim($code??""));
+    if($c==="UG") return '<img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAEAAAAAAAD/2wBDAAIBAQIBAQICAgICAgICAwUDAwMDAwYEBAMFBwYHBwcGBwcICQsJCAgKCAcHCg0KCgsMDAwMBwkODw0MDgsMDAz/2wBDAQICAgMDAwYDAwYMCAcIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAz/wAARCAARABoDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD5x/4dzf8ABPP/AKKF+0B/31b/APyur074Y/8ABBr9kP4zeA7rxN4X1H9pLWNFtbW+vjNFLZK88Fl5H2uSKNrEPKIvtMAbYpyZAq7mDAea/wDDr39i/wD6Oq+KH/gsuP8A5Cr6g/Z98Vfs9fs4fs7WHw50f9pHUtQh8OXF/c+F/EGo+GL5tc8JtfBPtS2k8UMaNG7IknlTxyxmRQWVwFUfxzh8+wqk/bZtmrVulCqtf/BD0+R/TGacBqVOKy7hzExlzK7m5TXL9pJRpQfM+jcrLqmfLf8Aw7m/4J5/9FC/aA/76t//AJXUf8O5v+Cef/RQv2gP++rf/wCV1SD/AIJe/sXgf8nVfFD/AMFdx/8AIVH/AA69/Yv/AOjqvih/4LLj/wCQq5/7ep/9DfNP/Cer/wDKT0v9R8u/6JnGf+DP/vc8Nooor7o/0GCiiigD/9k=" style="height:16px;width:auto;vertical-align:middle;margin-right:4px;border-radius:1px;" alt="????">';
+    if(!isset($flags[$c])) return "";
+    return '<span style="font-size:1.2em;line-height:1;margin-right:4px;vertical-align:middle">'.$flags[$c].'</span>';
+}
+function classLabel($c){$map=["NRC"=>"NRC","NRC S Div2"=>"Div.2","NRC N Div2"=>"Div.2","NRC N Div1"=>"Div.1","NRC SPV Div2"=>"Div.2","NRC SPV Div1"=>"Div.1","NRC 2WD"=>"2WD","NRC 2WD Premium"=>"Prem","NRC RC2 Premium"=>"Prem","NRC N Premium"=>"Prem","NRC SPV Premium"=>"Prem","CRC 2WD"=>"CRC","CRC S"=>"CRC"];return $map[trim($c??"")] ?? ($c??"");}
+function driverCountry($name){$map=["walter kibande"=>"UG","kibande"=>"UG","walter"=>"UG","mubiru"=>"UG","alwi"=>"UG","kansiime"=>"UG","mutebi"=>"UG","ruparelia"=>"UG","mugisha"=>"UG","ssemanda"=>"UG","tumwine"=>"UG","kato"=>"UG","okello"=>"UG","opolot"=>"UG"];$k=strtolower(trim($name??""));foreach($map as $n=>$c){if(strpos($k,$n)!==false)return $c;}return "UG";}
+function flagForDriver($r){return flagE($r["nationality"]?:driverCountry($r["driver_name"]??''));}
+function stageRows($results,$sid,$cls){
+    $rows=$results[$sid]??[];
+    if($cls&&$cls!=="All")$rows=array_filter($rows,fn($r)=>$r["class"]===$cls);
+    usort($rows,function($a,$b){if($a["status"]!=="classified")return 1;if($b["status"]!=="classified")return -1;return($a["time_seconds"]+$a["penalty_seconds"])<=>($b["time_seconds"]+$b["penalty_seconds"]);});
+    return array_values($rows);
+}
+function overallRows($results,$sections,$devices,$cls,$selSid=0){
+    $secsToUse=[];foreach($sections as $s){$secsToUse[]=$s;if($selSid&&$s["id"]==$selSid)break;}
+    $t=[];
+    foreach($devices as $d){
+        if($cls&&$cls!=="All"&&$d["class"]!==$cls)continue;
+        if(strpos($d["class"]??"","CRC")===0)continue;
+        $tot=0;$pen=0;$st=0;$out=false;if($selSid&&(!isset($results[$selSid][$d["id"]])||in_array($results[$selSid][$d["id"]]["status"]??"",["dnf","dns","dsq"])))continue;
+        foreach($secsToUse as $s){$r=$results[$s["id"]][$d["id"]]??null;if(!$r)continue;$st++;if(in_array($r["status"],["dnf","dns","dsq"])){$out=true;break;}$tot+=$r["time_seconds"];$pen+=$r["penalty_seconds"];}
+        $t[]=array_merge($d,["total"=>$tot,"penalty"=>$pen,"grand_total"=>$tot+$pen,"stages"=>$st,"out"=>$out||($st===0)]);
+    }
+    usort($t,fn($a,$b)=>$a["out"]<=>$b["out"]?:$a["grand_total"]<=>$b["grand_total"]);
+    return $t;
+}
+$sRows=stageRows($results,$selSection,$selClass);
+$oRows=overallRows($results,$sections,$devices,$selClass,$selSection);
+// Cars that started the current stage but have no finish time yet (live on stage)
+$startedNotFinished=[];
+if($selSection && $selSec){
+    $snfCode=$selSec['section_code'];
+    $snfQ=$pdo->prepare("
+        SELECT st.car_number, st.start_time,
+               COALESCE(d.driver_name, CONCAT('Car ',st.car_number)) AS driver_name,
+               d.co_driver, d.class, d.car_model, d.vehicle_name,
+               d.nationality, d.team_name, d.id AS device_id
+        FROM rhl_start_times st
+        JOIN rhl_sections rhs ON rhs.id = st.section_id AND rhs.section_code = ?
+        LEFT JOIN devices d ON d.car_number = st.car_number
+        WHERE NOT EXISTS (
+              SELECT 1 FROM rhl_ff_times f
+              JOIN rhl_sections rhs2 ON rhs2.id = f.section_id AND rhs2.section_code = ?
+              WHERE f.car_number = st.car_number
+                AND f.status != 'cancelled'
+          )
+          AND (d.id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM section_times sc
+              WHERE sc.event_id = ? AND sc.section_id = ?
+                AND sc.device_id = d.id
+                AND sc.status IN ('completed','notional')
+          ))
+        ORDER BY st.start_time ASC
+    ");
+    $snfQ->execute([$snfCode,$snfCode,$eventId,$selSection]);
+    $startedNotFinished=$snfQ->fetchAll();
+}
+?><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title><?=htmlspecialchars($event["event_name"])?> - Results</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+:root{
+  /* brand — unchanged */
+  --green:#78BE20;
+  --green-ink:#4a7a00;      /* accessible green for text-on-white */
+  --green-soft:#eef7df;     /* row hover tint */
+  --black:#1a1a1a; --white:#fff;
+  --grey:#f4f4f4; --grey2:#e8e8e8; --grey3:#ccc;
+  --text:#1a1a1a; --text2:#555; --text3:#888;
+  --red:#c0392b; --gold:#c8960c; --blue:#1565C0;
+  --amber:#c47d00; --fg3:#888;
+  --radius:3px;
+  --shadow:0 1px 2px rgba(0,0,0,.06),0 2px 10px rgba(0,0,0,.05);
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html{-webkit-text-size-adjust:100%;}
+body{background:#f4f4f4;color:#1a1a1a;font-family:'Barlow',sans-serif;font-size:14px;
+     line-height:1.35;min-height:100vh;-webkit-font-smoothing:antialiased;}
+a{color:inherit;}
+:where(a,button):focus-visible{outline:2px solid var(--green-ink);outline-offset:2px;border-radius:2px;}
+
+/* -- Header -- */
+.rh{background:#fff;border-bottom:3px solid var(--green);box-shadow:0 1px 0 var(--grey2);}
+.hm{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 16px;max-width:1400px;margin:0 auto;flex-wrap:wrap;}
+.ll img,.rl img{height:52px;object-fit:contain;display:block;}
+.ll-ph{width:52px;height:52px;background:var(--grey);border:1px solid var(--grey3);border-radius:var(--radius);display:flex;align-items:center;justify-content:center;font-size:1.4rem;}
+.rl-ph{background:var(--grey);border:1px solid var(--grey3);border-radius:var(--radius);padding:6px 10px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:13px;color:var(--text);letter-spacing:1px;text-align:center;}
+.hc{text-align:center;flex:1;padding:0 12px;min-width:200px;}
+.cn{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:2px;color:var(--green-ink);margin-bottom:3px;}
+.en{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:clamp(20px,4vw,30px);text-transform:uppercase;letter-spacing:.5px;color:var(--text);line-height:1.1;}
+.es{font-size:12px;color:var(--text3);margin-top:3px;}
+
+/* -- Tabs -- */
+.ntabs{display:flex;overflow-x:auto;scrollbar-width:none;background:#fff;border-bottom:2px solid var(--grey2);}
+.ntabs::-webkit-scrollbar{display:none;}
+.ntab{padding:11px 18px;font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--text2);text-decoration:none;border-bottom:3px solid transparent;white-space:nowrap;margin-bottom:-2px;transition:color .15s,border-color .15s,background .15s;}
+.ntab:hover{color:var(--black);background:var(--grey);}
+.ntab.act{color:var(--black);border-bottom-color:var(--green);}
+.ntab.live{display:inline-flex;align-items:center;gap:6px;color:var(--green-ink);}
+.ntab.live::before{content:'';width:7px;height:7px;background:var(--green);border-radius:50%;animation:pulse 1.4s ease-in-out infinite;flex-shrink:0;}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
+
+/* -- Stage / class nav -- */
+.snav{background:#fff;border-bottom:1px solid var(--grey2);padding:9px 16px;}
+.srow{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:4px;}
+.srow:last-child{margin-bottom:0;}
+.ll2{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--text3);margin-right:4px;white-space:nowrap;}
+.sb{padding:4px 12px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;border-radius:2px;border:1px solid var(--grey3);background:#fff;color:var(--text2);text-decoration:none;white-space:nowrap;transition:all .15s;text-transform:uppercase;}
+.sb:hover{border-color:var(--black);color:var(--black);}
+.sb.act{background:var(--green);border-color:var(--green);color:#fff;font-weight:800;}
+.sb.done{border-color:var(--green);color:var(--green-ink);}
+.cf{background:#fff;border-bottom:1px solid var(--grey2);padding:8px 16px;display:flex;gap:5px;flex-wrap:wrap;}
+.cb{padding:3px 10px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;border-radius:2px;background:#fff;border:1px solid var(--grey3);color:var(--text2);text-decoration:none;transition:all .15s;white-space:nowrap;text-transform:uppercase;}
+.cb:hover{border-color:var(--black);color:var(--black);}
+.cb.act{background:var(--green);border-color:var(--green);color:#fff;}
+
+/* -- Legend -- */
+.src-legend{display:flex;gap:16px;flex-wrap:wrap;align-items:center;padding:8px 16px;background:#fff;border-bottom:1px solid var(--grey2);font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);}
+.src-legend span{display:flex;align-items:center;gap:6px;}
+.leg-dot{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align:middle;}
+
+/* -- Admin bar -- */
+.ab{background:var(--grey);border-bottom:1px solid var(--grey2);padding:5px 16px;text-align:right;font-size:11px;}
+.ab a{color:var(--text2);text-decoration:none;}
+.ab a:hover{color:var(--black);text-decoration:underline;}
+
+/* -- Layout -- */
+.ro{max-width:1400px;margin:0 auto;padding:16px;}
+.rg{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;}
+@media(max-width:860px){.rg{grid-template-columns:1fr;}}
+.rp{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;}
+.ph{background:var(--green);padding:10px 14px;}
+.pt{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:14px;text-transform:uppercase;letter-spacing:1.2px;color:#fff;}
+
+/* -- Table + horizontal-scroll wrapper -- */
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+.tw table.rt{min-width:540px;}
+.tw.wide table.rt{min-width:620px;}
+table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
+.rt thead{background:var(--grey2);}
+.rt th{padding:9px 12px;font-family:'Barlow Condensed',sans-serif;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--text2);text-align:left;white-space:nowrap;border-right:1px solid var(--grey3);}
+.rt th:last-child{border-right:none;}
+.rt tbody td{padding:11px 12px;border-bottom:1px solid var(--grey2);vertical-align:middle;transition:background-color .12s ease;}
+.rt tbody tr:last-child td{border-bottom:none;}
+.rt tbody tr:nth-child(odd) td{background:#fff;}
+.rt tbody tr:nth-child(even) td{background:var(--grey);}
+.rt tbody tr:hover td{background:var(--green-soft)!important;}
+
+/* -- Cells -- */
+.dc{display:flex;align-items:center;gap:8px;}
+.di{flex:1;min-width:0;}
+.co{font-size:12px;color:var(--text2);font-weight:500;margin-left:2px;}
+.tsm{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.4px;margin-top:2px;}
+.pn{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:16px;color:var(--text);display:inline-block;min-width:22px;}
+.pn.p1{color:var(--green-ink);}
+.cn2{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;color:#fff;background:var(--black);display:inline-flex;align-items:center;justify-content:center;min-width:26px;padding:2px 5px;border-radius:3px;}
+.dn{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:14px;text-transform:uppercase;color:var(--text);letter-spacing:.3px;}
+
+/* -- Class badges -- */
+.cls{display:inline-block;padding:1px 5px;border-radius:2px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:10px;text-transform:uppercase;background:var(--grey2);color:var(--text2);border:1px solid var(--grey3);}
+.cls-RC2,.cls-RC1,.cls-NRC,.cls-NRC2{background:rgba(21,101,192,.1);border-color:rgba(21,101,192,.3);color:var(--blue);}
+.cls-RC3,.cls-NRC3,.cls-National{background:rgba(120,190,32,.12);border-color:rgba(120,190,32,.4);color:var(--green-ink);}
+.cls-RC4{background:rgba(192,57,43,.1);border-color:rgba(192,57,43,.3);color:var(--red);}
+
+/* -- Make badges -- */
+.make-badge{display:inline-block;padding:1px 5px;border-radius:2px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:10px;background:var(--grey2);border:1px solid var(--grey3);color:var(--text2);vertical-align:middle;margin-right:4px;text-transform:uppercase;}
+.make-ford{border-color:rgba(0,90,180,.4);color:#1565C0;background:rgba(0,90,180,.07);}
+.make-subaru{border-color:rgba(180,70,0,.3);color:#9a3a00;background:rgba(180,70,0,.07);}
+.make-skoda{border-color:rgba(20,120,50,.3);color:#145a28;background:rgba(20,120,50,.07);}
+.make-vw,.make-volkswagen{border-color:rgba(60,50,160,.3);color:#2d2080;background:rgba(60,50,160,.07);}
+.make-mitsubishi{border-color:rgba(170,20,20,.3);color:#8b1010;background:rgba(170,20,20,.07);}
+.make-toyota{border-color:rgba(140,100,0,.3);color:#7a5800;background:rgba(140,100,0,.07);}
+.make-hyundai{border-color:rgba(0,40,140,.3);color:#002880;background:rgba(0,40,140,.07);}
+
+/* -- Times -- */
+.tv{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:13px;color:var(--text);white-space:nowrap;}
+.tv.b{color:var(--green-ink);}
+.dv{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--text2);white-space:nowrap;}
+.spd{font-size:10px;color:var(--text3);margin-top:1px;}
+.pen{font-size:10px;padding:1px 4px;border-radius:2px;background:rgba(192,57,43,.1);border:1px solid rgba(192,57,43,.3);color:var(--red);margin-left:3px;}
+.nr{text-align:center;padding:36px 20px;color:var(--text3);font-family:'Barlow Condensed',sans-serif;font-size:14px;text-transform:uppercase;letter-spacing:.5px;}
+
+/* -- Time-source dot -- */
+.src-badge{display:inline-block;width:7px;height:7px;border-radius:50%;vertical-align:middle;margin-left:4px;}
+.src-auto{background:var(--blue);}
+.src-ntl{background:var(--amber);}
+.src-man{background:var(--fg3);}
+.src-rhl{background:var(--green);}
+
+/* -- Restart badge -- */
+.restart-badge{display:inline-block;padding:1px 5px;border-radius:2px;font-size:9px;font-weight:700;font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;background:rgba(200,150,12,.12);border:1px solid rgba(200,150,12,.4);color:var(--gold);margin-left:3px;}
+
+/* -- DNF / SNF block -- */
+.dnf-wrap{margin-top:8px;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);}
+.dnf-head,.snf-head{background:#1a3a6b;padding:9px 14px;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;letter-spacing:1.2px;text-transform:uppercase;color:#fff;}
+
+/* -- Refresh badge -- */
+.refresh-badge{position:fixed;bottom:14px;right:14px;background:#fff;border:1px solid var(--grey3);border-radius:999px;padding:7px 14px;font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);display:flex;align-items:center;gap:7px;z-index:9999;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.12);}
+.refresh-dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 1.4s ease-in-out infinite;}
+
+/* -- Responsive -- */
+@media(max-width:600px){
+  .hm{padding:11px;gap:10px;}
+  .ll img,.rl img{height:40px;}
+  .ll-ph{width:40px;height:40px;font-size:1.1rem;}
+  .en{font-size:18px;}
+  .es{font-size:11px;}
+  .ro{padding:10px;}
+  .rg{gap:10px;}
+  .rt th{padding:7px 9px;font-size:10px;}
+  .rt tbody td{padding:9px 9px;}
+  .tv{font-size:12px;}
+  .refresh-badge{bottom:8px;right:8px;padding:5px 10px;font-size:11px;}
+}
+@media(max-width:420px){
+  .en{font-size:16px;}
+  .ntab{padding:9px 12px;font-size:12px;}
+  .sb{padding:3px 10px;}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;}
+}
+</style>
+</head>
+<body>
+<div class="rh" style="position:relative;"><img src="uploads/rallyhublogo.png" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:400px;opacity:0.08;pointer-events:none;z-index:0;" alt=""><img src="uploads/rallyhub_logo.png" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:380px;opacity:0.06;pointer-events:none;z-index:0;user-select:none;" alt="">
+<div class="hm">
+<div class="ll"><?php if(!empty($branding["logo_path"])&&file_exists(__DIR__."/uploads/".$branding["logo_path"])):?><img src="uploads/<?=htmlspecialchars($branding["logo_path"])?>" alt=""><?php else:?><div class="ll-ph">&#x1F3C1;</div><?php endif;?></div>
+<div class="hc">
+<div class="cn"><?=htmlspecialchars($champName)?></div>
+<div class="en"><?=htmlspecialchars($event["event_name"])?></div>
+<div class="es"><?=htmlspecialchars($venue)?> &nbsp;&middot;&nbsp; <?=htmlspecialchars($dateRange)?></div>
+</div>
+<div class="rl"><?php if(!empty($branding["championship_logo_path"])&&file_exists(__DIR__."/uploads/".$branding["championship_logo_path"])):?><img src="uploads/<?=htmlspecialchars($branding["championship_logo_path"])?>" alt=""><?php else:?><div class="rl-ph">FMU</div><?php endif;?></div>
+</div>
+<div class="ntabs">
+<a class="ntab live">LIVE</a>
+<a class="ntab <?=$view==="stage"?"act":""?>" href="?event_id=<?=$eventId?>&view=stage&section_id=<?=$selSection?>&class=<?=$selClass?>">Stage Results</a>
+<a class="ntab <?=$view==="overall"?"act":""?>" href="?event_id=<?=$eventId?>&view=overall&class=<?=$selClass?>">Result All SS</a>
+</div>
+<div class="snav">
+<?php foreach($days as $dn=>$ds):?>
+<div class="srow">
+<span class="ll2">Leg<?=$dn?></span>
+<?php foreach($ds as $s):$done=!empty($results[$s["id"]]);?>
+<a href="?event_id=<?=$eventId?>&view=stage&section_id=<?=$s["id"]?>&class=<?=$selClass?>" class="sb <?=$s["id"]==$selSection?"act":($done?"done":"")?>">
+<?=htmlspecialchars($s["section_code"]??"SS")?>
+</a>
+<?php endforeach;?>
+</div>
+<?php endforeach;?>
+</div>
+<div class="cf">
+<?php foreach($classes as $cl):?>
+<a href="?event_id=<?=$eventId?>&view=<?=$view?>&section_id=<?=$selSection?>&class=<?=urlencode($cl)?>" class="cb <?=$selClass===$cl?"act":""?>"><?=htmlspecialchars(classLabel($cl))?></a>
+<?php endforeach;?>
+</div>
+<div class="src-legend">
+  <span><span class="leg-dot" style="background:var(--blue)"></span> System-timed</span>
+  <span><span class="leg-dot" style="background:var(--amber)"></span> Notional backup</span>
+  <span><span class="leg-dot" style="background:var(--fg3)"></span> Manual entry</span>
+  <span><span class="leg-dot" style="background:var(--green)"></span> Marshal app</span>
+</div>
+</div>
+<?php if(isset($_GET["admin"])&&$_GET["admin"]==="1"):?><div class="ab"><a href="results_entry.php?event_id=<?=$eventId?>">&#x270F; Admin Entry</a> &nbsp;|&nbsp; <a href="logo_upload.php">&#x1F3F7; Car Logos</a></div><?php endif;?>
+<div class="ro">
+<?php if($view==="stage"):?>
+<div class="rg">
+<div class="rp">
+<div class="ph"><div class="pt">Results &mdash; <?=htmlspecialchars($selSec["section_code"]??"SS")?> <?=htmlspecialchars($selSec["section_name"]??"")?> &nbsp;(<?=number_format($selSec["distance_km"]??0,2)?>&thinsp;km)</div></div>
+<?php if(empty($sRows)):?><div class="nr">No results yet for this stage</div>
+<?php else:?>
+<div class="tw">
+<table class="rt">
+<thead><tr><th scope="col">Pos</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th><th scope="col">Time</th><th scope="col">Diff</th></tr></thead>
+<tbody>
+<?php
+$_classRows=array_values(array_filter($sRows,fn($r)=>$r["status"]==="classified"));
+$_dnfRows=array_values(array_filter($sRows,fn($r)=>$r["status"]!=="classified"));
+// Build start-time lookup for DNF cars
+$_snfCode=$selSec["section_code"]??""; $_stLookup=[];
+if($_snfCode){$_stQ=$pdo->prepare("SELECT st.car_number, st.start_time FROM rhl_start_times st JOIN rhl_sections rhs ON rhs.id=st.section_id AND rhs.section_code=? ORDER BY st.start_time ASC"); $_stQ->execute([$_snfCode]); foreach($_stQ->fetchAll() as $_stR) $_stLookup[$_stR["car_number"]]=$_stR["start_time"];}
+$_prevSids=[];foreach($sections as $_s){if($_s["id"]==$selSection)break;$_prevSids[]=$_s["id"];}
+$ld=null;$p=0;foreach($_classRows as $r):
+$_isRestart=!empty($_prevSids)&&(function()use($results,$_prevSids,$r){foreach($_prevSids as $ps){$rx=$results[$ps][$r["device_id"]]??null;if($rx&&in_array($rx["status"],["dnf","dns","dsq"]))return true;}return false;})();
+$p++;$tot=$r["time_seconds"]+$r["penalty_seconds"];
+if($p===1)$ld=$tot;
+$df=$p>1?$tot-$ld:null;
+$spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/($r["time_seconds"]/3600),1):null;
+?>
+<tr>
+<td><div class="pn <?=$p===1?"p1":""?>"><?=$p?></div></td>
+<td><div class="dc"><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span><div class="di"><div class="dn"><?=flagForDriver($r)?><?=htmlspecialchars($r["driver_name"])?><?php if(!empty($r["co_driver"])):?><span class="co"> / <?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></div><?php if(!empty($r["team_name"])):?><div class="tsm"><?=htmlspecialchars($r["team_name"]??"")?></div><?php endif;?></div></div></td>
+<td><span class="cls cls-<?=htmlspecialchars($r["class"]??"NRC")?>"><?=htmlspecialchars(classLabel($r["class"]))?></span></td>
+<td style="font-size:12px;font-weight:600"><?=carLogoHtml($r["car_model"]??$r["vehicle_name"]??"")?><?=htmlspecialchars($r["car_model"]??$r["vehicle_name"]??"")?></td>
+<td><div class="tv <?=$p===1?"b":""?>"><?=fmtT($tot)?><?php if($r["penalty_seconds"]>0):?><span class="pen">+<?=$r["penalty_seconds"]?>s</span><?php endif;?><?=srcBadge($r["time_source"]??"")?><?php if($_isRestart??false):?><span class="restart-badge">&#8629;&nbsp;RESTART</span><?php endif;?></div><?php if($spd):?><div class="spd"><?=$spd?>&thinsp;km/h</div><?php endif;?></td>
+<td class="dv"><?=$df?fmtD($df):""?></td>
+</tr>
+<?php endforeach;?>
+</tbody></table>
+</div>
+<?php $_snfMerged=$startedNotFinished;$_snfNums=array_column($startedNotFinished,"car_number");foreach($_dnfRows as $_dx){if(!in_array($_dx["car_number"],$_snfNums))$_snfMerged[]=$_dx;}if(!empty($_snfMerged)):?>
+<div class="dnf-wrap" style="margin-top:6px">
+<div class="dnf-head">Start and not finish <?=htmlspecialchars($selSec["section_code"]??"SS")?></div>
+<div class="tw">
+<table class="rt">
+<thead><tr><th scope="col">N</th><th scope="col">Driver</th><th scope="col">Class</th><th scope="col">Car</th><th scope="col">Start Time</th></tr></thead>
+<tbody>
+<?php foreach($_snfMerged as $_dr):?>
+<tr>
+<td><span class="cn2"><?=htmlspecialchars($_dr["car_number"])?></span></td>
+<td class="dn"><?=flagForDriver($_dr)?><?=htmlspecialchars($_dr["driver_name"]??"")?></td>
+<td><span class="cls cls-<?=htmlspecialchars($_dr["class"]??"NRC")?>"><?=htmlspecialchars(classLabel($_dr["class"]))?></span></td>
+<td style="font-size:12px"><?=carLogoHtml($_dr["car_model"]??$_dr["vehicle_name"]??"")?><?=htmlspecialchars($_dr["car_model"]??$_dr["vehicle_name"]??"")?></td>
+<td style="font-size:12px"><?php if(isset($_stLookup[$_dr["car_number"]])){echo date("H:i:s",strtotime($_stLookup[$_dr["car_number"]]));}elseif(isset($_dr["start_time"])&&$_dr["start_time"]){echo date("H:i:s",strtotime($_dr["start_time"]));}else{echo"&mdash;";}?></td>
+</tr>
+<?php endforeach;?>
+</tbody></table>
+</div>
+</div>
+<?php endif;?>
+<?php endif;?>
+</div>
+<div class="rp">
+<div class="ph"><div class="pt">Overall after <?=htmlspecialchars($selSec["section_code"]??"SS")?></div></div>
+<?php if(empty($oRows)):?><div class="nr">No standings yet</div>
+<?php else:?>
+<div class="tw wide">
+<table class="rt">
+<thead><tr><th scope="col">Pos</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th><th scope="col">Pen</th><th scope="col">Total</th><th scope="col">Diff</th></tr></thead>
+<tbody>
+<?php $ol=null;$op=0;foreach($oRows as $r):if(!empty($r["out"]))continue;$op++;if($op===1)$ol=$r["grand_total"];$df2=$op>1?$r["grand_total"]-$ol:null;?>
+<tr>
+<td><div class="pn <?=$op===1?"p1":""?>"><?=$op?></div></td>
+<td><div class="dc"><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span><div class="di"><div class="dn"><?=flagForDriver($r)?><?=htmlspecialchars($r["driver_name"])?><?php if(!empty($r["co_driver"])):?><span class="co"> / <?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></div><?php if(!empty($r["team_name"])):?><div class="tsm"><?=htmlspecialchars($r["team_name"]??"")?></div><?php endif;?></div></div></td>
+<td><span class="cls cls-<?=htmlspecialchars($r["class"]??"NRC")?>"><?=htmlspecialchars(classLabel($r["class"]))?></span></td>
+<td style="font-size:12px;font-weight:600"><?=carLogoHtml($r["car_model"]??$r["vehicle_name"]??"")?><?=htmlspecialchars($r["car_model"]??"")?></td>
+<td><?=$r["penalty"]>0?"<span class='pen'>+".intval($r["penalty"])."s</span>":"<span style='color:var(--text3)'>&mdash;</span>"?></td>
+<td><div class="tv <?=$op===1?"b":""?>"><?=fmtT($r["grand_total"])?></div></td>
+<td class="dv"><?=$df2?fmtD($df2):""?></td>
+</tr>
+<?php endforeach;?>
+</tbody></table>
+</div>
+<?php endif;?>
+</div>
+</div>
+<?php else:?>
+<div class="rp">
+<div class="ph"><div class="pt">Result All SS &mdash; <?=htmlspecialchars($event["event_name"])?></div></div>
+<?php if(empty($oRows)):?><div class="nr">No standings yet</div>
+<?php else:?>
+<div class="tw wide">
+<table class="rt">
+<thead><tr><th scope="col">Pos</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th><th scope="col">Penalties</th><th scope="col">Total</th><th scope="col">Diff</th></tr></thead>
+<tbody>
+<?php $ol2=null;$op2=0;foreach($oRows as $r):if(!empty($r["out"]))continue;$op2++;if($op2===1)$ol2=$r["grand_total"];$df3=$op2>1?$r["grand_total"]-$ol2:null;?>
+<tr>
+<td><div class="pn <?=$op2===1?"p1":""?>"><?=$op2?></div></td>
+<td><div class="dc"><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span><div class="di"><div class="dn"><?=flagForDriver($r)?><?=htmlspecialchars($r["driver_name"])?><?php if(!empty($r["co_driver"])):?><span class="co"> / <?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></div><?php if(!empty($r["team_name"])):?><div class="tsm"><?=htmlspecialchars($r["team_name"]??"")?></div><?php endif;?></div></div></td>
+<td><span class="cls cls-<?=htmlspecialchars($r["class"]??"NRC")?>"><?=htmlspecialchars(classLabel($r["class"]))?></span></td>
+<td style="font-size:12px;font-weight:600"><?=carLogoHtml($r["car_model"]??$r["vehicle_name"]??"")?><?=htmlspecialchars($r["car_model"]??"")?></td>
+<td><?=$r["penalty"]>0?"<span class='pen'>+".intval($r["penalty"])."s</span>":"<span style='color:var(--text3)'>&mdash;</span>"?></td>
+<td><div class="tv <?=$op2===1?"b":""?>"><?=fmtT($r["grand_total"])?></div></td>
+<td class="dv"><?=$df3?fmtD($df3):""?></td>
+</tr>
+<?php endforeach;?>
+</tbody></table>
+</div>
+<?php endif;?>
+</div>
+<?php endif;?>
+</div>
+
+<div class="refresh-badge" id="rbadge">
+  <div class="refresh-dot"></div>
+  <span id="rcnt">Refreshing in 15s</span>
+</div>
+<script>
+(function(){
+  var t=15, el=document.getElementById('rcnt'), timer=null;
+  function tick(){
+    t--;
+    el.textContent='Refreshing in '+t+'s';
+    if(t<=0) location.reload();
+  }
+  function start(){
+    stop(); t=15;
+    el.textContent='Refreshing in '+t+'s';
+    timer=setInterval(tick,1000);
+  }
+  function stop(){ if(timer){clearInterval(timer);timer=null;} }
+  document.addEventListener('visibilitychange',function(){
+    document.hidden ? stop() : start();
+  });
+  start();
+})();
+</script>
+</body></html>

@@ -1,0 +1,769 @@
+<?php
+/**
+ * Teltonika FMB920 TCP Server — Fix v4 (persistent connections + Codec8 Extended)
+ *
+ * WHY THE CAR NEVER SHOWED UP ON THE MAP
+ * ---------------------------------------
+ * The previous version (v3) did the IMEI handshake, then read and parsed
+ * EXACTLY ONE AVL data packet, ACKed it, and the moment handleClient()
+ * returned, the server loop called socket_close() on the connection.
+ *
+ * Real Teltonika devices don't reconnect for every packet. After the IMEI
+ * handshake they keep the SAME TCP connection open and stream AVL data
+ * packets down it for as long as the link stays up, only reconnecting if
+ * the connection actually drops. By force-closing the socket after the
+ * first packet, this server was hanging up on the tracker almost
+ * immediately — so most of the time index.php's "online" check
+ * (last GPS row newer than 5 minutes) never had fresh data to work with,
+ * even though the device itself was happily powered on and trying to send.
+ *
+ * This version keeps the connection open in a loop and keeps reading/
+ * ACKing packets until the device actually disconnects or goes quiet for
+ * IDLE_TIMEOUT_SEC seconds (so a dead connection can't block the server
+ * forever — important since this is still a single-threaded server that
+ * can only actively service one device connection at a time).
+ *
+ * SECOND LIKELY CAUSE: CODEC MISMATCH
+ * ------------------------------------
+ * Out of the box, a lot of FMB920 units are configured (or default) to use
+ * "Codec 8 Extended" (0x8E) rather than plain "Codec 8" (0x08). The old
+ * parser only understood 0x08 and would log "Unsupported codec" and ACK 0
+ * records for anything else. This version understands both. Check
+ * teltonika_raw.log / teltonika_debug.log after deploying — if you still
+ * see "Unsupported codec" for some other value, paste that line and we'll
+ * add it.
+ *
+ * Everything else (CRC, timestamp parsing, GPS element layout) is
+ * unchanged from the already-fixed v3 — that part was correct.
+ */
+
+set_time_limit(0);
+error_reporting(E_ALL);
+ini_set('display_errors', 1);
+
+define('TCP_HOST', '0.0.0.0');
+define('TCP_PORT', 5000);
+define('LOG_FILE', '/var/www/html/teltonika_debug.log');
+define('RAW_LOG_FILE', '/var/www/html/teltonika_raw.log');
+
+// Max seconds to wait for the NEXT packet on an already-open connection
+// before we give up and let another connection attempt through. Make sure
+// this is comfortably longer than the device's configured "data sending
+// period" (Teltonika Configurator -> Data Acquisition).
+define('IDLE_TIMEOUT_SEC', 120);
+
+require_once __DIR__ . '/config/database.php';
+
+// -------------------------------------------------------
+// LOGGING
+// -------------------------------------------------------
+function logMsg($msg, $type = 'INFO') {
+    $line = "[" . date('Y-m-d H:i:s') . "] [$type] $msg" . PHP_EOL;
+    file_put_contents(LOG_FILE, $line, FILE_APPEND);
+    echo $line;
+}
+
+function logRaw($label, $bytes) {
+    $hex = strtoupper(bin2hex($bytes));
+    $formatted = implode(' ', str_split($hex, 2));
+    $line = "[" . date('H:i:s') . "] $label (" . strlen($bytes) . " bytes): $formatted" . PHP_EOL;
+    file_put_contents(RAW_LOG_FILE, $line, FILE_APPEND);
+}
+
+// -------------------------------------------------------
+// SOCKET: Read exactly N bytes.
+// With SO_RCVTIMEO set on the socket (see runServer), socket_read()
+// returns false once IDLE_TIMEOUT_SEC elapses with nothing arriving, and
+// returns '' when the peer cleanly closes the connection. Either case
+// means "nothing more is coming right now" so we return false immediately
+// instead of busy-retrying.
+// -------------------------------------------------------
+function readBytes($sock, $n) {
+    $buf = '';
+    $left = $n;
+    while ($left > 0) {
+        $chunk = @socket_read($sock, $left);
+        if ($chunk === false || $chunk === '') {
+            return false;
+        }
+        $buf .= $chunk;
+        $left -= strlen($chunk);
+    }
+    return $buf;
+}
+
+// -------------------------------------------------------
+// READ SIGNED 32-BIT BIG-ENDIAN from string at offset
+// -------------------------------------------------------
+function s32be($data, $off) {
+    $u = unpack('N', substr($data, $off, 4))[1];
+    return ($u >= 0x80000000) ? (int)($u - 0x100000000) : (int)$u;
+}
+
+// -------------------------------------------------------
+// READ UNSIGNED 16-BIT BIG-ENDIAN
+// -------------------------------------------------------
+function u16be($data, $off) {
+    return unpack('n', substr($data, $off, 2))[1];
+}
+
+// -------------------------------------------------------
+// READ 8-BYTE TIMESTAMP — byte by byte to avoid float precision
+// -------------------------------------------------------
+function readTimestamp($data, $off) {
+    $hi = unpack('N', substr($data, $off, 4))[1];
+    $lo = unpack('N', substr($data, $off + 4, 4))[1];
+    $ms = bcadd(bcmul((string)$hi, '4294967296'), (string)$lo);
+    $sec = bcdiv($ms, '1000', 0);
+    return (int)$sec;
+}
+
+// -------------------------------------------------------
+// CRC-16/IBM (Teltonika)
+// -------------------------------------------------------
+function crc16($data) {
+    $crc = 0;
+    for ($i = 0; $i < strlen($data); $i++) {
+        $crc ^= ord($data[$i]) << 8;
+        for ($j = 0; $j < 8; $j++) {
+            $crc = ($crc & 0x8000) ? (($crc << 1) ^ 0x8005) & 0xFFFF : ($crc << 1) & 0xFFFF;
+        }
+    }
+    return $crc;
+}
+
+// -------------------------------------------------------
+// DEVICE MANAGEMENT
+// -------------------------------------------------------
+function getOrCreateDevice($imei, $pdo) {
+    try {
+        $s = $pdo->prepare("SELECT id FROM devices WHERE imei = ?");
+        $s->execute([$imei]);
+        $row = $s->fetch();
+        if ($row) {
+            $pdo->prepare("UPDATE devices SET last_connection = NOW() WHERE id = ?")->execute([$row['id']]);
+            return $row['id'];
+        }
+        $name = "Rally Car " . substr($imei, -4);
+        $ins = $pdo->prepare("INSERT INTO devices (imei, vehicle_name, status, last_connection) VALUES (?,?,'active',NOW())");
+        $ins->execute([$imei, $name]);
+        $id = $pdo->lastInsertId();
+        logMsg("New device: IMEI=$imei ID=$id", 'INFO');
+        return $id;
+    } catch (PDOException $e) {
+        logMsg("DB error in getOrCreateDevice: " . $e->getMessage(), 'ERROR');
+        return false;
+    }
+}
+
+// -------------------------------------------------------
+// SAVE GPS RECORD
+// -------------------------------------------------------
+function saveGPSData($deviceId, $record, $pdo) {
+    $params = [];
+    try {
+        $rawLat     = isset($record['latitude']) ? $record['latitude'] : 0;
+        $rawLng     = isset($record['longitude']) ? $record['longitude'] : 0;
+        $speed      = isset($record['speed']) ? $record['speed'] : 0;
+        $angle      = isset($record['angle']) ? $record['angle'] : 0;
+        $satellites = isset($record['satellites']) ? $record['satellites'] : 0;
+
+        if ($rawLat == 0 && $rawLng == 0) {
+            logMsg("Skipping zero coordinates for device $deviceId", 'DEBUG');
+            return false;
+        }
+
+        $lat = $rawLat / 10000000;
+        $lng = $rawLng / 10000000;
+
+        logMsg("Attempting to save - Device: $deviceId, Lat: $lat, Lng: $lng", 'DEBUG');
+
+        // NOTE: angle/satellites are included because index.php's dashboard
+        // query already selects g.angle and g.satellites — if those columns
+        // didn't exist on your gps_data table, that query would already be
+        // failing today. If this INSERT errors below, it'll be logged and
+        // simply skipped (server keeps running) rather than crashing.
+        // FIX: store the device's own fix time (the timestamp actually encoded
+        // in the AVL record) in addition to created_at (server receipt time).
+        // created_at correctly drives the "is this device online right now"
+        // check (it's always "now" the instant a packet arrives), but during
+        // backlog catch-up the device sends weeks of old positions back to
+        // back, each inserted with created_at = NOW(). Without this column,
+        // the dashboard had no way to tell "the newest row we just inserted"
+        // apart from "the newest position the device has actually been to" —
+        // those are very different things while a backlog is draining.
+        $gpsTimestamp = isset($record['timestamp']) ? (int)$record['timestamp'] : null;
+
+        $sql = "INSERT INTO gps_data (
+            device_id, latitude, longitude, speed, angle, satellites, `timestamp`, created_at
+        ) VALUES (
+            :device_id, :latitude, :longitude, :speed, :angle, :satellites, :gps_timestamp, NOW()
+        )";
+
+        $stmt = $pdo->prepare($sql);
+        $params = [
+            'device_id'     => $deviceId,
+            'latitude'      => $lat,
+            'longitude'     => $lng,
+            'speed'         => $speed,
+            'angle'         => $angle,
+            'satellites'    => $satellites,
+            'gps_timestamp' => $gpsTimestamp
+        ];
+        $stmt->execute($params);
+        logMsg("GPS SAVED - Device: $deviceId, Lat: $lat, Lng: $lng, Speed: $speed", 'INFO');
+        return true;
+
+    } catch (PDOException $e) {
+        logMsg("DB ERROR: " . $e->getMessage(), 'ERROR');
+        logMsg("Error code: " . $e->getCode(), 'ERROR');
+        logMsg("Failed params: " . json_encode($params), 'ERROR');
+        return false;
+    }
+}
+
+// -------------------------------------------------------
+// SECTION GEOFENCING — start/finish detection + mid-section stop alerts
+// -------------------------------------------------------
+
+// Great-circle distance between two lat/lng points, in meters.
+function haversineMeters($lat1, $lng1, $lat2, $lng2) {
+    $earthRadius = 6371000;
+    $dLat = deg2rad($lat2 - $lat1);
+    $dLng = deg2rad($lng2 - $lng1);
+    $a = sin($dLat / 2) ** 2 +
+         cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLng / 2) ** 2;
+    return $earthRadius * 2 * atan2(sqrt($a), sqrt(1 - $a));
+}
+
+function insertAlert($pdo, $deviceId, $type, $value, $lat, $lng, $speed) {
+    try {
+        $stmt = $pdo->prepare("
+            INSERT INTO alerts (device_id, alert_type, alert_value, latitude, longitude, speed, is_acknowledged, created_at)
+            VALUES (:device_id, :alert_type, :alert_value, :lat, :lng, :speed, 0, NOW())
+        ");
+        $stmt->execute([
+            'device_id'  => $deviceId,
+            'alert_type' => $type,
+            'alert_value'=> $value,
+            'lat'        => $lat,
+            'lng'        => $lng,
+            'speed'      => $speed
+        ]);
+        logMsg("ALERT [$type] device=$deviceId: $value", 'INFO');
+    } catch (Throwable $e) {
+        logMsg("Could not insert alert: " . $e->getMessage(), 'ERROR');
+    }
+}
+
+// Your alerts.alert_type enum didn't originally include a value for "car
+// stopped mid-stage" — this adds one the first time the server starts, the
+// same self-healing pattern already used elsewhere (description, route_waypoints).
+function ensureAlertTypeEnum($pdo) {
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM alerts LIKE 'alert_type'")->fetch(PDO::FETCH_ASSOC);
+        if ($col && stripos($col['Type'], 'section_stopped') === false) {
+            if (preg_match('/^enum\((.*)\)$/i', $col['Type'], $m)) {
+                $pdo->exec("ALTER TABLE alerts MODIFY COLUMN alert_type ENUM({$m[1]},'section_stopped') NOT NULL");
+                logMsg("Extended alerts.alert_type enum with 'section_stopped'", 'INFO');
+            }
+        }
+    } catch (Throwable $e) {
+        logMsg("Could not extend alert_type enum: " . $e->getMessage(), 'ERROR');
+    }
+}
+
+// Tracks, per device+section, the GPS-time a vehicle first dropped below the
+// "stopped" speed threshold. In-memory only (resets if the server restarts),
+// which is fine — it's just a debounce for live detection, not data we need
+// to keep. Run state itself (active_section_runs) IS persisted to the DB.
+function checkSectionGeofencing($deviceId, $record, $pdo) {
+    static $stoppedSince = [];
+
+    $rawLat = isset($record['latitude']) ? $record['latitude'] : 0;
+    $rawLng = isset($record['longitude']) ? $record['longitude'] : 0;
+    if ($rawLat == 0 && $rawLng == 0) return;
+
+    $lat = $rawLat / 10000000;
+    $lng = $rawLng / 10000000;
+    $speed = isset($record['speed']) ? (float)$record['speed'] : 0;
+    $gpsTime = isset($record['timestamp']) ? (int)$record['timestamp'] : time();
+
+    try {
+        $sections = $pdo->query("
+            SELECT id, section_name, event_id, start_lat, start_lng, start_radius,
+                   end_lat, end_lng, end_radius
+            FROM rally_sections
+            WHERE status = 'active'
+              AND start_lat IS NOT NULL AND start_lng IS NOT NULL
+              AND end_lat IS NOT NULL AND end_lng IS NOT NULL
+        ")->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        logMsg("Geofence check skipped, could not load sections: " . $e->getMessage(), 'ERROR');
+        return;
+    }
+
+    foreach ($sections as $section) {
+        $sectionId = (int)$section['id'];
+        $inStartZone = haversineMeters($lat, $lng, $section['start_lat'], $section['start_lng']) <= (int)$section['start_radius'];
+        $inFinishZone = haversineMeters($lat, $lng, $section['end_lat'], $section['end_lng']) <= (int)$section['end_radius'];
+
+        $runStmt = $pdo->prepare("
+            SELECT id, start_time FROM active_section_runs
+            WHERE device_id = :device_id AND section_id = :section_id AND status = 'in_progress'
+            ORDER BY id DESC LIMIT 1
+        ");
+        $runStmt->execute(['device_id' => $deviceId, 'section_id' => $sectionId]);
+        $activeRun = $runStmt->fetch(PDO::FETCH_ASSOC);
+        $key = "{$deviceId}_{$sectionId}";
+
+        if (!$activeRun && $inStartZone) {
+            // 1) Car entered the START zone -> begin timing this stage.
+            $pdo->prepare("
+                INSERT INTO active_section_runs (device_id, section_id, start_time, start_lat, start_lng, status)
+                VALUES (:device_id, :section_id, NOW(), :lat, :lng, 'in_progress')
+            ")->execute(['device_id' => $deviceId, 'section_id' => $sectionId, 'lat' => $lat, 'lng' => $lng]);
+
+            insertAlert($pdo, $deviceId, 'geofence', "Stage started: {$section['section_name']}", $lat, $lng, $speed);
+            unset($stoppedSince[$key]);
+
+        } elseif ($activeRun && $inFinishZone) {
+            // 2) Car reached the FINISH zone -> close out the run and record the time.
+            $startTime = strtotime($activeRun['start_time']);
+            $elapsedSeconds = max(0, time() - $startTime);
+
+            $pdo->prepare("UPDATE active_section_runs SET status = 'completed' WHERE id = :id")
+                ->execute(['id' => $activeRun['id']]);
+
+            $pdo->prepare("
+                INSERT INTO section_times (device_id, section_id, event_id, start_time, end_time, total_seconds, status)
+                VALUES (:device_id, :section_id, :event_id, :start_time, NOW(), :total_seconds, 'completed')
+            ")->execute([
+                'device_id'      => $deviceId,
+                'section_id'     => $sectionId,
+                'event_id'       => $section['event_id'],
+                'start_time'     => $activeRun['start_time'],
+                'total_seconds'  => $elapsedSeconds
+            ]);
+
+            $timeStr = sprintf('%d:%02d', intdiv($elapsedSeconds, 60), $elapsedSeconds % 60);
+            insertAlert($pdo, $deviceId, 'geofence', "Finished {$section['section_name']} in {$timeStr}", $lat, $lng, $speed);
+            unset($stoppedSince[$key]);
+
+        } elseif ($activeRun && !$inStartZone && !$inFinishZone) {
+            // 3) Mid-stage, neither zone -> watch for the car sitting still.
+            if ($speed < 3) {
+                if (!isset($stoppedSince[$key])) {
+                    $stoppedSince[$key] = $gpsTime;
+                }
+                $stoppedFor = $gpsTime - $stoppedSince[$key];
+                if ($stoppedFor >= 60) {
+                    // Debounce: don't re-alert if we already raised this in the last 5 minutes.
+                    $recent = $pdo->prepare("
+                        SELECT id FROM alerts
+                        WHERE device_id = :device_id AND alert_type = 'section_stopped'
+                          AND created_at >= (NOW() - INTERVAL 5 MINUTE)
+                        LIMIT 1
+                    ");
+                    $recent->execute(['device_id' => $deviceId]);
+                    if (!$recent->fetch()) {
+                        insertAlert($pdo, $deviceId, 'section_stopped',
+                            "Car stopped inside {$section['section_name']} — possible incident", $lat, $lng, $speed);
+                    }
+                }
+            } else {
+                unset($stoppedSince[$key]);
+            }
+        }
+    }
+}
+
+
+// -------------------------------------------------------
+// SOS / PANIC BUTTON DETECTION
+// Fired after every successful GPS save.
+//
+// The FMB920 exposes two hardware signals we treat as SOS:
+//   IO element ID 1   = Digital Input 1 (DIN1)
+//     — wire the physical panic/SOS button here in Teltonika Configurator
+//     — value becomes 1 when the button is pressed
+//   IO element ID 247 = Crash Detection
+//     — built-in g-force algorithm, activates on violent deceleration
+//     — value becomes 1 on a crash event
+//
+// A 30-second cooldown per device prevents a held button or bouncing
+// signal from flooding the alerts table with hundreds of identical rows.
+// -------------------------------------------------------
+function checkSOS($deviceId, $record, $pdo) {
+    static $lastSOSTime = [];
+
+    $din1    = intval($record['din1']     ?? 0);
+    $din2    = intval($record['din2']     ?? 0);
+    $crashIO = intval($record['crash_io'] ?? 0);
+
+    if (!$din1 && !$din2 && !$crashIO) return;
+
+    $now = time();
+    $key = $deviceId;
+    if (isset($lastSOSTime[$key]) && ($now - $lastSOSTime[$key]) < 30) {
+        // Still within cooldown window — don't fire again
+        return;
+    }
+    $lastSOSTime[$key] = $now;
+
+    $rawLat = isset($record['latitude'])  ? $record['latitude']  : 0;
+    $rawLng = isset($record['longitude']) ? $record['longitude'] : 0;
+    $lat    = $rawLat / 10000000.0;
+    $lng    = $rawLng / 10000000.0;
+    $speed  = isset($record['speed']) ? floatval($record['speed']) : 0;
+
+    // Look up driver name so the alert message is human-readable
+    try {
+        $driver = $pdo->prepare("SELECT driver_name, vehicle_name, car_number FROM devices WHERE id=?");
+        $driver->execute([$deviceId]);
+        $driver = $driver->fetch(PDO::FETCH_ASSOC);
+        $who = $driver['driver_name'] ?: ($driver['vehicle_name'] ?: "Device $deviceId");
+        $car = $driver['car_number'] ? " (Car #".$driver['car_number'].")" : '';
+    } catch (Throwable $e) {
+        $who = "Device $deviceId"; $car = '';
+    }
+
+    if ($din2) {
+        // Overtake button pressed on hardware COM box (DIN2)
+        insertAlert($pdo, $deviceId, 'overtake', "? OVERTAKE REQUEST — $who$car", $lat, $lng, $speed);
+        logMsg("OVERTAKE: $who$car", 'INFO');
+        return;
+    }
+
+    if ($crashIO) {
+        $msg = "CRASH DETECTED — $who$car · Speed at impact: {$speed}km/h";
+    } else {
+        $msg = "SOS / PANIC BUTTON pressed — $who$car · Speed: {$speed}km/h";
+    }
+
+    insertAlert($pdo, $deviceId, 'sos', $msg, $lat, $lng, $speed);
+    logMsg("SOS ALERT: $msg", 'INFO');
+}
+
+
+    $len = strlen($raw);
+    $o   = 0;
+    $saved = 0;
+
+    logRaw("PACKET device=$devId", $raw);
+
+    if ($len < 8) { logMsg("Packet too short: $len bytes", 'ERROR'); return 0; }
+    $preamble = unpack('N', substr($raw, 0, 4))[1];
+    if ($preamble !== 0) { logMsg("Bad preamble: 0x" . dechex($preamble), 'ERROR'); return 0; }
+    $o = 4;
+
+    $dataLen = unpack('N', substr($raw, $o, 4))[1];
+    $o += 4;
+    logMsg("Data length: $dataLen  Total packet: $len", 'DEBUG');
+
+    if ($len < 8 + $dataLen + 4) {
+        logMsg("Packet truncated: need " . (8 + $dataLen + 4) . " have $len", 'ERROR');
+        return 0;
+    }
+
+    $crcData = substr($raw, 8, $dataLen);
+    $rxCRC   = unpack('N', substr($raw, 8 + $dataLen, 4))[1];
+    $calcCRC = crc16($crcData);
+    if ($calcCRC !== $rxCRC) {
+        logMsg("CRC mismatch: calc=0x" . sprintf('%04X', $calcCRC) . " rx=0x" . sprintf('%04X', $rxCRC), 'WARNING');
+    } else {
+        logMsg("CRC OK 0x" . sprintf('%04X', $calcCRC), 'DEBUG');
+    }
+
+    $codecId = ord($raw[$o]); $o++;
+    if ($codecId !== 0x08 && $codecId !== 0x8E) {
+        logMsg("Unsupported codec: 0x" . sprintf('%02X', $codecId) .
+               " — only Codec8 (0x08) and Codec8 Extended (0x8E) are handled. " .
+               "Check teltonika_raw.log for the actual bytes your device is sending.", 'ERROR');
+        return 0;
+    }
+    $isExtended = ($codecId === 0x8E);
+
+    $numRec = ord($raw[$o]); $o++;
+    logMsg("Records: $numRec  Codec: 0x" . sprintf('%02X', $codecId) . ($isExtended ? ' (Extended)' : ''), 'INFO');
+
+    // Minimum bytes for one record with zero IO entries in every group:
+    // ts(8) + priority(1) + gps(15) = 24, plus IO header.
+    // Codec8:     +1(event) +1(total) +1+1+1+1 (n1,n2,n4,n8 counts) = 30
+    // Codec8 Ext: +2(event) +2(total) +2+2+2+2+2 (n1,n2,n4,n8,nx counts) = 38
+    $minRecSize = $isExtended ? 38 : 30;
+
+    for ($i = 0; $i < $numRec; $i++) {
+        logMsg("  +- Record $i at byte offset $o -----------------", 'DEBUG');
+
+        if ($o + $minRecSize > $len) {
+            logMsg("  Buffer underflow at record $i (offset $o, len $len)", 'ERROR');
+            break;
+        }
+
+        // -- Timestamp (8 bytes) --
+        logRaw("  Timestamp bytes", substr($raw, $o, 8));
+        $unixSec = readTimestamp($raw, $o);
+        $o += 8;
+        logMsg("  Timestamp: " . date('Y-m-d H:i:s', $unixSec), 'DEBUG');
+
+        // -- Priority (1 byte) --
+        $priority = ord($raw[$o]); $o++;
+        logMsg("  Priority: $priority", 'DEBUG');
+
+        // -- GPS element (15 bytes, identical in both codecs) --
+        // Longitude comes BEFORE latitude per the Teltonika spec.
+        logRaw("  GPS element", substr($raw, $o, 15));
+        $rawLng = s32be($raw, $o); $o += 4;
+        $rawLat = s32be($raw, $o); $o += 4;
+        $alt    = u16be($raw, $o); $o += 2;
+        $angle  = u16be($raw, $o); $o += 2;
+        $sats   = ord($raw[$o]);   $o++;
+        $speed  = u16be($raw, $o); $o += 2;
+
+        $lat = $rawLat / 10000000.0;
+        $lng = $rawLng / 10000000.0;
+
+        logMsg("  GPS raw: lng=$rawLng lat=$rawLat", 'DEBUG');
+        logMsg("  GPS dec: lat=$lat lng=$lng alt={$alt}m angle={$angle}deg sats=$sats speed={$speed}km/h", 'INFO');
+
+        // -- IO element --
+        // We capture two specific element IDs that drive SOS detection:
+        //   ID 1   = Digital Input 1 (DIN1) — physical panic/SOS button wired to the FMB920
+        //   ID 247 = Crash Detection    — g-force threshold exceeded (built-in algorithm)
+        // All other IO values are logged but not stored (the gps_data table has individual
+        // columns for them that were populated by older versions of this script; we now
+        // focus only on what we actually need for geofencing and SOS detection).
+        $din1    = 0;  // Digital Input 1 — SOS/panic button
+        $din2    = 0;  // Digital Input 2 — overtake button
+        $crashIO = 0;  // Crash detection flag
+
+        if ($isExtended) {
+            // Codec 8 Extended: 2-byte IDs, 2-byte counts, extra NX (variable length) group
+            $eventIO = u16be($raw, $o); $o += 2;
+            $totalIO = u16be($raw, $o); $o += 2;
+
+            $n1 = u16be($raw, $o); $o += 2;
+            for ($j = 0; $j < $n1; $j++) {
+                $ioId  = u16be($raw, $o); $o += 2;
+                $ioVal = ord($raw[$o]);   $o++;
+                logMsg("    IO1 id=$ioId val=$ioVal", 'DEBUG');
+                if ($ioId === 1)   $din1    = $ioVal;
+                if ($ioId === 2)   $din2    = $ioVal;
+                if ($ioId === 247) $crashIO = $ioVal;
+            }
+
+            $n2 = u16be($raw, $o); $o += 2;
+            for ($j = 0; $j < $n2; $j++) {
+                $ioId  = u16be($raw, $o); $o += 2;
+                $ioVal = u16be($raw, $o); $o += 2;
+                logMsg("    IO2 id=$ioId val=$ioVal", 'DEBUG');
+            }
+
+            $n4 = u16be($raw, $o); $o += 2;
+            for ($j = 0; $j < $n4; $j++) {
+                $ioId  = u16be($raw, $o); $o += 2;
+                $ioVal = unpack('N', substr($raw, $o, 4))[1]; $o += 4;
+                logMsg("    IO4 id=$ioId val=$ioVal", 'DEBUG');
+            }
+
+            $n8 = u16be($raw, $o); $o += 2;
+            for ($j = 0; $j < $n8; $j++) {
+                $ioId = u16be($raw, $o); $o += 2;
+                $ioHi = unpack('N', substr($raw, $o, 4))[1]; $o += 4;
+                $ioLo = unpack('N', substr($raw, $o, 4))[1]; $o += 4;
+                logMsg("    IO8 id=$ioId val_hi=$ioHi val_lo=$ioLo", 'DEBUG');
+            }
+
+            $nx = u16be($raw, $o); $o += 2;
+            for ($j = 0; $j < $nx; $j++) {
+                $ioId  = u16be($raw, $o); $o += 2;
+                $ioLen = u16be($raw, $o); $o += 2;
+                $o += $ioLen; // skip the variable-length value, just need to stay in sync
+                logMsg("    IOX id=$ioId len=$ioLen", 'DEBUG');
+            }
+
+            logMsg("  +- IO(ext): event=$eventIO total=$totalIO n1=$n1 n2=$n2 n4=$n4 n8=$n8 nx=$nx", 'DEBUG');
+        } else {
+            // Codec 8: 1-byte IDs, 1-byte counts
+            $eventIO = ord($raw[$o]); $o++;
+            $totalIO = ord($raw[$o]); $o++;
+
+            $n1 = ord($raw[$o]); $o++;
+            for ($j = 0; $j < $n1; $j++) {
+                $ioId  = ord($raw[$o]); $o++;
+                $ioVal = ord($raw[$o]); $o++;
+                logMsg("    IO1 id=$ioId val=$ioVal", 'DEBUG');
+                if ($ioId === 1)   $din1    = $ioVal;
+                if ($ioId === 2)   $din2    = $ioVal;
+                if ($ioId === 247) $crashIO = $ioVal;
+            }
+
+            $n2 = ord($raw[$o]); $o++;
+            for ($j = 0; $j < $n2; $j++) {
+                $ioId  = ord($raw[$o]); $o++;
+                $ioVal = u16be($raw, $o); $o += 2;
+                logMsg("    IO2 id=$ioId val=$ioVal", 'DEBUG');
+            }
+
+            $n4 = ord($raw[$o]); $o++;
+            for ($j = 0; $j < $n4; $j++) {
+                $ioId  = ord($raw[$o]); $o++;
+                $ioVal = unpack('N', substr($raw, $o, 4))[1]; $o += 4;
+                logMsg("    IO4 id=$ioId val=$ioVal", 'DEBUG');
+            }
+
+            $n8 = ord($raw[$o]); $o++;
+            for ($j = 0; $j < $n8; $j++) {
+                $ioId = ord($raw[$o]); $o++;
+                $ioHi = unpack('N', substr($raw, $o, 4))[1]; $o += 4;
+                $ioLo = unpack('N', substr($raw, $o, 4))[1]; $o += 4;
+                logMsg("    IO8 id=$ioId val_hi=$ioHi val_lo=$ioLo", 'DEBUG');
+            }
+
+            logMsg("  +- IO: event=$eventIO total=$totalIO n1=$n1 n2=$n2 n4=$n4 n8=$n8", 'DEBUG');
+        }
+
+        $record = [
+            'timestamp'  => $unixSec,
+            'latitude'   => $rawLat,
+            'longitude'  => $rawLng,
+            'altitude'   => $alt,
+            'angle'      => $angle,
+            'satellites' => $sats,
+            'speed'      => $speed,
+            'din1'       => $din1,
+            'din2'       => $din2,
+            'crash_io'   => $crashIO,
+        ];
+
+        if (saveGPSData($devId, $record, $pdo)) {
+            $saved++;
+            checkSectionGeofencing($devId, $record, $pdo);
+            checkSOS($devId, $record, $pdo);
+        }
+    }
+
+    logMsg("Done: saved $saved/$numRec for device $devId", 'INFO');
+    return $saved;
+}
+
+// -------------------------------------------------------
+// HANDLE CLIENT CONNECTION — now loops to handle MANY packets per
+// connection instead of closing after the first one.
+// -------------------------------------------------------
+function handleClient($sock, $addr, $pdo) {
+    logMsg("=== Connection from $addr ===", 'INFO');
+
+    // -- IMEI Handshake (once per connection) --
+    $lenBytes = readBytes($sock, 2);
+    if (!$lenBytes) { logMsg("No IMEI received from $addr (idle timeout or closed)", 'WARNING'); return; }
+
+    $imeiLen = unpack('n', $lenBytes)[1];
+    if ($imeiLen < 10 || $imeiLen > 20) {
+        logMsg("Bad IMEI length: $imeiLen", 'ERROR');
+        @socket_write($sock, chr(0x00));
+        return;
+    }
+
+    $imeiRaw = readBytes($sock, $imeiLen);
+    if ($imeiRaw === false) { logMsg("Failed to read IMEI", 'ERROR'); @socket_write($sock, chr(0x00)); return; }
+
+    $imei = preg_replace('/\D/', '', $imeiRaw);
+    logMsg("IMEI: $imei", 'INFO');
+
+    if (!preg_match('/^\d{15,16}$/', $imei)) {
+        logMsg("Invalid IMEI: '$imei'", 'ERROR');
+        @socket_write($sock, chr(0x00));
+        return;
+    }
+
+    $devId = getOrCreateDevice($imei, $pdo);
+    if (!$devId) { @socket_write($sock, chr(0x00)); return; }
+
+    @socket_write($sock, chr(0x01)); // Accept
+    logMsg("Accepted IMEI=$imei devId=$devId — keeping connection open for further packets", 'INFO');
+
+    // -- Read AVL packets in a loop until the device disconnects or goes
+    //    quiet for IDLE_TIMEOUT_SEC seconds. This is the core fix: the old
+    //    code handled exactly one packet here and returned, which caused
+    //    the server loop to immediately close the socket on the device.
+    $packetsHandled = 0;
+    while (true) {
+        $hdr = readBytes($sock, 8);
+        if ($hdr === false) {
+            logMsg("IMEI=$imei: no further data within " . IDLE_TIMEOUT_SEC . "s, closing connection ($packetsHandled packet(s) handled this session)", 'INFO');
+            break;
+        }
+
+        $preamble = unpack('N', substr($hdr, 0, 4))[1];
+        $dataLen  = unpack('N', substr($hdr, 4, 4))[1];
+
+        if ($preamble !== 0) { logMsg("IMEI=$imei: bad preamble 0x" . sprintf('%08X', $preamble) . ", dropping connection", 'ERROR'); break; }
+        if ($dataLen < 2 || $dataLen > 65535) { logMsg("IMEI=$imei: bad data length $dataLen, dropping connection", 'ERROR'); break; }
+
+        $body = readBytes($sock, $dataLen + 4);
+        if ($body === false) { logMsg("IMEI=$imei: failed to read packet body, dropping connection", 'ERROR'); break; }
+
+        $count = parsePacket($hdr . $body, $devId, $pdo);
+        $packetsHandled++;
+
+        @socket_write($sock, pack('N', $count));
+        logMsg("IMEI=$imei: ACK $count record(s) for packet #$packetsHandled", 'INFO');
+
+        try {
+            $pdo->prepare("UPDATE devices SET last_connection = NOW() WHERE id = ?")->execute([$devId]);
+        } catch (PDOException $e) {
+            logMsg("DB error updating last_connection: " . $e->getMessage(), 'ERROR');
+        }
+    }
+}
+
+// -------------------------------------------------------
+// SERVER LOOP
+// -------------------------------------------------------
+function runServer($pdo) {
+    logMsg("+---------------------------------------+", 'INFO');
+    logMsg("  Teltonika FMB920 Server - Fix v5        ", 'INFO');
+    logMsg("  " . TCP_HOST . ":" . TCP_PORT, 'INFO');
+    logMsg("+---------------------------------------+", 'INFO');
+    logMsg("Raw hex log: " . RAW_LOG_FILE, 'INFO');
+
+    $srv = socket_create(AF_INET, SOCK_STREAM, SOL_TCP);
+    if (!$srv) die("socket_create: " . socket_strerror(socket_last_error()) . "\n");
+
+    socket_set_option($srv, SOL_SOCKET, SO_REUSEADDR, 1);
+    socket_bind($srv, TCP_HOST, TCP_PORT) or die("socket_bind failed\n");
+    socket_listen($srv, 10)               or die("socket_listen failed\n");
+
+    logMsg("Listening for connections...", 'INFO');
+    logMsg("NOTE: this server handles ONE device connection at a time. If you " .
+           "ever run more than one tracker simultaneously, this loop needs to " .
+           "move to socket_select()-based multiplexing or forked workers.", 'INFO');
+
+    while (true) {
+        $cli = @socket_accept($srv);
+        if ($cli !== false) {
+            // Bound how long we'll block waiting for data on this one
+            // connection, so a dead/idle device can't starve everyone else.
+            socket_set_option($cli, SOL_SOCKET, SO_RCVTIMEO, ['sec' => IDLE_TIMEOUT_SEC, 'usec' => 0]);
+            socket_getpeername($cli, $ip, $port);
+            try {
+                handleClient($cli, "$ip:$port", $pdo);
+            } catch (Throwable $e) {
+                logMsg("Exception: " . $e->getMessage() . " @ " . $e->getFile() . ":" . $e->getLine(), 'ERROR');
+            }
+            socket_close($cli);
+        }
+        usleep(10000);
+    }
+}
+
+// Check bcmath is available (needed for timestamp)
+if (!function_exists('bcadd')) {
+    die("[FATAL] PHP bcmath extension is required. Run: apt-get install php-bcmath\n");
+}
+
+global $pdo;
+ensureAlertTypeEnum($pdo);
+runServer($pdo);
