@@ -3,3 +3,4 @@ teltonika_raw.log
 teltonika_debug.log
 rally_stopped.log
 fia_migration.php
+vendor/
