@@ -1,5 +1,16 @@
 <?php
 // rally-hub.php - Professional Rally Hub with Modern UI
+// Legacy page: it needs tables (viewing_points, rally_stages, start_list and
+// rally_events.rally_key) that this database doesn't have. Until they exist,
+// send visitors to the current public live page instead of a server error.
+require_once 'config/database.php';
+try {
+    $pdo->query("SELECT rally_key FROM rally_events LIMIT 1");
+    $pdo->query("SELECT 1 FROM rally_stages LIMIT 1");
+} catch (Throwable $e) {
+    header('Location: rally_hub_live.php', true, 302);
+    exit;
+}
 require_once 'config/database.php';
 // This page uses mysqli ($conn); config/database.php only creates $pdo.
 if (!isset($conn) && defined('DB_HOST')) {

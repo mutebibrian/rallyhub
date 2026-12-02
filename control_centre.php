@@ -49,7 +49,6 @@ $groups = [
         ['roadbook_recorder.php', 'Record Route',      'Record a route by driving',  'fa-location-crosshairs'],
     ],
     'Public & Fan Pages' => [
-        ['rally-hub.php',      'Rally Hub (public)', 'Public rally page',     'fa-globe'],
         ['rally_hub_live.php', 'Rally Hub Live',     'Live stage status',     'fa-satellite'],
         ['results_public.php', 'Public Results',     'Results for spectators','fa-trophy'],
         ['fan_results.php',    'Fan View',           'Fan results view',      'fa-people-group'],

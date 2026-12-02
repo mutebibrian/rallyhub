@@ -9,8 +9,9 @@ events.php add_event.php sections.php add_section.php cars.php add_car.php devic
 results_entry.php results.php admin_results.php time_controls.php tc_setup.php timing_board.php
 start_marshal.php marshal_finish.php tc_checkin.php tc_live.php marshal_manage.php
 roadbook.php roadbook_builder.php roadbook_recorder.php
-rally-hub.php rally_hub_live.php results_public.php fan_results.php track.php driver.php results_widget.php"
+rally_hub_live.php results_public.php fan_results.php track.php driver.php results_widget.php"
 
+LOGS=""; for log in /var/log/apache2/error.log /var/log/nginx/error.log; do [ -r "$log" ] && LOGS="$LOGS $log:$(wc -l < "$log")"; done
 read -rp "Username: " U; read -rsp "Password: " P; echo
 JAR=$(mktemp); trap 'rm -f "$JAR"' EXIT
 code=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -c "$JAR" -b "$JAR" \
@@ -32,6 +33,9 @@ for p in $PAGES; do
   fi
 done
 echo "----"; echo "$ok OK, $bad need attention"
-for log in /var/log/apache2/error.log /var/log/nginx/error.log; do
-  [ -r "$log" ] && { echo "Recent PHP errors in $log:"; grep -E "PHP (Fatal|Parse|Warning)" "$log" | tail -15; }
+for entry in $LOGS; do
+  log=${entry%:*}; start=${entry##*:}
+  new=$(tail -n +"$((start+1))" "$log" | grep -E "PHP (Fatal|Parse|Warning)")
+  if [ -n "$new" ]; then echo "PHP errors during this check ($log):"; echo "$new" | tail -20
+  else echo "No new PHP errors in $log during this check."; fi
 done
