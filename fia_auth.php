@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/rh_db.php';
 require_once __DIR__ . '/rh_secrets.php';
+require_once __DIR__ . '/rh_passwords.php';
 if (session_status() === PHP_SESSION_NONE) session_start();
 
 // Auto-login from remember-me cookie
@@ -50,11 +51,14 @@ function fia_logged_in(): bool { return isset($_SESSION['fia_user']); }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['fia_action'])) {
     if ($_POST['fia_action'] === 'login') {
         $username = trim($_POST['fia_username'] ?? '');
-        $password = md5($_POST['fia_password'] ?? '');
+        $password = (string)($_POST['fia_password'] ?? '');
         $pdo = fia_db();
-        $stmt = $pdo->prepare("SELECT id, username, full_name, role FROM fia_users WHERE username=? AND password_hash=? AND active=1");
-        $stmt->execute([$username, $password]);
+        $stmt = $pdo->prepare("SELECT id, username, full_name, role, password_hash FROM fia_users WHERE username=? AND active=1");
+        $stmt->execute([$username]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
+        // bcrypt (old MD5 hashes still accepted and upgraded on this login)
+        if ($user && !rh_pw_check_and_upgrade($pdo, 'fia_users', 'password_hash', $user['id'], $password, (string)$user['password_hash'])) $user = false;
+        if ($user) unset($user['password_hash']);
         if ($user) {
             rh_login_fia($user);
             if (!empty($_POST['fia_remember'])) {

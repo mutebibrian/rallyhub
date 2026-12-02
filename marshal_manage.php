@@ -43,9 +43,11 @@ if ($_POST['action'] ?? '' === 'add') {
     $cp = $_POST['checkpoint_type'] ?? 'flying_finish';
     if ($name && $username && $password) {
         try {
-            $pdo->prepare("INSERT INTO rhl_marshal_users (name, username, password_md5, role, checkpoint_type) VALUES (?, ?, MD5(?), 'marshal', ?)")
-                ->execute([$name, $username, $password, $cp]);
-            $msg = "<div class='success'>✅ Marshal <strong>$name</strong> added. Username: <strong>$username</strong>, Password: <strong>$password</strong></div>";
+            require_once __DIR__ . '/rh_passwords.php';
+            rh_pw_widen($pdo, 'rhl_marshal_users', 'password_md5');
+            $pdo->prepare("INSERT INTO rhl_marshal_users (name, username, password_md5, role, checkpoint_type) VALUES (?, ?, ?, 'marshal', ?)")
+                ->execute([$name, $username, rh_pw_hash($password), $cp]);
+            $msg = "<div class='success'>✅ Marshal <strong>" . htmlspecialchars($name) . "</strong> added. Username: <strong>" . htmlspecialchars($username) . "</strong>. Give them the password you entered.</div>";
         } catch (Exception $e) {
             $msg = "<div class='error'>❌ Error: " . htmlspecialchars($e->getMessage()) . "</div>";
         }

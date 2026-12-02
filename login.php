@@ -24,9 +24,13 @@ if($_SERVER['REQUEST_METHOD']==='POST' && !isset($_POST['fia_action'])){
     // 2) Race Control accounts (fia_users: COC, admin, viewer...)
     if(!$ok){
         try{
-            $st=fia_db()->prepare("SELECT id, username, full_name, role FROM fia_users WHERE username=? AND password_hash=? AND active=1");
-            $st->execute([$username, md5($password)]);
-            if($u=$st->fetch(PDO::FETCH_ASSOC)){ rh_login_fia($u); $ok=true; }
+            $st=fia_db()->prepare("SELECT id, username, full_name, role, password_hash FROM fia_users WHERE username=? AND active=1");
+            $st->execute([$username]);
+            $u=$st->fetch(PDO::FETCH_ASSOC);
+            // bcrypt; old MD5 hashes are accepted once and upgraded to bcrypt
+            if($u && rh_pw_check_and_upgrade(fia_db(), 'fia_users', 'password_hash', $u['id'], $password, (string)$u['password_hash'])){
+                unset($u['password_hash']); rh_login_fia($u); $ok=true;
+            }
         }catch(Throwable $e){ /* fia_users missing: only built-in accounts work */ }
     }
     if($ok){ header('Location: '.$redirect); exit; }
