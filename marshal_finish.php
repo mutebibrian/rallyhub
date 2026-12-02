@@ -136,7 +136,7 @@ $total       = count($cars);
 ?><!DOCTYPE html>
 <html lang="en" data-theme="light">
 <head>
-<title>Flying Finish Marshal — Rally Hub</title>
+<title>Flying Finish Marshal — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0">
 <style>

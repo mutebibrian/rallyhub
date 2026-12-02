@@ -34,7 +34,7 @@ $sectionId = intval($_GET['section_id'] ?? ($sections[0]['id'] ?? 0));
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Record Logbook — Rally Hub</title>
+<title>Record Logbook — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -140,7 +140,7 @@ body{background:var(--bg);color:var(--text);font-family:Barlow,sans-serif;min-he
 </head>
 <body>
 <nav class="topbar">
-    <a class="brand" href="index.php"><i class="fas fa-flag-checkered"></i> RALLY HUB</a>
+    <a class="brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
     <a href="roadbook.php" style="color:var(--mist);text-decoration:none;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:0.8rem;text-transform:uppercase;margin-left:auto;">View Logbook</a>
     <a href="roadbook_pdf.php?section_id=<?=$sectionId?>" target="_blank" style="color:#fff;text-decoration:none;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:0.78rem;text-transform:uppercase;background:var(--red);padding:6px 12px;border-radius:6px;">PDF</a>
 </nav>

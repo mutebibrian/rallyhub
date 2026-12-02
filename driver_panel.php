@@ -18,7 +18,7 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
-    <title>COM Panel — Rally Hub</title>
+    <title>COM Panel — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Barlow:wght@500;600&display=swap" rel="stylesheet">
     <style>
@@ -188,7 +188,7 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
 <body>
 <div class="wrap">
     <div class="header">
-        <div class="brand"><i class="fas fa-flag-checkered"></i> RALLY HUB</div>
+        <div class="brand"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></div>
         <div class="device-select">
             <i class="fas fa-user" style="color:#D9831E;font-size:0.7rem;"></i>
             <select id="devSel" onchange="setDevice(this.value)">

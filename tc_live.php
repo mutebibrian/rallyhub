@@ -157,7 +157,7 @@ function diffStr($sec){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>TC Marshal — <?=htmlspecialchars($event['event_name']??'Event')?> — Rally Hub</title>
+<title>TC Marshal — <?=htmlspecialchars($event['event_name']??'Event')?> — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--p:#1565C0;--s:#003087;--green:#166534;--gbg:#dcfce7;--red:#991b1b;--rbg:#fee2e2;--amber:#92400e;--ambg:#fef3c7;--grey:#374151;--gbg2:#f3f4f6;--bd:#e2e8f0;--bg:#f1f5f9;}

@@ -64,7 +64,7 @@ if (!$defined): ?>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Results — Rally Hub</title>
+    <title>Results — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <style>
@@ -83,7 +83,7 @@ if (!$defined): ?>
 </head>
 <body>
 <nav class="topbar">
-    <a class="topbar-brand" href="index.php"><i class="fas fa-flag-checkered"></i> RALLY HUB</a>
+    <a class="topbar-brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
     <div class="topbar-nav">
         <a href="index.php">Dashboard</a>
         <a href="events.php">Events</a>

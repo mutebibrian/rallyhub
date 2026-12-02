@@ -79,7 +79,7 @@ $cars   = $db->query("SELECT car_number, driver_name FROM cars ORDER BY CAST(car
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Red Flags – Rally Hub</title>
+<title>Red Flags – Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -194,7 +194,7 @@ tr.cleared-row { opacity: .55; }
 <body>
 
 <nav class="nav">
-    <div class="nav-brand"><i class="fas fa-flag-checkered"></i> Rally Hub</div>
+    <div class="nav-brand"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></div>
     <a href="index.php">Dashboard</a>
     <a href="sections.php">Stages</a>
     <a href="results_entry.php">Results</a>

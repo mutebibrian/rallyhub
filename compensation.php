@@ -241,7 +241,7 @@ $events=$conn->query("SELECT id,event_name,event_code,event_date,status FROM ral
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Time Compensation — Rally Hub</title>
+<title>Time Compensation — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#0D1B2A;--surface:#1A3050;--surface2:#0A1520;--orange:#F4821F;--green:#2ECC71;--red:#E74C3C;--blue:#A8C4D8;--text:#F5F5F0;--muted:#7A9AB5;--border:#2A4A70}

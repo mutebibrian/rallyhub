@@ -83,7 +83,7 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cars & Crews — Rally Hub</title>
+    <title>Cars & Crews — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -140,7 +140,7 @@ try {
 </head>
 <body>
 <nav class="main-nav">
-    <div class="logo"><i class="fas fa-flag-checkered"></i> RALLY HUB</div>
+    <div class="logo"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></div>
     <div class="nav-links"><a href="marshal_finish.php"><i class="fas fa-flag-checkered"></i> Marshal</a>
         <a href="index.php">Dashboard</a>
         <a href="cars.php" class="active">Cars/Crews</a>

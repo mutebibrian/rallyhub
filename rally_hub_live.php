@@ -608,7 +608,7 @@ if (isset($_GET['api'])) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>RallyHub Live</title>
+<title>RallyHub Live</title><link rel="icon" type="image/png" href="favicon.png">
 <style>
 :root {
   --bg:       #0d0d0d;

@@ -120,7 +120,7 @@ $stages = $stagesQ->fetchAll(PDO::FETCH_ASSOC);
 ?><!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
-<title>Live Tracker — Rally Hub</title>
+<title>Live Tracker — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <style>

@@ -75,7 +75,7 @@ try {
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
-<title><?=htmlspecialchars($eventName)?> – Live Tracking — Rally Hub</title>
+<title><?=htmlspecialchars($eventName)?> – Live Tracking — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#0F1117">

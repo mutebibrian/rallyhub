@@ -235,7 +235,7 @@ if($selSection && $selSec){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title><?=htmlspecialchars($event["event_name"])?> — Results — Rally Hub</title>
+<title><?=htmlspecialchars($event["event_name"])?> — Results — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>

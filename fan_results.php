@@ -89,7 +89,7 @@ $shareUrl = (isset($_SERVER['HTTPS']) ? 'https' : 'http') . '://' . $_SERVER['HT
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta property="og:title" content="<?= htmlspecialchars($currentEvent['event_name'] ?? 'Rally Results') ?> — Rally Hub">
     <meta property="og:description" content="Live rally results <?= $currentEvent ? '· ' . htmlspecialchars($currentEvent['location'] ?? '') : '' ?>">
-    <title><?= htmlspecialchars($currentEvent['event_name'] ?? 'Results') ?> — Rally Hub</title>
+    <title><?= htmlspecialchars($currentEvent['event_name'] ?? 'Results') ?> — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <style>
@@ -228,7 +228,7 @@ $shareUrl = (isset($_SERVER['HTTPS']) ? 'https' : 'http') . '://' . $_SERVER['HT
 
 <!-- Top bar -->
 <nav class="topbar">
-    <a class="topbar-brand" href="fan_results.php"><i class="fas fa-flag-checkered"></i> RALLY HUB</a>
+    <a class="topbar-brand" href="fan_results.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <?php if ($isLive): ?>
         <span class="live-chip"><span class="live-dot"></span> Live</span>

@@ -10,7 +10,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){$username=trim($_POST['username']??'');$
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Rally Hub - Sign In</title>
+<title>Rally Hub - Sign In</title><link rel="icon" type="image/png" href="favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 <style>
@@ -66,8 +66,7 @@ body::after{content:'';position:fixed;top:50%;left:50%;transform:translate(-50%,
 <div class="card">
 <div class="card-inner">
 <div class="brand">
-<div class="brand-icon">&#x1F3C1;</div>
-<div class="brand-name">Rally Hub</div>
+<img src="uploads/rallyhublogo.png" alt="Rally Hub" style="height:72px;width:auto;display:block;margin:0 auto 6px;">
 <div class="brand-sub">Uganda National Rally Championship</div>
 </div>
 <div class="live-indicator">

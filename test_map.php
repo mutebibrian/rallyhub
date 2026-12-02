@@ -12,7 +12,7 @@ $data = $stmt->fetch();
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Test Map</title>
+    <title>Test Map</title><link rel="icon" type="image/png" href="favicon.png">
     <meta charset="UTF-8">
     <style>
         #map { height: 500px; width: 100%; }

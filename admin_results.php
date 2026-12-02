@@ -298,7 +298,7 @@ if (!$print_mode) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rally Hub — Results Admin</title>
+<title>Rally Hub — Results Admin</title><link rel="icon" type="image/png" href="favicon.png">
 <style>
 /* --- SHARED --------------------------------------------------------------- */
 *{box-sizing:border-box;margin:0;padding:0}
@@ -671,7 +671,7 @@ document.getElementById('modal').addEventListener('click',function(e){if(e.targe
 
 function showLogin($err=false){?>
 <!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rally Hub Admin</title>
+<title>Rally Hub Admin</title><link rel="icon" type="image/png" href="favicon.png">
 <style>body{background:#0d1117;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:'Segoe UI',sans-serif}
 .box{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:36px 32px;width:340px}
 h2{color:#fff;font-size:20px;margin-bottom:4px}p{color:#8b949e;font-size:13px;margin-bottom:24px}

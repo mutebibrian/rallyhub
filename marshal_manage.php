@@ -13,7 +13,7 @@ if ($_POST['action'] ?? '' === 'login') {
 }
 
 if (!$auth) {
-?><!DOCTYPE html><html><head><title>Marshal Admin — Rally Hub</title>
+?><!DOCTYPE html><html><head><title>Marshal Admin — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 body{font-family:Arial,sans-serif;background:#1a1a2e;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
@@ -64,7 +64,7 @@ if ($_POST['action'] ?? '' === 'delete') {
 
 $marshals = $pdo->query("SELECT * FROM rhl_marshal_users ORDER BY role DESC, name")->fetchAll(PDO::FETCH_ASSOC);
 ?>
-<!DOCTYPE html><html><head><title>Marshal Management — Rally Hub</title>
+<!DOCTYPE html><html><head><title>Marshal Management — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}

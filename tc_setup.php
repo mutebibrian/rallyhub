@@ -179,7 +179,7 @@ $tab=$_GET['tab']??'tcs';
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TC Setup — <?=htmlspecialchars($events[array_search($eventId,array_column($events,'id'))]['event_name']??'Event')?> — Rally Hub</title>
+<title>TC Setup — <?=htmlspecialchars($events[array_search($eventId,array_column($events,'id'))]['event_name']??'Event')?> — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--p:#1565C0;--s:#003087;--red:#dc2626;--green:#166534;--amber:#92400e;--bd:#ddd;--bg:#f4f4f4;}
