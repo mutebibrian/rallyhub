@@ -1,8 +1,8 @@
 <?php
 session_start();
-if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role'],['admin','organiser'])){header('Location: login.php');exit;}
+if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
 require_once 'config/database.php';
-session_start();
+if(session_status()===PHP_SESSION_NONE) session_start();
 
 // Handle delete
 if (isset($_GET['delete']) && intval($_GET['delete'])) {

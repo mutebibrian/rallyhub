@@ -1,8 +1,8 @@
 <?php
 session_start();
-if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role'],['admin','organiser'])){header('Location: login.php');exit;}
+if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
 require_once 'config/database.php';
-session_start();
+if(session_status()===PHP_SESSION_NONE) session_start();
 
 $car = ['id'=>'','car_number'=>'','driver_name'=>'','co_driver_name'=>'','team_name'=>'Walts Rally Team','car_make'=>'','car_model'=>'','class_category'=>'','engine_cc'=>'','nationality'=>'','seeding_number'=>'','device_id'=>'','status'=>'active','notes'=>''];
 $editing = false;

@@ -1,7 +1,7 @@
 <?php
 require_once 'config/database.php';
 session_start();
-if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role'],['admin','organiser'])){header('Location: login.php');exit;}
+if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
 if($_SERVER['REQUEST_METHOD']==='POST'){
     $action=$_POST['action']??'';
     if($action==='update_driver'){
@@ -151,8 +151,8 @@ body{background:var(--bg);font-family:Barlow,sans-serif;color:var(--dark);}
 cat > /var/www/html/results_entry.php << 'ENDOFFILE'
 <?php
 require_once 'config/database.php';
-session_start();
-if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role'],['admin','organiser'])){header('Location: login.php');exit;}
+if(session_status()===PHP_SESSION_NONE) session_start();
+if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
 if($_SERVER['REQUEST_METHOD']==='POST'){
     $action=$_POST['action']??'';
     if($action==='update_driver'){

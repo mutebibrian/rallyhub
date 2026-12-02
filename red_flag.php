@@ -14,7 +14,7 @@ require_once __DIR__ . '/race_control_schema.php';
 rc_ensure_red_flags($db);
 
 $role = $_SESSION['role'] ?? 'viewer';
-$canEdit = in_array($role, ['admin', 'organiser', 'marshal']);
+$canEdit = in_array($role, ['admin', 'organiser', 'marshal', 'coc']);
 
 $msg = '';
 
@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
         $stmt = $db->prepare("UPDATE red_flags SET status='cleared', cleared_at=NOW() WHERE id=?");
         $stmt->execute([$_POST['id']]);
         $msg = 'success:Incident marked as cleared.';
-    } elseif ($action === 'delete' && $role === 'admin' && isset($_POST['id'])) {
+    } elseif ($action === 'delete' && in_array($role, ['admin', 'coc']) && isset($_POST['id'])) {
         $stmt = $db->prepare("DELETE FROM red_flags WHERE id=?");
         $stmt->execute([$_POST['id']]);
         $msg = 'success:Incident deleted.';
@@ -449,7 +449,7 @@ tr.cleared-row { opacity: .55; }
                                 <button type="submit" class="btn btn-green btn-sm">✓ Clear</button>
                             </form>
                             <?php endif; ?>
-                            <?php if ($role === 'admin'): ?>
+                            <?php if (in_array($role, ['admin', 'coc'])): ?>
                             <form method="POST" style="display:inline" onsubmit="return confirm('Delete this incident?')">
                                 <input type="hidden" name="action" value="delete">
                                 <input type="hidden" name="id" value="<?= $inc['id'] ?>">

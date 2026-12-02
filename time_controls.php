@@ -1,6 +1,6 @@
 <?php
 session_start();
-if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role'],['admin','organiser'])){header('Location: login.php');exit;}
+if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
 require_once 'config/database.php';
 $msg = $_GET['msg'] ?? '';
 $error = '';

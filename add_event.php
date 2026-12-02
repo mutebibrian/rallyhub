@@ -1,13 +1,13 @@
 <?php
 session_start();
-if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role'],['admin','organiser'])){header('Location: login.php');exit;}
+if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
 // TEMPORARY DEBUG — remove these two lines once "can't add event" is solved.
 // They turn any hidden PHP error into visible text instead of a blank page.
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 
 require_once 'config/database.php';
-session_start();
+if(session_status()===PHP_SESSION_NONE) session_start();
 
 $success = '';
 $error = '';

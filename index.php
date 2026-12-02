@@ -2,9 +2,8 @@
 require_once __DIR__ . '/fia_auth.php';
 $_fia_is_ajax = isset($_GET['ajax']) || isset($_GET['event_id']);
 if (!fia_logged_in() && !$_fia_is_ajax) {
-    echo '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rally Hub</title><link rel="icon" type="image/png" href="favicon.png"></head><body style="margin:0;background:#1a1a2e">';
-    echo fia_login_form();
-    echo '</body></html>';
+    // One sign-in page for the whole system (admin, organiser, marshal and Race Control/COC accounts)
+    header('Location: login.php?redirect=index.php');
     exit;
 }
 
@@ -1472,7 +1471,10 @@ try {
     </a>
     <div class="topbar-nav">
         <a href="index.php" class="active">Dashboard</a>
-        <?php if(in_array($_SESSION['role']??'',['admin','organiser'])): ?>
+        <?php if(in_array($_SESSION['role']??'',['admin','coc'])): ?>
+        <a href="control_centre.php" style="color:var(--amber);"><i class="fas fa-table-cells-large" style="margin-right:4px;"></i>All Pages</a>
+        <?php endif; ?>
+        <?php if(in_array($_SESSION['role']??'',['admin','organiser','coc'])): ?>
         <a href="cars.php">Cars/Crews</a>
         <a href="sections.php">Stages</a>
         <a href="events.php">Events</a>
@@ -1481,20 +1483,20 @@ try {
         <a href="results_entry.php">Results Entry</a>
         <a href="compensation.php" style="color:var(--amber);"><i class="fas fa-clock-rotate-left" style="margin-right:4px;"></i>Compensation</a>
         <?php endif; ?>
-        <?php if(($_SESSION['role']??'')==='admin'): ?>
+        <?php if(in_array($_SESSION['role']??'',['admin','coc'])): ?>
         <a href="devices.php">Devices</a>
         <?php endif; ?>
         <a href="results_public.php">Public Results</a>
         <a href="timing_board.php">Timing Board</a>
         <a href="tc_checkin.php">TC Check-in</a>
-        <?php if(in_array($_SESSION['role']??'',['admin','organiser','marshal'])): ?>
+        <?php if(in_array($_SESSION['role']??'',['admin','organiser','marshal','coc'])): ?>
         <a href="map.php"><i class="fas fa-map-marked-alt" style="margin-right:4px;"></i>Live Map</a>
         <a href="marshal_finish.php"><i class="fas fa-flag-checkered" style="margin-right:4px;"></i>Finish Line</a>
         <?php endif; ?>
         <a href="fan_results.php">Fan View</a>
                 <button class="standings-btn" onclick="openStandings()"><i class="fas fa-trophy"></i> Standings</button>
         <a href="track.php" style="color:var(--green);"><i class="fas fa-users" style="margin-right:4px;"></i>Fan Tracking</a>
-        <?php if(in_array($_SESSION['role']??'',['admin','organiser'])): ?>
+        <?php if(in_array($_SESSION['role']??'',['admin','organiser','coc'])): ?>
         <a href="results.php">Results</a>
         <a href="driver_panel.php">Driver Panel</a>
         <a href="red_flag.php">Red Flag</a>

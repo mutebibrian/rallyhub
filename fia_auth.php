@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['fia_action'])) {
         $stmt->execute([$username, $password]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($user) {
-            $_SESSION['fia_user'] = $user;
+            rh_login_fia($user);
             if (!empty($_POST['fia_remember'])) {
                 $exp = time() + 86400 * 30;
                 $secret = 'RallyHub2026!';
@@ -71,9 +71,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['fia_action'])) {
         }
     }
     if ($_POST['fia_action'] === 'logout') {
-        unset($_SESSION['fia_user']);
+        $_SESSION = [];
+        session_destroy();
         setcookie('fia_remember', '', time()-3600, '/', '', false, true);
-        header('Location: ' . $_SERVER['PHP_SELF']);
+        header('Location: login.php');
         exit;
     }
 }
@@ -235,3 +236,74 @@ body{
 </div>
 HTML;
 }
+
+// ─── One login for the whole system ──────────────────────────────────────────
+// Main pages check $_SESSION['logged_in'] + $_SESSION['role'];
+// Race Control (dashboard, FIA panel) checks $_SESSION['fia_user'].
+// These helpers keep both in step, so signing in once (on login.php or the
+// Race Control form) opens every page the role allows. COC counts as a full
+// admin for page access.
+
+/** Role used by the main pages for a Race Control (fia_users) role. */
+function rh_main_role_for(string $fiaRole): string {
+    return in_array($fiaRole, ['coc', 'admin'], true) ? $fiaRole : 'viewer';
+}
+
+/** Race Control role for a built-in account role. */
+function rh_fia_role_for(string $mainRole): string {
+    return in_array($mainRole, ['admin', 'coc'], true) ? $mainRole : 'viewer';
+}
+
+function rh_login_main(string $username, string $role, string $name): void {
+    session_regenerate_id(true);
+    $_SESSION['logged_in'] = true;
+    $_SESSION['username']  = $username;
+    $_SESSION['role']      = $role;
+    $_SESSION['name']      = $name;
+    unset($_SESSION['fia_user']);
+    rh_sync_sessions();
+}
+
+function rh_login_fia(array $u): void {
+    session_regenerate_id(true);
+    $_SESSION['fia_user']  = $u;
+    $_SESSION['logged_in'] = true;
+    $_SESSION['username']  = $u['username'];
+    $_SESSION['role']      = rh_main_role_for($u['role'] ?? '');
+    $_SESSION['name']      = $u['full_name'] ?: $u['username'];
+}
+
+function rh_sync_sessions(): void {
+    // Signed in on login.php → give them a Race Control identity too.
+    if (!empty($_SESSION['logged_in']) && empty($_SESSION['fia_user'])) {
+        $u = null;
+        try {
+            $st = fia_db()->prepare("SELECT id, username, full_name, role FROM fia_users WHERE username=? AND active=1");
+            $st->execute([$_SESSION['username'] ?? '']);
+            $u = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+        } catch (Throwable $e) {}
+        $_SESSION['fia_user'] = $u ?: [
+            'id'        => null,
+            'username'  => $_SESSION['username'] ?? '',
+            'full_name' => $_SESSION['name'] ?? ($_SESSION['username'] ?? ''),
+            'role'      => rh_fia_role_for($_SESSION['role'] ?? ''),
+        ];
+    }
+    // Signed in on the Race Control form → open the main pages too.
+    if (!empty($_SESSION['fia_user']) && empty($_SESSION['logged_in'])) {
+        $u = $_SESSION['fia_user'];
+        $_SESSION['logged_in'] = true;
+        $_SESSION['username']  = $u['username'];
+        $_SESSION['role']      = rh_main_role_for($u['role'] ?? '');
+        $_SESSION['name']      = $u['full_name'] ?: $u['username'];
+    }
+}
+
+/** Only allow redirects to pages on this site. */
+function rh_safe_redirect(string $to): string {
+    $to = trim($to);
+    if ($to === '' || preg_match('#^[a-z][a-z0-9+.-]*:|^//|\\\\#i', $to)) return 'index.php';
+    return ltrim($to, '/');
+}
+
+rh_sync_sessions();

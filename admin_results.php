@@ -16,6 +16,7 @@ if (isset($_POST['login_pass'])) {
     else $login_error = true;
 }
 if (isset($_GET['logout'])) { session_destroy(); header('Location: admin_results.php'); exit; }
+if (!empty($_SESSION['logged_in']) && in_array($_SESSION['role'] ?? '', ['admin', 'coc'], true)) $_SESSION['admin'] = true;
 if (!($_SESSION['admin'] ?? false)) { showLogin($login_error ?? false); exit; }
 
 // --- DB ---

@@ -1,6 +1,6 @@
 <?php
 // rally-hub.php - Professional Rally Hub with Modern UI
-require_once 'config/databas.php';
+require_once 'config/database.php';
 
 $vapid_config = @include 'config/vapid.php';
 $vapid_public_key = is_array($vapid_config) ? $vapid_config['public'] : '';
