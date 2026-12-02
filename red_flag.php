@@ -59,7 +59,7 @@ $sosAlerts = $db->query("
     SELECT a.*, d.car_number, d.driver_name, d.co_driver, d.vehicle_name
     FROM alerts a
     LEFT JOIN devices d ON a.device_id = d.id
-    WHERE a.alert_type IN ('sos','panic','crash')
+    WHERE a.alert_type IN ('sos','panic','crash','impact')
     AND a.is_acknowledged = 0
     ORDER BY a.created_at DESC
 ")->fetchAll(PDO::FETCH_ASSOC);

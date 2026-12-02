@@ -261,11 +261,11 @@ function insertAlert($pdo, $deviceId, $type, $value, $lat, $lng, $speed) {
 // same self-healing pattern already used elsewhere (description, route_waypoints).
 function ensureAlertTypeEnum($pdo) {
     try {
-        $col = $pdo->query("SHOW COLUMNS FROM alerts LIKE 'alert_type'")->fetch(PDO::FETCH_ASSOC);
-        if ($col && stripos($col['Type'], 'section_stopped') === false) {
-            if (preg_match('/^enum\((.*)\)$/i', $col['Type'], $m)) {
-                $pdo->exec("ALTER TABLE alerts MODIFY COLUMN alert_type ENUM({$m[1]},'section_stopped') NOT NULL");
-                logMsg("Extended alerts.alert_type enum with 'section_stopped'", 'INFO');
+        foreach (['section_stopped', 'impact'] as $want) {
+            $col = $pdo->query("SHOW COLUMNS FROM alerts LIKE 'alert_type'")->fetch(PDO::FETCH_ASSOC);
+            if ($col && stripos($col['Type'], "'$want'") === false && preg_match('/^enum\((.*)\)$/i', $col['Type'], $m)) {
+                $pdo->exec("ALTER TABLE alerts MODIFY COLUMN alert_type ENUM({$m[1]},'$want') NOT NULL");
+                logMsg("Extended alerts.alert_type enum with '$want'", 'INFO');
             }
         }
     } catch (Throwable $e) {
@@ -367,7 +367,7 @@ function checkSectionGeofencing($deviceId, $record, $pdo) {
                     ");
                     $recent->execute(['device_id' => $deviceId]);
                     if (!$recent->fetch()) {
-                        //insertAlert($pdo, $deviceId, 'section_stopped',
+                        insertAlert($pdo, $deviceId, 'section_stopped',
                             "Car stopped inside {$section['section_name']} — possible incident", $lat, $lng, $speed);
                     }
                 }
@@ -435,14 +435,19 @@ function checkSOS($deviceId, $record, $pdo) {
         return;
     }
 
+    // FIA 2.1.1 / 2.4.2: the system must never raise an SOS without crew input,
+    // and an impact must be reported separately from (and not confused with) an SOS.
+    // The tracker's crash flag (IO 247) is therefore an 'impact' alert; only the
+    // crew's panic button (DIN1) creates an 'sos'.
     if ($crashIO) {
-        $msg = "CRASH DETECTED — $who$car · Speed at impact: {$speed}km/h";
-    } else {
-        $msg = "SOS / PANIC BUTTON pressed — $who$car · Speed: {$speed}km/h";
+        insertAlert($pdo, $deviceId, 'impact', "IMPACT DETECTED - $who$car - Speed at impact: {$speed}km/h", $lat, $lng, $speed);
+        logMsg("IMPACT: $who$car", 'INFO');
     }
-
-    insertAlert($pdo, $deviceId, 'sos', $msg, $lat, $lng, $speed);
-    logMsg("SOS ALERT: $msg", 'INFO');
+    if ($din1) {
+        $msg = "SOS button pressed - $who$car - Speed: {$speed}km/h";
+        insertAlert($pdo, $deviceId, 'sos', $msg, $lat, $lng, $speed);
+        logMsg("SOS ALERT: $msg", 'INFO');
+    }
 }
 
 

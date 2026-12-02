@@ -36,7 +36,14 @@ if (!$data || empty($data['type']) || empty($data['device_id'])) {
     exit;
 }
 
-$type     = in_array($data['type'], ['sos','overtake','danger','ok']) ? $data['type'] : 'sos';
+// Only the crew may raise an SOS (FIA 2.1.1): an unknown type is rejected,
+// never turned into an SOS.
+if (!in_array($data['type'], ['sos','overtake','danger','ok'], true)) {
+    http_response_code(400);
+    echo json_encode(['success' => false, 'error' => 'Unknown alert type']);
+    exit;
+}
+$type     = $data['type'];
 $deviceId = intval($data['device_id']);
 $lat      = isset($data['lat'])  ? floatval($data['lat'])  : null;
 $lng      = isset($data['lng'])  ? floatval($data['lng'])  : null;

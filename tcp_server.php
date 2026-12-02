@@ -320,11 +320,11 @@ function insertAlert($pdo, $deviceId, $type, $value, $lat, $lng, $speed) {
 // same self-healing pattern already used elsewhere (description, route_waypoints).
 function ensureAlertTypeEnum($pdo) {
     try {
-        $col = $pdo->query("SHOW COLUMNS FROM alerts LIKE 'alert_type'")->fetch(PDO::FETCH_ASSOC);
-        if ($col && stripos($col['Type'], 'section_stopped') === false) {
-            if (preg_match('/^enum\((.*)\)$/i', $col['Type'], $m)) {
-                $pdo->exec("ALTER TABLE alerts MODIFY COLUMN alert_type ENUM({$m[1]},'section_stopped') NOT NULL");
-                logMsg("Extended alerts.alert_type enum with 'section_stopped'", 'INFO');
+        foreach (['section_stopped', 'impact'] as $want) {
+            $col = $pdo->query("SHOW COLUMNS FROM alerts LIKE 'alert_type'")->fetch(PDO::FETCH_ASSOC);
+            if ($col && stripos($col['Type'], "'$want'") === false && preg_match('/^enum\((.*)\)$/i', $col['Type'], $m)) {
+                $pdo->exec("ALTER TABLE alerts MODIFY COLUMN alert_type ENUM({$m[1]},'$want') NOT NULL");
+                logMsg("Extended alerts.alert_type enum with '$want'", 'INFO');
             }
         }
     } catch (Throwable $e) {
@@ -494,14 +494,17 @@ function checkSOS($deviceId, $record, $pdo) {
         return;
     }
 
+    // FIA 2.1.1 / 2.4.2: never raise an SOS without crew input; report impacts
+    // separately. Crash flag (IO 247) -> 'impact'; crew panic button (DIN1) -> 'sos'.
     if ($crashIO) {
-        $msg = "CRASH DETECTED � $who$car � Speed at impact: {$speed}km/h";
-    } else {
-        $msg = "SOS / PANIC BUTTON pressed � $who$car � Speed: {$speed}km/h";
+        insertAlert($pdo, $deviceId, 'impact', "IMPACT DETECTED - $who$car - Speed at impact: {$speed}km/h", $lat, $lng, $speed);
+        logMsg("IMPACT: $who$car", 'INFO');
     }
-
-    insertAlert($pdo, $deviceId, 'sos', $msg, $lat, $lng, $speed);
-    logMsg("SOS ALERT: $msg", 'INFO');
+    if ($din1) {
+        $msg = "SOS button pressed - $who$car - Speed: {$speed}km/h";
+        insertAlert($pdo, $deviceId, 'sos', $msg, $lat, $lng, $speed);
+        logMsg("SOS ALERT: $msg", 'INFO');
+    }
 }
 
 

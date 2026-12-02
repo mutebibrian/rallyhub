@@ -977,12 +977,14 @@ try {
         .alert-banner.type-overtake { border-left-color: var(--amber); }
         .alert-banner.type-danger   { border-left-color: #F57F17; }
         .alert-banner.type-ok       { border-left-color: var(--green); }
+        .alert-banner.type-impact   { border-left-color: #6D28D9; background: #F5F3FF; }
         .alert-banner .alert-icon { font-size: 1.1rem; margin-top: 1px; color: var(--green); flex-shrink: 0; }
         .alert-banner.type-section_stopped .alert-icon,
         .alert-banner.type-sos .alert-icon { color: var(--red); }
         .alert-banner.type-overtake .alert-icon { color: var(--amber); }
         .alert-banner.type-danger .alert-icon   { color: #F57F17; }
         .alert-banner.type-ok .alert-icon       { color: var(--green); }
+        .alert-banner.type-impact .alert-icon   { color: #6D28D9; }
         .alert-banner .alert-text { flex: 1; font-size: 0.82rem; line-height: 1.35; }
         .alert-banner .alert-time { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--mist); margin-top: 3px; }
         .alert-banner .alert-dismiss { background: none; border: none; color: var(--mist); cursor: pointer; padding: 0 2px; font-size: 0.9rem; }
@@ -1801,6 +1803,8 @@ function playAlertTone(type) {
         const t = ctx.currentTime;
         if (type === 'sos') {
             beep(1200, t, 0.18, 0.5); beep(1200, t+0.22, 0.18, 0.5); beep(1200, t+0.44, 0.28, 0.6);
+        } else if (type === 'impact') {
+            beep(500, t, 0.3, 0.6); beep(1400, t+0.32, 0.3, 0.6); beep(500, t+0.64, 0.3, 0.6); beep(1400, t+0.96, 0.3, 0.6);
         } else if (type === 'danger') {
             beep(900, t, 0.22, 0.4); beep(900, t+0.28, 0.22, 0.4);
         } else if (type === 'overtake') {
@@ -1829,25 +1833,25 @@ function sendBrowserNotif(type, who, message) {
         danger:   { title: '⚠️ DANGER reported',   tag: 'danger'   },
         overtake: { title: '⏩ Overtake request',   tag: 'overtake' },
         ok:       { title: '✅ All clear — OK',     tag: 'ok'       },
+        impact:   { title: '💥 IMPACT DETECTED',   tag: 'impact'   },
     };
     const c = cfg[type] || { title: 'Rally Hub Alert', tag: 'alert' };
     try {
         const n = new Notification(c.title, {
             body: who + '\n' + message, tag: c.tag,
-            requireInteraction: (type === 'sos' || type === 'danger'),
+            requireInteraction: (type === 'sos' || type === 'danger' || type === 'impact'),
         });
         n.onclick = () => { window.focus(); n.close(); };
     } catch(e) {}
 }
 
 function flashScreen(type) {
-    const colors = { sos:'rgba(198,40,40,0.88)', danger:'rgba(245,127,23,0.82)' };
+    const colors = { sos:'rgba(198,40,40,0.88)', danger:'rgba(245,127,23,0.82)', impact:'rgba(109,40,217,0.88)' };
     if (!colors[type]) return;
     const el = document.createElement('div');
     el.style.cssText = `position:fixed;inset:0;background:${colors[type]};z-index:9999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;animation:flashFade 2.5s forwards;pointer-events:none;`;
-    el.innerHTML = type === 'sos'
-        ? '<div style="font-size:5rem;">??</div><div style="font-family:Barlow Condensed,sans-serif;font-size:2.5rem;font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:0.1em;">SOS ALERT</div>'
-        : '<div style="font-size:5rem;">??</div><div style="font-family:Barlow Condensed,sans-serif;font-size:2.5rem;font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:0.1em;">DANGER</div>';
+    const flashTxt = { sos: ['🆘', 'SOS ALERT'], danger: ['⚠️', 'DANGER'], impact: ['💥', 'IMPACT DETECTED'] }[type] || ['⚠️', 'ALERT'];
+    el.innerHTML = '<div style="font-size:5rem;">' + flashTxt[0] + '</div><div style="font-family:Barlow Condensed,sans-serif;font-size:2.5rem;font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:0.1em;">' + flashTxt[1] + '</div>';
     if (!document.getElementById('flashKF')) {
         const s = document.createElement('style'); s.id = 'flashKF';
         s.textContent = '@keyframes flashFade{0%{opacity:1}70%{opacity:1}100%{opacity:0}}';
@@ -1867,7 +1871,7 @@ function renderNewAlerts(alerts) {
     alerts.slice().reverse().forEach(a => {
         if (shownAlertIds.has(a.id)) return;
         shownAlertIds.add(a.id);
-        const iconMap = { sos:'fa-circle-exclamation', danger:'fa-triangle-exclamation', overtake:'fa-forward', ok:'fa-circle-check', section_stopped:'fa-triangle-exclamation' };
+        const iconMap = { sos:'fa-circle-exclamation', danger:'fa-triangle-exclamation', overtake:'fa-forward', ok:'fa-circle-check', impact:'fa-car-burst', section_stopped:'fa-triangle-exclamation' };
         const icon = iconMap[a.alert_type] || 'fa-flag-checkered';
         const who  = a.driver_name || a.vehicle_name || ('Device ' + a.device_id);
         const el = $(`
@@ -1884,7 +1888,7 @@ function renderNewAlerts(alerts) {
         $('#alertStack').prepend(el);
         playAlertTone(a.alert_type);
         sendBrowserNotif(a.alert_type, who, a.alert_value);
-        if (a.alert_type === 'sos' || a.alert_type === 'danger' || a.alert_type === 'section_stopped') flashScreen(a.alert_type);
+        if (a.alert_type === 'sos' || a.alert_type === 'danger' || a.alert_type === 'impact' || a.alert_type === 'section_stopped') flashScreen(a.alert_type);
     });
 }
 
