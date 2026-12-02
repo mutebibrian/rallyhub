@@ -16,15 +16,19 @@ if ($_POST['action'] ?? '' === 'login') {
 if (!$auth) {
 ?><!DOCTYPE html><html><head><title>Marshal Admin — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-body{font-family:Arial,sans-serif;background:#1a1a2e;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
-form{background:#16213e;padding:30px;border-radius:10px;width:300px}
-h2{margin:0 0 20px;text-align:center;color:#e10600}
-input{width:100%;padding:10px;margin-bottom:15px;border:1px solid #333;border-radius:5px;background:#0f3460;color:#fff;box-sizing:border-box}
-button{width:100%;padding:10px;background:#e10600;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:bold}
+body{font-family:'Barlow',system-ui,sans-serif;background:#F0EDE6;color:#1A1D23;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
+form{background:#fff;padding:32px;border-radius:14px;width:320px;border:1px solid rgba(0,0,0,.08);box-shadow:0 10px 30px rgba(0,0,0,.08);text-align:center}
+form img{height:56px;width:auto;margin-bottom:8px}
+h2{margin:0 0 20px;font-family:'Barlow Condensed',sans-serif;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#111318}
+input{width:100%;padding:11px;margin-bottom:15px;border:1px solid rgba(0,0,0,.15);border-radius:8px;background:#fff;color:#1A1D23;box-sizing:border-box;font-size:.95rem}
+input:focus{outline:none;border-color:#D9831E;box-shadow:0 0 0 3px #FEF3E2}
+button{width:100%;padding:11px;background:#D9831E;color:#fff;border:none;border-radius:8px;cursor:pointer;font-family:'Barlow Condensed',sans-serif;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:1rem}
+button:hover{background:#b8691a}
 </style></head><body>
 <form method="post">
-<h2>🏁 Marshal Admin</h2>
+<img src="uploads/rallyhublogo.png" alt="Rally Hub"><h2>Marshal Admin</h2>
 <input type="hidden" name="action" value="login">
 <input type="password" name="token" placeholder="Admin password">
 <button type="submit">Login</button>
@@ -67,31 +71,37 @@ $marshals = $pdo->query("SELECT * FROM rhl_marshal_users ORDER BY role DESC, nam
 ?>
 <!DOCTYPE html><html><head><title>Marshal Management — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-body{font-family:Arial,sans-serif;background:#1a1a2e;color:#fff;margin:0;padding:16px}
-h1{color:#e10600;margin:0 0 20px;font-size:1.4rem}
-.card{background:#16213e;border-radius:10px;padding:20px;margin-bottom:20px}
-h2{color:#aaa;font-size:1rem;margin:0 0 15px;text-transform:uppercase;letter-spacing:1px}
+body{font-family:'Barlow',system-ui,sans-serif;background:#F0EDE6;color:#1A1D23;margin:0}
+.rh-page{max-width:1100px;margin:0 auto;padding:24px 16px 60px}
+h1{font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:1.8rem;letter-spacing:.04em;text-transform:uppercase;color:#111318;margin:0 0 20px}
+.card{background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:12px;padding:20px;margin-bottom:20px;box-shadow:0 1px 8px rgba(0,0,0,.04)}
+h2{font-family:'Barlow Condensed',sans-serif;color:#D9831E;font-size:1rem;font-weight:700;margin:0 0 15px;text-transform:uppercase;letter-spacing:.08em}
 .form-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
-input,select{padding:9px 12px;border:1px solid #333;border-radius:5px;background:#0f3460;color:#fff;flex:1;min-width:140px}
-.btn{padding:9px 18px;border:none;border-radius:5px;cursor:pointer;font-weight:bold;font-size:.85rem}
-.btn-add{background:#e10600;color:#fff}
-.btn-toggle{background:#0f3460;color:#aaa;padding:5px 10px;font-size:.75rem}
-.btn-del{background:#333;color:#e10600;padding:5px 10px;font-size:.75rem}
+input,select{padding:10px 12px;border:1px solid rgba(0,0,0,.15);border-radius:8px;background:#fff;color:#1A1D23;flex:1;min-width:140px;font-size:.9rem;font-family:inherit}
+input:focus,select:focus{outline:none;border-color:#D9831E;box-shadow:0 0 0 3px #FEF3E2}
+.btn{padding:10px 18px;border:none;border-radius:8px;cursor:pointer;font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.05em;text-transform:uppercase;font-size:.85rem}
+.btn-add{background:#D9831E;color:#fff}
+.btn-add:hover{background:#b8691a}
+.btn-toggle{background:#F3F4F6;color:#374151;padding:6px 10px;font-size:.75rem;border:1px solid rgba(0,0,0,.08)}
+.btn-del{background:#FDECEA;color:#D7263D;padding:6px 10px;font-size:.75rem}
 table{width:100%;border-collapse:collapse}
-th{text-align:left;padding:8px 10px;font-size:.75rem;text-transform:uppercase;color:#aaa;border-bottom:1px solid #333}
-td{padding:8px 10px;border-bottom:1px solid #1a1a2e;font-size:.85rem}
-.badge{display:inline-block;padding:2px 8px;border-radius:3px;font-size:.7rem;font-weight:bold}
-.active{background:#1a4a1a;color:#4caf50}
-.inactive{background:#4a1a1a;color:#f44336}
-.start-badge{background:#1a3a4a;color:#4fc3f7}
-.finish-badge{background:#3a1a4a;color:#ce93d8}
-.admin-badge{background:#4a3a1a;color:#ffb74d}
-.success{background:#1a4a1a;color:#4caf50;padding:10px;border-radius:5px;margin-bottom:15px}
-.error{background:#4a1a1a;color:#f44336;padding:10px;border-radius:5px;margin-bottom:15px}
+th{text-align:left;padding:10px;font-family:'Barlow Condensed',sans-serif;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:#6B7280;background:#F7F4EF;border-bottom:1px solid rgba(0,0,0,.08)}
+td{padding:10px;border-bottom:1px solid rgba(0,0,0,.06);font-size:.9rem}
+.badge{display:inline-block;padding:3px 9px;border-radius:20px;font-size:.72rem;font-weight:700}
+.active{background:#E8F5EE;color:#1E9E5A}
+.inactive{background:#FDECEA;color:#D7263D}
+.start-badge{background:#E3F2FD;color:#1565C0}
+.finish-badge{background:#F3E5F5;color:#7B1FA2}
+.admin-badge{background:#FEF3E2;color:#B8691A}
+.success{background:#E8F5EE;color:#1E9E5A;padding:10px;border-radius:8px;margin-bottom:15px}
+.error{background:#FDECEA;color:#D7263D;padding:10px;border-radius:8px;margin-bottom:15px}
 </style></head><body>
-<h1>🏁 Marshal Management</h1>
+<?php $rh_title = 'Marshal Management'; include __DIR__ . '/rh_topbar.php'; ?>
+<div class="rh-page">
+<h1>Marshal Management</h1>
 <div class="card"><h2>Add Marshal</h2><?= $msg ?>
 <form method="post"><input type="hidden" name="action" value="add">
 <div class="form-row">
@@ -115,4 +125,4 @@ td{padding:8px 10px;border-bottom:1px solid #1a1a2e;font-size:.85rem}
 <?php endif; ?>
 </td></tr>
 <?php endforeach; ?>
-</table></div></body></html>
+</table></div></div></body></html>
