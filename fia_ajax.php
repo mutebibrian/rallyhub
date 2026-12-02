@@ -56,7 +56,7 @@ if ($action === 'get_pending_messages') {
     $flags = $pdo->prepare("SELECT rf.id AS red_flag_id, rf.section_id, rf.distance_km
         FROM red_flags rf
         JOIN red_flag_acks rfa ON rfa.red_flag_id = rf.id
-        WHERE rfa.device_id=? AND rfa.received_at IS NULL AND rf.active=1");
+        WHERE rfa.device_id=? AND rfa.received_at IS NULL AND rf.status='active'");
     $flags->execute([$device_id]);
     $pendingFlags = $flags->fetchAll(PDO::FETCH_ASSOC);
     if ($pendingFlags) {
@@ -212,19 +212,29 @@ if ($action === 'issue_red_flag') {
                     $event_id, $section_id, $distance_km, $user_id]);
     $flag_id = $pdo->lastInsertId();
 
-    // Notify the cars currently running this stage; if none are known, notify every active car.
-    $onStage = $pdo->prepare("SELECT DISTINCT device_id FROM active_section_runs WHERE section_id=? AND status='in_progress'");
-    try { $onStage->execute([$section_id]); $vehicles = $onStage->fetchAll(PDO::FETCH_COLUMN); }
-    catch (PDOException $e) { $vehicles = []; }
-    $target = 'stage';
-    if (!$vehicles) {
-        $vehicles = $pdo->query("SELECT id FROM devices WHERE status='active'")->fetchAll(PDO::FETCH_COLUMN);
-        $target = 'all_active';
+    // FIA 2.4.3: send only to cars currently on this stage that have travelled
+    // LESS than the selected distance - never to cars elsewhere or further on.
+    require_once __DIR__ . '/rh_route.php';
+    $secRow = $pdo->prepare("SELECT * FROM rally_sections WHERE id = ?");
+    $secRow->execute([$section_id]);
+    $secRow = $secRow->fetch(PDO::FETCH_ASSOC) ?: [];
+    $onStage = [];
+    try {
+        $q = $pdo->prepare("SELECT DISTINCT device_id FROM active_section_runs WHERE section_id = ? AND status = 'in_progress'");
+        $q->execute([$section_id]);
+        $onStage = $q->fetchAll(PDO::FETCH_COLUMN);
+    } catch (PDOException $e) {}
+    $vehicles = []; $skipped = [];
+    foreach ($onStage as $vid) {
+        $km = rh_travelled_km($pdo, $secRow, (int)$vid);
+        // Unknown position: send it (safer to warn a car we can't place than to miss one)
+        if ($km === null || $km < $distance_km) $vehicles[] = ['device_id' => (int)$vid, 'km' => $km === null ? null : round($km, 2)];
+        else $skipped[] = ['device_id' => (int)$vid, 'km' => round($km, 2)];
     }
-    $ins = $pdo->prepare("INSERT IGNORE INTO red_flag_acks (red_flag_id, device_id) VALUES (?,?)");
-    foreach ($vehicles as $vid) $ins->execute([$flag_id, $vid]);
+    $ins = $pdo->prepare("INSERT IGNORE INTO red_flag_acks (red_flag_id, device_id, sent_at) VALUES (?,?,NOW())");
+    foreach ($vehicles as $v) $ins->execute([$flag_id, $v['device_id']]);
 
-    json_ok(['red_flag_id' => $flag_id, 'vehicles_notified' => count($vehicles), 'target' => $target]);
+    json_ok(['red_flag_id' => $flag_id, 'vehicles_notified' => count($vehicles), 'sent_to' => $vehicles, 'not_sent_beyond_distance' => $skipped]);
 }
 
 if ($action === 'cancel_red_flag') {
@@ -259,7 +269,10 @@ if ($action === 'get_red_flags') {
     // Get ack status per flag
     foreach ($flags as &$f) {
         $acks = $pdo->prepare("
-            SELECT rfa.*, d.car_number, d.driver_name
+            SELECT rfa.*, d.car_number, d.driver_name,
+                   CASE WHEN rfa.acknowledged_at IS NOT NULL THEN 'acknowledged'
+                        WHEN rfa.received_at     IS NOT NULL THEN 'received'
+                        ELSE 'sent' END AS delivery
             FROM red_flag_acks rfa
             JOIN devices d ON d.id = rfa.device_id
             WHERE rfa.red_flag_id = ?

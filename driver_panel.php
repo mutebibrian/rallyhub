@@ -517,5 +517,87 @@ if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(() => {}
 updateQueueBadge();
 flushQueue();
 </script>
+
+<!-- ══ Red flag + Race Control messages (FIA 2.4.3 / 2.4.5) ══ -->
+<style>
+#rfOverlay{position:fixed;inset:0;z-index:2000;background:#C62828;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;animation:rfPulse 1s infinite}
+#rfOverlay.show{display:flex}
+@keyframes rfPulse{0%,100%{background:#C62828}50%{background:#8E0000}}
+#rfOverlay .rf-flag{font-size:clamp(4rem,22vw,8rem);line-height:1}
+#rfOverlay .rf-title{font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:clamp(2.6rem,12vw,4.5rem);letter-spacing:.06em;line-height:1}
+#rfOverlay .rf-sub{font-family:'Barlow',sans-serif;font-size:1.1rem;opacity:.95;max-width:420px}
+#rfOverlay button{margin-top:10px;background:#fff;color:#C62828;border:0;border-radius:14px;padding:18px 34px;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:1.5rem;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+#rcMsg{position:fixed;left:10px;right:10px;bottom:12px;z-index:1500;background:#fff;color:#111318;border-radius:16px;border:3px solid #1565C0;box-shadow:0 12px 32px rgba(0,0,0,.3);padding:16px;display:none}
+#rcMsg.show{display:block}
+#rcMsg .k{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;color:#1565C0}
+#rcMsg .t{font-family:'Barlow',sans-serif;font-size:1.25rem;font-weight:700;margin:6px 0 14px}
+#rcMsg .b{display:flex;gap:10px}
+#rcMsg .b button{flex:1;border:0;border-radius:12px;padding:16px;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:1.3rem;letter-spacing:.05em;color:#fff}
+</style>
+<div id="rfOverlay" role="alertdialog" aria-live="assertive">
+  <div class="rf-flag">🚩</div>
+  <div class="rf-title">RED FLAG</div>
+  <div class="rf-sub" id="rfText">Slow down and proceed with caution to the stage finish.</div>
+  <button id="rfAck">Acknowledge</button>
+</div>
+<div id="rcMsg" role="dialog" aria-live="polite">
+  <div class="k">Message from Race Control</div>
+  <div class="t" id="rcText"></div>
+  <div class="b"><button id="rcYes" style="background:#2E7D32">YES</button><button id="rcNo" style="background:#C62828">NO</button></div>
+</div>
+<script>
+(function () {
+  var shownFlag = null, shownMsg = null, siren = null, ctx = null;
+  function sirenOn() {
+    if (siren) return;
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; g.gain.value = 0.25;
+      o.connect(g); g.connect(ctx.destination); o.start();
+      siren = setInterval(function () { o.frequency.setValueAtTime(o.frequency.value > 800 ? 600 : 1000, ctx.currentTime); }, 450);
+      siren.osc = o;
+    } catch (e) {}
+    if (navigator.vibrate) navigator.vibrate([600, 300, 600, 300, 600]);
+  }
+  function sirenOff() { if (siren) { clearInterval(siren); try { siren.osc.stop(); } catch (e) {} siren = null; } }
+  function post(data) {
+    var f = new FormData(); for (var k in data) f.append(k, data[k]);
+    return fetch('car_api.php', { method: 'POST', body: f, credentials: 'same-origin' });
+  }
+  function poll() {
+    if (typeof deviceId === 'undefined' || !deviceId) return;
+    fetch('car_api.php?action=poll&device_id=' + deviceId, { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) return;
+        var f = (d.red_flags || [])[0], ov = document.getElementById('rfOverlay');
+        if (f) {
+          shownFlag = f.red_flag_id;
+          document.getElementById('rfText').textContent =
+            (f.stage ? f.stage + ' ' : '') + (f.stage_name || '') + ' — slow down, proceed with caution to the stage finish.';
+          ov.classList.add('show'); sirenOn();
+        } else { ov.classList.remove('show'); sirenOff(); shownFlag = null; }
+        var m = (d.messages || [])[0], box = document.getElementById('rcMsg');
+        if (m) { shownMsg = m.message_id; document.getElementById('rcText').textContent = m.message; box.classList.add('show'); }
+        else { box.classList.remove('show'); shownMsg = null; }
+      }).catch(function () {});
+  }
+  document.getElementById('rfAck').onclick = function () {
+    if (!shownFlag) return;
+    post({ action: 'ack_flag', device_id: deviceId, red_flag_id: shownFlag }).then(function () {
+      document.getElementById('rfOverlay').classList.remove('show'); sirenOff(); shownFlag = null; poll();
+    });
+  };
+  function reply(ans) {
+    if (!shownMsg) return;
+    post({ action: 'reply', device_id: deviceId, message_id: shownMsg, response: ans }).then(function () {
+      document.getElementById('rcMsg').classList.remove('show'); shownMsg = null; poll();
+    });
+  }
+  document.getElementById('rcYes').onclick = function () { reply('yes'); };
+  document.getElementById('rcNo').onclick  = function () { reply('no'); };
+  poll(); setInterval(poll, 4000);
+})();
+</script>
 </body>
 </html>
