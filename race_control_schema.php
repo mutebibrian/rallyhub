@@ -46,4 +46,16 @@ function rc_ensure_red_flags(PDO $pdo): void
             $pdo->exec("ALTER TABLE red_flags ADD COLUMN `$col` $def");
         }
     }
+
+    // Columns the tracker SOS/OK endpoint writes on devices.
+    $dev = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'devices'")
+               ->fetchAll(PDO::FETCH_COLUMN);
+    if ($dev) {
+        foreach (['safety_status' => 'VARCHAR(30) NULL', 'safety_updated_at' => 'DATETIME NULL'] as $col => $def) {
+            if (!in_array($col, $dev, true)) {
+                $pdo->exec("ALTER TABLE devices ADD COLUMN `$col` $def");
+            }
+        }
+    }
 }

@@ -103,20 +103,40 @@ require_session();
 
 // GET safety status of all devices
 if ($action === 'get_safety_status') {
-    $event_id = (int)($_GET['event_id'] ?? 0);
-    $stmt = $pdo->prepare("
-        SELECT d.id, d.device_name, d.car_number, d.driver_name,
-               d.safety_status, d.safety_updated_at, d.vehicle_mode,
-               g.timestamp AS last_seen, g.latitude AS last_lat, g.longitude AS last_lon,
-               g.speed_kph AS last_speed,
-               TIMESTAMPDIFF(SECOND, g.timestamp, NOW()) AS seconds_silent
-        FROM devices d
-        LEFT JOIN gps_data g ON g.device_id = d.id
-            AND g.id = (SELECT MAX(g2.id) FROM gps_data g2 WHERE g2.device_id = d.id)
-        ORDER BY d.car_number
-    ");
-    $stmt->execute();
-    $vehicles = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    // Build the query from the columns that actually exist: installs differ
+    // (e.g. gps_data has `speed`/`created_at`, not `speed_kph`/`timestamp`).
+    $cols = function (string $table) use ($pdo): array {
+        $st = $pdo->prepare("SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?");
+        $st->execute([$table]);
+        return $st->fetchAll(PDO::FETCH_COLUMN);
+    };
+    $dc = $cols('devices');
+    $gc = $cols('gps_data');
+    $pick = fn(array $have, array $opts) => current(array_intersect($opts, $have)) ?: null;
+
+    $sel = ['d.id', 'd.car_number'];
+    foreach (['driver_name', 'safety_status', 'safety_updated_at', 'vehicle_mode'] as $c) {
+        $sel[] = in_array($c, $dc, true) ? "d.`$c`" : "NULL AS `$c`";
+    }
+    $name = $pick($dc, ['device_name', 'vehicle_name', 'name']);
+    $sel[] = $name ? "d.`$name` AS device_name" : "NULL AS device_name";
+
+    $join = '';
+    if ($gc) {
+        $ts  = $pick($gc, ['timestamp', 'created_at', 'recorded_at']);
+        $spd = $pick($gc, ['speed_kph', 'speed']);
+        $sel[] = $ts  ? "g.`$ts` AS last_seen" : "NULL AS last_seen";
+        $sel[] = "g.latitude AS last_lat";
+        $sel[] = "g.longitude AS last_lon";
+        $sel[] = $spd ? "g.`$spd` AS last_speed" : "NULL AS last_speed";
+        $sel[] = $ts  ? "TIMESTAMPDIFF(SECOND, g.`$ts`, NOW()) AS seconds_silent" : "NULL AS seconds_silent";
+        $join = "LEFT JOIN gps_data g ON g.device_id = d.id
+                 AND g.id = (SELECT MAX(g2.id) FROM gps_data g2 WHERE g2.device_id = d.id)";
+    }
+    $sql = "SELECT " . implode(', ', $sel) . " FROM devices d $join
+            ORDER BY CAST(d.car_number AS UNSIGNED), d.car_number";
+    $vehicles = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
     json_ok(['vehicles' => $vehicles]);
 }
 
