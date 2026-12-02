@@ -5,7 +5,7 @@
  *   rallyCarIconUrl(number, colour, angle) → data: URL for <img> / Google Maps icons
  *
  * The car points "up" at angle 0 and is rotated around the centre of a
- * square 100×100 canvas, so it can turn to any heading without clipping.
+ * 140×140 canvas (car + arrow rotate; the number badge underneath stays upright), so it can turn to any heading without clipping.
  */
 (function (global) {
   function shade(hex, pct) {            // darken (pct<0) or lighten (pct>0) a #rrggbb colour
@@ -26,7 +26,8 @@
     angle = +angle || 0;
     var id = 'rc' + (++seq);
     // Car drawn in a 100x100 box, nose up, ~30 wide x 64 long (real hatchback proportions).
-    return "<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'>" +
+    var label = '#' + num, lw = 14 + label.length * 10.6;
+    return "<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'>" +
       "<defs>" +
         // paint: dark edges, bright crown -> rounded, glossy body
         "<linearGradient id='" + id + "p' x1='0' x2='1'><stop offset='0' stop-color='" + dk + "'/><stop offset='.18' stop-color='" + md + "'/><stop offset='.5' stop-color='" + lt + "'/><stop offset='.82' stop-color='" + md + "'/><stop offset='1' stop-color='" + dk + "'/></linearGradient>" +
@@ -37,7 +38,9 @@
         // tyre tread
         "<linearGradient id='" + id + "t' x1='0' x2='1'><stop offset='0' stop-color='#0c0c0c'/><stop offset='.5' stop-color='#2e2e2e'/><stop offset='1' stop-color='#0c0c0c'/></linearGradient>" +
       "</defs>" +
-      "<g transform='rotate(" + angle + " 50 50)'>" +
+      "<g transform='translate(20 12) rotate(" + angle + " 50 50)'>" +
+        // green direction arrow ahead of the nose
+        "<path d='M50 -1 L61 15.5 L50 11.2 L39 15.5 Z' fill='#22c55e' stroke='#fff' stroke-width='1.6' stroke-linejoin='round'/>" +
         "<ellipse cx='51.5' cy='52' rx='21' ry='38' fill='url(#" + id + "s)'/>" +
         // wheels (mostly hidden under the arches)
         "<rect x='33.2' y='26' width='5' height='11' rx='1.6' fill='url(#" + id + "t)'/><rect x='61.8' y='26' width='5' height='11' rx='1.6' fill='url(#" + id + "t)'/>" +
@@ -77,7 +80,11 @@
         // tail lights + mud flaps
         "<rect x='37.6' y='81.2' width='4.6' height='1.3' rx='.6' fill='#ff3030'/><rect x='57.8' y='81.2' width='4.6' height='1.3' rx='.6' fill='#ff3030'/>" +
         "<rect x='33.6' y='76' width='4.2' height='2.4' rx='.4' fill='#c8102e'/><rect x='62.2' y='76' width='4.2' height='2.4' rx='.4' fill='#c8102e'/>" +
-      "</g></svg>";
+      "</g>" +
+      // number badge under the car - always upright
+      "<rect x='" + (70 - lw / 2) + "' y='111' width='" + lw + "' height='25' rx='6' fill='#111318' stroke='" + c + "' stroke-width='2.6'/>" +
+      "<text x='70' y='129.5' text-anchor='middle' font-family='Arial Black,Arial,sans-serif' font-weight='900' font-size='17' fill='#fff'>" + label + "</text>" +
+      "</svg>";
   }
 
   function rallyCarIconUrl(number, colour, angle) {
@@ -103,11 +110,11 @@
 
   // Ready-made Google Maps icon object.
   function rallyCarMapIcon(number, angle, colour, size) {
-    size = size || 92;
+    size = size || 124;
     return {
       url: rallyCarIconUrl(number, colour || rallyCarColour(number), angle || 0),
       scaledSize: new google.maps.Size(size, size),
-      anchor: new google.maps.Point(size / 2, size / 2)
+      anchor: new google.maps.Point(size / 2, size * 62 / 140)
     };
   }
 
