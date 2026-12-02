@@ -864,7 +864,7 @@ function clearRoute() {
 
 function deleteSection(id) {
     if (confirm('?? WARNING: This will permanently delete this section and ALL associated times!\n\nThis action cannot be undone.\n\nAre you absolutely sure?')) {
-        window.location.href = 'delete_section.php?id=' + id;
+        window.location.href = 'sections.php?delete=' + id;
     }
 }
 

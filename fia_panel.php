@@ -563,7 +563,7 @@ function fiaLoadRedFlags() {
         const activeFlags = flags.filter(f => f.active == 1);
 
         if (activeFlags.length) {
-            rfBannerText.textContent = activeFlags.map(f => `${f.section_name} (${parseFloat(f.distance_km).toFixed(1)} km)`).join(', ');
+            rfBannerText.textContent = activeFlags.map(f => f.distance_km != null ? `${f.section_name} (${parseFloat(f.distance_km).toFixed(1)} km)` : f.section_name).join(', ');
             rfBanner.hidden = false;
         } else {
             rfBanner.hidden = true;
@@ -582,7 +582,7 @@ function fiaLoadRedFlags() {
                 `<button class="fia-btn fia-btn-sm" style="background:#555;margin-top:6px" onclick="fiaCancelRedFlag(${f.id})">Cancel Flag</button>` : '';
 
             return `<div class="fia-redflag-card ${f.active==1?'':'cancelled'}">
-                <div class="fia-redflag-title">🚩 ${f.section_name} — ${parseFloat(f.distance_km).toFixed(1)} km</div>
+                <div class="fia-redflag-title">🚩 ${f.section_name}${f.distance_km != null ? ' — ' + parseFloat(f.distance_km).toFixed(1) + ' km' : ''}</div>
                 <div class="fia-redflag-meta">
                     By: ${f.issued_by_name} at ${fiaFormatTime(f.issued_at)}
                     ${f.active!=1 ? ' — <em>Cancelled</em>' : ''}

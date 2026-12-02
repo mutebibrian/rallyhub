@@ -9,20 +9,9 @@ $db = new PDO('mysql:host=127.0.0.1;dbname=waltvdzj_timing;charset=utf8mb4',
     'walts_user', 'WaltsRally2026!',
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 
-// Create table if not exists
-$db->exec("CREATE TABLE IF NOT EXISTS red_flags (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    car_number VARCHAR(10) NOT NULL,
-    stage_name VARCHAR(100) NOT NULL,
-    incident_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    location VARCHAR(200),
-    description TEXT,
-    severity ENUM('red','yellow','safety_car') NOT NULL DEFAULT 'red',
-    status ENUM('active','cleared') NOT NULL DEFAULT 'active',
-    reported_by VARCHAR(100),
-    cleared_at DATETIME NULL,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-)");
+// Shared with the FIA Race Control panel
+require_once __DIR__ . '/race_control_schema.php';
+rc_ensure_red_flags($db);
 
 $role = $_SESSION['role'] ?? 'viewer';
 $canEdit = in_array($role, ['admin', 'organiser', 'marshal']);
@@ -207,12 +196,12 @@ tr.cleared-row { opacity: .55; }
 <nav class="nav">
     <div class="nav-brand"><i class="fas fa-flag-checkered"></i> Rally Hub</div>
     <a href="index.php">Dashboard</a>
-    <a href="stage_management.php">Stages</a>
+    <a href="sections.php">Stages</a>
     <a href="results_entry.php">Results</a>
     <a href="compensation.php" style="color:var(--amber)"><i class="fas fa-clock-rotate-left"></i> Comp</a>
     <a href="red_flag.php" class="active red-link"><i class="fas fa-flag"></i> Red Flags</a>
     <a href="time_controls.php">TC</a>
-    <a href="logout.php" style="margin-left:auto"><i class="fas fa-sign-out-alt"></i></a>
+    <a href="login.php?logout=1" style="margin-left:auto"><i class="fas fa-sign-out-alt"></i></a>
 </nav>
 
 <div class="page">
@@ -423,7 +412,7 @@ tr.cleared-row { opacity: .55; }
                 <?php foreach ($incidents as $inc): ?>
                 <tr class="<?= $inc['status'] === 'active' ? 'active-row' : 'cleared-row' ?>">
                     <td style="color:var(--fg2);font-size:.85rem"><?= $inc['id'] ?></td>
-                    <td><span class="car-num">#<?= htmlspecialchars($inc['car_number']) ?></span></td>
+                    <td><span class="car-num"><?= $inc['car_number'] === 'ALL' ? 'All cars' : '#' . htmlspecialchars($inc['car_number']) ?></span></td>
                     <td><?= htmlspecialchars($inc['stage_name']) ?></td>
                     <td style="font-family:'JetBrains Mono',monospace;font-size:.85rem;white-space:nowrap">
                         <?= date('H:i', strtotime($inc['incident_time'])) ?>
@@ -481,7 +470,7 @@ tr.cleared-row { opacity: .55; }
 
 <nav class="mobile-nav">
     <a href="index.php"><i class="fas fa-home"></i>Home</a>
-    <a href="stage_management.php"><i class="fas fa-road"></i>Stages</a>
+    <a href="sections.php"><i class="fas fa-road"></i>Stages</a>
     <a href="results_entry.php"><i class="fas fa-stopwatch"></i>Results</a>
     <a href="compensation.php"><i class="fas fa-clock-rotate-left"></i>Comp</a>
     <a href="red_flag.php" class="active"><i class="fas fa-flag" style="color:var(--red)"></i>Red Flags</a>

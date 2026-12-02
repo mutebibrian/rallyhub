@@ -282,7 +282,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 <script>
 function deleteEvent(id) {
     if (confirm('?? WARNING: This will permanently delete this event and ALL associated sections and times!\n\nThis action cannot be undone.\n\nAre you absolutely sure?')) {
-        window.location.href = 'delete_event.php?id=' + id;
+        window.location.href = 'events.php?delete=' + id;
     }
 }
 </script>
