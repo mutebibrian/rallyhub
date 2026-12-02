@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_app();   // app token or signed in (see config/secrets.example.php)
 /**
  * driver_alert.php — Rally Hub
  * Receives alert POSTs from driver_panel.php and writes them to the alerts table.

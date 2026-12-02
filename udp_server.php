@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_cli_only();   // tracker daemon / debug tool: never served on the web
 /**
  * Teltonika FMB920 UDP Server
  * Handles UDP protocol for FMB920 trackers

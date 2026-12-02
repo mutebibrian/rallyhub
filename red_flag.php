@@ -5,8 +5,8 @@ if (empty($_SESSION['logged_in'])) {
     exit;
 }
 
-$db = new PDO('mysql:host=127.0.0.1;dbname=waltvdzj_timing;charset=utf8mb4',
-    'walts_user', 'WaltsRally2026!',
+require_once __DIR__ . '/rh_db.php';
+$db = rh_new_pdo(
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 
 // Shared with the FIA Race Control panel

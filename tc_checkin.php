@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_staff([], false);
 require_once 'config/database.php';
 $msg = '';
 $eventId = intval($_GET['event_id'] ?? 0);

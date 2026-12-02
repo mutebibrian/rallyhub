@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_cli_only();   // tracker daemon / debug tool: never served on the web
 /**
  * Teltonika FMB920 TCP Server — Fix v4 (persistent connections + Codec8 Extended)
  *
@@ -403,13 +404,19 @@ function checkSOS($deviceId, $record, $pdo) {
 
     if (!$din1 && !$din2 && !$crashIO) return;
 
+    // 30-second cooldown per device AND per alert type, so a held button doesn't
+    // flood the table, but an impact never suppresses the crew's SOS (or vice versa).
     $now = time();
-    $key = $deviceId;
-    if (isset($lastSOSTime[$key]) && ($now - $lastSOSTime[$key]) < 30) {
-        // Still within cooldown window — don't fire again
-        return;
-    }
-    $lastSOSTime[$key] = $now;
+    $due = function ($type) use (&$lastSOSTime, $deviceId, $now) {
+        $k = $deviceId . ':' . $type;
+        if (isset($lastSOSTime[$k]) && ($now - $lastSOSTime[$k]) < 30) return false;
+        $lastSOSTime[$k] = $now;
+        return true;
+    };
+    $din2    = $din2    && $due('overtake');
+    $crashIO = $crashIO && $due('impact');
+    $din1    = $din1    && $due('sos');
+    if (!$din1 && !$din2 && !$crashIO) return;
 
     $rawLat = isset($record['latitude'])  ? $record['latitude']  : 0;
     $rawLng = isset($record['longitude']) ? $record['longitude'] : 0;
@@ -432,7 +439,6 @@ function checkSOS($deviceId, $record, $pdo) {
         // Overtake button pressed on hardware COM box (DIN2)
         insertAlert($pdo, $deviceId, 'overtake', "? OVERTAKE REQUEST — $who$car", $lat, $lng, $speed);
         logMsg("OVERTAKE: $who$car", 'INFO');
-        return;
     }
 
     // FIA 2.1.1 / 2.4.2: the system must never raise an SOS without crew input,

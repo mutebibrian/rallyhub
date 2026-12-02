@@ -1,6 +1,7 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_staff([], ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST');
 require_once 'config/database.php';
-session_start();
+if (session_status() === PHP_SESSION_NONE) session_start();
 
 $sectionId = intval($_GET['section_id'] ?? 0);
 if (!$sectionId) { header('Location: roadbook.php'); exit; }

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; if (!rh_is_cli()) rh_require_staff();
 /**
  * roadbook_process.php — Rally Hub
  * 

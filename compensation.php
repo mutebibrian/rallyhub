@@ -5,8 +5,8 @@ if (empty($_SESSION['logged_in']) || !in_array($_SESSION['role'] ?? '', ['admin'
     if (isset($_GET['action'])) { http_response_code(403); header('Content-Type: application/json'); echo json_encode(['error' => 'Not signed in']); exit; }
     header('Location: login.php?redirect=compensation.php'); exit;
 }
-$host='127.0.0.1'; $db_user='walts_user'; $db_pass='WaltsRally2026!'; $db='waltvdzj_timing';
-$conn = new mysqli($host,$db_user,$db_pass,$db);
+require_once __DIR__ . '/rh_db.php';
+$conn = rh_new_mysqli();
 if($conn->connect_error) die(json_encode(['error'=>$conn->connect_error]));
 $conn->set_charset('utf8mb4');
 

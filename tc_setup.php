@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_staff(['admin','organiser','coc'], false);
 require_once 'config/database.php';
 
 // ── Auto-create all TC tables ────────────────────────────────────────────────

@@ -1,7 +1,15 @@
 <?php
 require_once __DIR__ . '/fia_auth.php';
-$_fia_is_ajax = isset($_GET['ajax']) || isset($_GET['event_id']);
-if (!fia_logged_in() && !$_fia_is_ajax) {
+$_fia_is_ajax = isset($_GET['ajax']) || isset($_GET['event_id']) || isset($_GET['action']);
+if (!fia_logged_in()) {
+    // Data requests (live positions, SOS alerts, acknowledging alerts, saving
+    // routes) need a signed-in user too — FIA 2.3.3/2.3.4. Pages go to the login.
+    if ($_fia_is_ajax) {
+        http_response_code(401);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'error' => 'Not signed in']);
+        exit;
+    }
     // One sign-in page for the whole system (admin, organiser, marshal and Race Control/COC accounts)
     header('Location: login.php?redirect=index.php');
     exit;

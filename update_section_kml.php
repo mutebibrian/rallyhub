@@ -1,9 +1,10 @@
 <?php
 header('Content-Type: application/json');
 
-$host = 'localhost'; $db = 'waltvdzj_timing';
-$user = 'walts_user'; $pass = 'WaltsRally2026!';
-$pdo = new PDO("mysql:host=$host;dbname=$db;charset=utf8", $user, $pass);
+require_once __DIR__ . '/rh_guard.php';
+if (!rh_is_cli()) rh_require_staff(['admin','organiser','coc']);
+require_once __DIR__ . '/rh_db.php';
+$pdo = rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

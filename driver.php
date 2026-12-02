@@ -1,7 +1,8 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_staff([], isset($_GET['ajax']) || isset($_GET['event_id']));
 // index.php — Rally Hub
 require_once 'config/database.php';
-session_start();
+if (session_status() === PHP_SESSION_NONE) session_start();
 
 // ============================================================
 //  AJAX MODE — called with ?ajax=1, returns JSON map data

@@ -2,8 +2,10 @@
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
 
-$pdo = new PDO('mysql:host=localhost;dbname=waltvdzj_timing;charset=utf8',
-    'walts_user', 'WaltsRally2026!',
+require_once __DIR__ . '/rh_guard.php';
+rh_require_staff();
+require_once __DIR__ . '/rh_db.php';
+$pdo = rh_new_pdo(
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 
 $action = $_GET['action'] ?? 'sections';

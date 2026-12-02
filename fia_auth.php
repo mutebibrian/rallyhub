@@ -4,6 +4,8 @@
  * Include at top of index.php: require_once 'fia_auth.php';
  */
 
+require_once __DIR__ . '/rh_db.php';
+require_once __DIR__ . '/rh_secrets.php';
 if (session_status() === PHP_SESSION_NONE) session_start();
 
 // Auto-login from remember-me cookie
@@ -11,7 +13,7 @@ if (!isset($_SESSION['fia_user']) && isset($_COOKIE['fia_remember'])) {
     $parts = explode('|', $_COOKIE['fia_remember']);
     if (count($parts) === 3) {
         list($uid, $exp, $sig) = $parts;
-        $secret = 'RallyHub2026!';
+        $secret = (string)rh_secret('remember_secret');
         if ((int)$exp > time() && hash_hmac('sha256', $uid.'|'.$exp, $secret) === $sig) {
             $pdo = fia_db();
             $stmt = $pdo->prepare("SELECT id, username, full_name, role FROM fia_users WHERE id=? AND active=1");
@@ -26,8 +28,7 @@ if (!isset($_SESSION['fia_user']) && isset($_COOKIE['fia_remember'])) {
 function fia_db(): PDO {
     static $pdo = null;
     if ($pdo === null) {
-        $pdo = new PDO('mysql:host=localhost;dbname=waltvdzj_timing;charset=utf8mb4',
-                       'walts_user', 'WaltsRally2026!');
+        $pdo = rh_new_pdo();
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     }
     return $pdo;
@@ -58,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['fia_action'])) {
             rh_login_fia($user);
             if (!empty($_POST['fia_remember'])) {
                 $exp = time() + 86400 * 30;
-                $secret = 'RallyHub2026!';
+                $secret = (string)rh_secret('remember_secret');
                 $sig = hash_hmac('sha256', $user['id'].'|'.$exp, $secret);
                 setcookie('fia_remember', $user['id'].'|'.$exp.'|'.$sig, $exp, '/', '', false, true);
             }

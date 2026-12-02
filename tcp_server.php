@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_cli_only();   // tracker daemon / debug tool: never served on the web
 /**
  * Teltonika FMB920 TCP Server � Fix v4 (persistent connections + Codec8 Extended)
  *
@@ -265,8 +266,9 @@ function saveGPSData($deviceId, $record, &$pdo) {
         $stmt->execute($params);
 
         if ($impactDetected) {
-            insertAlert($pdo, $deviceId, 'crash',
-                "CRASH DETECTED {$impactGforce}g Speed:{$speed}km/h", $lat, $lng, $speed);
+            // Reported as 'impact' (separate from crew SOS) - FIA 2.4.2.
+            insertAlert($pdo, $deviceId, 'impact',
+                "IMPACT DETECTED {$impactGforce}g - Speed: {$speed}km/h", $lat, $lng, $speed);
         }
         try{$pdo->prepare("INSERT INTO latest_gps (device_id,latitude,longitude,speed,angle,satellites,updated_at) VALUES (:d,:la,:lo,:s,:a,:sat,NOW()) ON DUPLICATE KEY UPDATE latitude=:la,longitude=:lo,speed=:s,angle=:a,satellites=:sat,updated_at=NOW()")->execute(["d"=>$deviceId,"la"=>$lat,"lo"=>$lng,"s"=>$speed,"a"=>$angle,"sat"=>$satellites]);}catch(Exception $e){}
 logMsg("GPS SAVED Device:$deviceId Lat:$lat Lng:$lng Speed:$speed", 'INFO');
@@ -295,7 +297,10 @@ function haversineMeters($lat1, $lng1, $lat2, $lng2) {
 }
 
 function insertAlert($pdo, $deviceId, $type, $value, $lat, $lng, $speed) {
-    return; // NOTIFICATIONS DISABLED
+    // Alerts used to be switched off here entirely ("NOTIFICATIONS DISABLED"),
+    // which also silenced SOS and impact alerts. Safety alerts must always reach
+    // Race Control (FIA 2.4.2); only the informational geofence messages stay off.
+    if (!in_array($type, ['sos', 'impact', 'section_stopped', 'overtake'], true)) return;
     try {
         $stmt = $pdo->prepare("
             INSERT INTO alerts (device_id, alert_type, alert_value, latitude, longitude, speed, is_acknowledged, created_at)
@@ -462,13 +467,19 @@ function checkSOS($deviceId, $record, $pdo) {
 
     if (!$din1 && !$din2 && !$crashIO) return;
 
+    // 30-second cooldown per device AND per alert type, so a held button doesn't
+    // flood the table, but an impact never suppresses the crew's SOS (or vice versa).
     $now = time();
-    $key = $deviceId;
-    if (isset($lastSOSTime[$key]) && ($now - $lastSOSTime[$key]) < 30) {
-        // Still within cooldown window � don't fire again
-        return;
-    }
-    $lastSOSTime[$key] = $now;
+    $due = function ($type) use (&$lastSOSTime, $deviceId, $now) {
+        $k = $deviceId . ':' . $type;
+        if (isset($lastSOSTime[$k]) && ($now - $lastSOSTime[$k]) < 30) return false;
+        $lastSOSTime[$k] = $now;
+        return true;
+    };
+    $din2    = $din2    && $due('overtake');
+    $crashIO = $crashIO && $due('impact');
+    $din1    = $din1    && $due('sos');
+    if (!$din1 && !$din2 && !$crashIO) return;
 
     $rawLat = isset($record['latitude'])  ? $record['latitude']  : 0;
     $rawLng = isset($record['longitude']) ? $record['longitude'] : 0;
@@ -491,7 +502,6 @@ function checkSOS($deviceId, $record, $pdo) {
         // Overtake button pressed on hardware COM box (DIN2)
         insertAlert($pdo, $deviceId, 'overtake', "? OVERTAKE REQUEST � $who$car", $lat, $lng, $speed);
         logMsg("OVERTAKE: $who$car", 'INFO');
-        return;
     }
 
     // FIA 2.1.1 / 2.4.2: never raise an SOS without crew input; report impacts

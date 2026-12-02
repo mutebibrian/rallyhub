@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_cli_only();   // tracker daemon / debug tool: never served on the web
 require_once 'config/database.php';
 
 $server = stream_socket_server("tcp://0.0.0.0:5000", $errno, $errstr);

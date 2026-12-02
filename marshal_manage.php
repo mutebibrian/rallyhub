@@ -1,13 +1,14 @@
 <?php
 require_once __DIR__ . '/config/database.php';
 
-$token = 'RallyHub2026!';
+require_once __DIR__ . '/rh_secrets.php';
+$token = (string)rh_secret('admin_password');   // from config/secrets.php
 session_start();
-$auth = ($_GET['token'] ?? '') === $token || ($_SESSION['rhl_admin'] ?? false)
+$auth = hash_equals($token, (string)($_GET['token'] ?? '')) || ($_SESSION['rhl_admin'] ?? false)
      || (!empty($_SESSION['logged_in']) && in_array($_SESSION['role'] ?? '', ['admin', 'coc'], true));
 
 if ($_POST['action'] ?? '' === 'login') {
-    if (($_POST['token'] ?? '') === $token) {
+    if (hash_equals($token, (string)($_POST['token'] ?? ''))) {
         $_SESSION['rhl_admin'] = true;
         header('Location: ?'); exit;
     }

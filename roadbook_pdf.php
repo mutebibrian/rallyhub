@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_staff([], ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST');
 error_reporting(E_ALL);
 ini_set('display_errors', 0);
 require_once 'config/database.php';

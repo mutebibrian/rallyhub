@@ -10,7 +10,8 @@
  *   POST action=dnf                → mark car DNF
  */
 
-define('MARSHAL_SECRET', 'RallyHub2026!');
+require_once __DIR__ . '/rh_secrets.php';
+define('MARSHAL_SECRET', (string)rh_secret('marshal_token'));   // from config/secrets.php
 require_once 'config/database.php';
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
@@ -18,8 +19,8 @@ header('Access-Control-Allow-Headers: Content-Type, X-Marshal-Token');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 if($_SERVER['REQUEST_METHOD']==='OPTIONS'){http_response_code(204);exit;}
 
-$token = $_SERVER['HTTP_X_MARSHAL_TOKEN'] ?? $_GET['token'] ?? $_POST['token'] ?? '';
-if($token !== MARSHAL_SECRET){
+$token = (string)($_SERVER['HTTP_X_MARSHAL_TOKEN'] ?? $_GET['token'] ?? $_POST['token'] ?? '');
+if(!hash_equals(MARSHAL_SECRET, $token)){
     http_response_code(401);
     echo json_encode(['ok'=>false,'error'=>'Unauthorized']);
     exit;

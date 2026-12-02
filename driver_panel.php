@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_app();   // app token or signed in (see config/secrets.example.php)
 /**
  * Driver COM Panel — Rally Hub
  * Matches the GeoTraq COM Box layout:

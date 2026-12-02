@@ -8,3 +8,10 @@ RewriteRule .* - [F,L]
 <FilesMatch "^delete_">
     Require all denied
 </FilesMatch>
+
+# ── Never serve source control, config, logs, backups or tools (FIA 2.3.2) ──
+RedirectMatch 404 /\.git
+RedirectMatch 404 ^/(config|tools|vendor|tmp)(/|$)
+<FilesMatch "(\.(log|gz|bak[0-9]*|broken.*|save|sql|sh|py|md|json|lock|example\.php)$|^(indexs|indexx|kml_upload_bak|marshal_finish_backup|PATCH_INDEX|composer)\b)">
+    Require all denied
+</FilesMatch>

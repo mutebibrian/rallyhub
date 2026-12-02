@@ -1,7 +1,8 @@
 <?php
 session_start();
 if(isset($_GET['logout'])){session_destroy();header('Location: start_marshal.php');exit;}
-$pdo=new PDO("mysql:host=127.0.0.1;dbname=waltvdzj_timing;charset=utf8mb4","walts_user","WaltsRally2026!");
+require_once __DIR__ . '/rh_db.php';
+$pdo=rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
 $eventId=13;$PIN='2026';
 // Signed-in staff (admin, COC, organiser, marshal) don't need the PIN.

@@ -1,6 +1,9 @@
 <?php
 if (session_status() === PHP_SESSION_NONE) session_start();
-$pdo = new PDO("mysql:host=localhost;dbname=waltvdzj_timing;charset=utf8", 'walts_user', 'WaltsRally2026!');
+require_once __DIR__ . '/rh_guard.php';
+rh_require_staff(['admin','organiser','coc'], !empty($_GET['sections']) || $_SERVER['REQUEST_METHOD'] === 'POST');
+require_once __DIR__ . '/rh_db.php';
+$pdo = rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
 if (isset($_GET['sections'])) {

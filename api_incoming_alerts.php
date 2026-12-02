@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_app();   // app token or signed in (see config/secrets.example.php)
 require_once 'config/database.php';
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
