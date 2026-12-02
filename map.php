@@ -172,6 +172,7 @@ body{background:var(--bg);color:var(--text);font-family:'Barlow',-apple-system,B
 .info-stat .lbl{font-size:9px;color:var(--sub);text-transform:uppercase;letter-spacing:.5px}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="assets/rally-car-icon.js"></script>
 </head>
 <body>
 
@@ -281,6 +282,7 @@ function drawSpeedo(speed) {
 drawSpeedo(0);
 
 // ── Google Maps & live data ──────────────────────────────────────────────────
+let markerHeading={};
 let map, markers={}, infoWindows={}, selectedId=null, animFrames={};
 let routePolyline=null, tcMarkers=[], currentSectionId=null;
 const carColors=['#E53935','#F57C00','#C99A00','#1E9E5A','#1E88E5','#8E24AA','#D81B60','#00897B'];
@@ -433,10 +435,11 @@ function updateMap(data){
 
     if(!markers[d.device_id]){
       // First time — place marker directly
+      markerHeading[d.device_id] = 0;
       markers[d.device_id] = new google.maps.Marker({
-        map, position:{lat:toLat, lng:toLng},
-        label:{text:'#'+d.car_number, color:'#fff', fontWeight:'bold', fontSize:'11px'},
-        icon:{path:google.maps.SymbolPath.CIRCLE, scale:14, fillColor:color, fillOpacity:1, strokeColor:'#fff', strokeWeight:2}
+        map, position:{lat:toLat, lng:toLng}, zIndex:100,
+        title:'#'+d.car_number+(d.driver_name?' — '+d.driver_name:''),
+        icon:rallyCarMapIcon(d.car_number, 0)
       });
       markers[d.device_id].addListener('click', ()=>selectCar(d.device_id));
       markerAnim[d.device_id] = {fromLat:toLat, fromLng:toLng, toLat, toLng, start:now, dur:ANIM_DUR};
@@ -448,6 +451,12 @@ function updateMap(data){
       // Only animate if position actually changed (avoids jitter on stale data)
       if(Math.abs(fromLat-toLat)>0.000005 || Math.abs(fromLng-toLng)>0.000005){
         markerAnim[d.device_id] = {fromLat, fromLng, toLat, toLng, start:now, dur:ANIM_DUR};
+        // turn the car to face where it's heading
+        const brg = rallyCarBearing(fromLat, fromLng, toLat, toLng);
+        if (brg !== null && Math.abs(brg - markerHeading[d.device_id]) > 3) {
+          markerHeading[d.device_id] = brg;
+          markers[d.device_id].setIcon(rallyCarMapIcon(d.car_number, brg));
+        }
       }
     }
   });

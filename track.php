@@ -179,6 +179,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Barlow
 .car-pulse{animation:pulse 1.5s ease-out infinite}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="assets/rally-car-icon.js"></script>
 </head>
 <body>
 
@@ -317,7 +318,7 @@ function loadDrivers(){
       if(!drivers.length){grid.innerHTML='<div id="loading-msg">No active drivers found.</div>';return;}
       grid.innerHTML='';
       drivers.forEach((d,i)=>{
-        const col=carColors[i%carColors.length];
+        const col=rallyCarColour(d.car_number);
         const card=document.createElement('div');
         card.className='driver-card';
         card.innerHTML=`
@@ -355,6 +356,7 @@ function goBack(){
 
 // ── Map ───────────────────────────────────────────────────────────────────────
 let markerColor='#FF4444';
+let carHeading=0, carLastPos=null;
 function initMap(color){
   markerColor=color||'#FF4444';
   map=new google.maps.Map(document.getElementById('map'),{
@@ -434,16 +436,20 @@ function updateTracking(d){
 
   // Update/create marker
   if(!carMarker){
+    carHeading=0; carLastPos=pos;
     carMarker=new google.maps.Marker({
       map,position:pos,zIndex:20,
-      icon:{
-        path:google.maps.SymbolPath.CIRCLE,
-        scale:16,fillColor:markerColor,fillOpacity:1,
-        strokeColor:'#fff',strokeWeight:3
-      },
-      label:{text:'#'+d.car_number,color:'#fff',fontWeight:'900',fontSize:'11px'}
+      title:'#'+d.car_number,
+      icon:rallyCarMapIcon(d.car_number, 0, markerColor, 136)
     });
   } else {
+    // turn the car to face where it's heading
+    const brg = carLastPos ? rallyCarBearing(carLastPos.lat, carLastPos.lng, pos.lat, pos.lng) : null;
+    if (brg !== null && Math.abs(brg - carHeading) > 3) {
+      carHeading = brg;
+      carMarker.setIcon(rallyCarMapIcon(d.car_number, brg, markerColor, 136));
+    }
+    carLastPos = pos;
     carMarker.setPosition(pos);
   }
   map.panTo(pos);

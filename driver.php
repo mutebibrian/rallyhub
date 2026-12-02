@@ -667,6 +667,7 @@ try {
         @media (min-width: 769px) { .fab { bottom: 20px; } }
     </style>
 
+<script src="assets/rally-car-icon.js"></script>
 </head>
 <body>
 
@@ -901,20 +902,10 @@ function formatTime(seconds) {
 }
 
 // ============================================================
-// CUSTOM CAR ICON - USING YOUR icon.png FILE
+// CAR ICON — top-down rally car (assets/rally-car-icon.js), turns with the heading
 // ============================================================
-function createCarIcon() {
-    // Your custom icon is in the same folder as index.php
-    const iconUrl = '/icon.png';
-    
-    console.log('Loading car icon from:', iconUrl);
-    
-    return {
-        url: iconUrl,
-        scaledSize: new google.maps.Size(50, 50),  // Width: 50px, Height: 50px
-        anchor: new google.maps.Point(25, 25),     // Center of the icon
-        origin: new google.maps.Point(0, 0)
-    };
+function createCarIcon(carNumber, angle) {
+    return rallyCarMapIcon(carNumber || '', angle || 0);
 }
 
 // No Google Directions API needed — OSRM is free, needs no key,
@@ -1061,10 +1052,10 @@ function displaySections(sections) {
 }
 
 
-function updateCarMarker(lat, lng, speed) {
+function updateCarMarker(lat, lng, speed, carNum, angle) {
     if (!map) return;
     const newPos = { lat: parseFloat(lat), lng: parseFloat(lng) };
-    const icon = createCarIcon();
+    const icon = createCarIcon(carNum, angle);
     
     if (carMarker) {
         carMarker.setPosition(newPos);
@@ -1173,7 +1164,7 @@ function fetchAndUpdate() {
                 const v = vehicles[0];
                 let lat = parseFloat(v.latitude), lng = parseFloat(v.longitude), speed = parseFloat(v.speed) || 0;
                 if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
-                    updateCarMarker(lat, lng, speed);
+                    updateCarMarker(lat, lng, speed, v.car_number, parseFloat(v.angle) || 0);
                     if (firstLoad && map) { map.setCenter({ lat: lat, lng: lng }); map.setZoom(14); firstLoad = false; }
                 }
             } else {
