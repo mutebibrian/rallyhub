@@ -1,8 +1,7 @@
 <?php
 require_once __DIR__ . '/rh_guard.php';
 if (isset($_GET['api']) || ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json') {
-    $mt = (string)($_SERVER['HTTP_X_MARSHAL_TOKEN'] ?? '');
-    if (!($mt !== '' && hash_equals((string)rh_secret('marshal_token'), $mt)) && !rh_app_token_ok()) rh_require_staff();
+    if (!rh_marshal_token_ok() && !rh_app_token_ok()) rh_require_staff();
 } else {
     rh_require_staff([], false);
 }

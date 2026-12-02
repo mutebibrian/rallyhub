@@ -19,8 +19,7 @@ header('Access-Control-Allow-Headers: Content-Type, X-Marshal-Token');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 if($_SERVER['REQUEST_METHOD']==='OPTIONS'){http_response_code(204);exit;}
 
-$token = (string)($_SERVER['HTTP_X_MARSHAL_TOKEN'] ?? $_GET['token'] ?? $_POST['token'] ?? '');
-if(!hash_equals(MARSHAL_SECRET, $token)){
+if(!rh_marshal_token_ok()){
     http_response_code(401);
     echo json_encode(['ok'=>false,'error'=>'Unauthorized']);
     exit;

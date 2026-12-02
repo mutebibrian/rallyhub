@@ -5,8 +5,7 @@ header("Access-Control-Allow-Headers: X-Marshal-Token, Content-Type");
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit; }
 
 require_once __DIR__ . '/../rh_secrets.php';
-$token = (string)($_SERVER['HTTP_X_MARSHAL_TOKEN'] ?? '');
-if (!hash_equals((string)rh_secret('marshal_token'), $token)) { http_response_code(401); echo json_encode(['ok'=>false,'error'=>'Unauthorized']); exit; }
+if (!rh_marshal_token_ok()) { http_response_code(401); echo json_encode(['ok'=>false,'error'=>'Unauthorized']); exit; }
 
 require_once __DIR__ . '/../rh_db.php';
 $pdo = rh_new_pdo();

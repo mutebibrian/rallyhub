@@ -54,8 +54,7 @@ function rh_app_token_given(): string {
 }
 
 function rh_app_token_ok(): bool {
-    $t = rh_app_token_given();
-    return $t !== '' && hash_equals((string)rh_secret('app_token'), $t);
+    return rh_token_matches('app_token', rh_app_token_given());
 }
 
 /** Mobile app / driver panel endpoints: valid app token, a signed-in user, or a signed-in driver. */

@@ -2,7 +2,7 @@
 header("Content-Type: application/json");
 header("Access-Control-Allow-Origin: *");
 require_once __DIR__ . '/../rh_guard.php';
-if (!rh_app_token_ok() && !hash_equals((string)rh_secret('marshal_token'), (string)($_SERVER['HTTP_X_MARSHAL_TOKEN'] ?? ''))) rh_require_app();
+if (!rh_app_token_ok() && !rh_marshal_token_ok()) rh_require_app();
 require_once __DIR__ . '/../rh_db.php';
 $pdo=rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
