@@ -125,8 +125,8 @@
     ok: '#1E9E5A',               sos: '#D7263D'
   };
   var STATE_LABELS = {
-    transport_moving: 'Transport\u00b7 moving', transport_stopped: 'Transport\u00b7 stopped',
-    stage_moving: 'Stage\u00b7 moving', stage_stopped: 'Stage\u00b7 stopped (no button)',
+    transport_moving: 'Transport \u00b7 moving', transport_stopped: 'Transport \u00b7 stopped',
+    stage_moving: 'Stage \u00b7 moving', stage_stopped: 'Stage \u00b7 stopped (no button)',
     ok: 'OK pressed', sos: 'SOS'
   };
   function rallyCarStateColour(state) { return STATE_COLOURS[state] || STATE_COLOURS.transport_stopped; }
