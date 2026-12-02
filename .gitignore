@@ -11,3 +11,4 @@ config/database.php
 config/database.php.bak*
 config/mail.php
 config/secrets.php
+config/users.php

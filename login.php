@@ -1,6 +1,11 @@
 <?php
 require_once __DIR__ . '/fia_auth.php'; // starts the session, gives fia_db() and the shared login helpers
-$USERS=['admin'=>['password'=>'waltsrally2026','role'=>'admin','name'=>'Administrator'],'organiser'=>['password'=>'organiser2026','role'=>'organiser','name'=>'Event Organiser'],'marshal'=>['password'=>'marshal2026','role'=>'marshal','name'=>'TC Marshal']];
+// Built-in accounts: config/users.php (bcrypt hashes, set with `php tools/set_password.php <user>`).
+// Until that file exists the old passwords below still work - set new ones before an FIA application.
+$USERS = is_readable(__DIR__ . '/config/users.php') ? (require __DIR__ . '/config/users.php') : null;
+if (!is_array($USERS)) {
+    $USERS = ['admin'=>['password'=>'waltsrally2026','role'=>'admin','name'=>'Administrator'],'organiser'=>['password'=>'organiser2026','role'=>'organiser','name'=>'Event Organiser'],'marshal'=>['password'=>'marshal2026','role'=>'marshal','name'=>'TC Marshal']];
+}
 if(isset($_GET['logout'])){ $_SESSION=[]; session_destroy(); setcookie('fia_remember','',time()-3600,'/','',false,true); header('Location: login.php'); exit; }
 $redirect = rh_safe_redirect($_GET['redirect'] ?? $_POST['redirect'] ?? '');
 if(!empty($_SESSION['logged_in'])){header('Location: '.$redirect);exit;}
@@ -9,7 +14,10 @@ if($_SERVER['REQUEST_METHOD']==='POST' && !isset($_POST['fia_action'])){
     $username=trim($_POST['username']??''); $password=$_POST['password']??'';
     $ok=false;
     // 1) Built-in accounts (admin / organiser / marshal)
-    if(isset($USERS[$username]) && hash_equals($USERS[$username]['password'], $password)){
+    $u = $USERS[$username] ?? null;
+    $match = $u && (isset($u['hash']) ? password_verify($password, $u['hash'])
+                                      : (isset($u['password']) && hash_equals($u['password'], $password)));
+    if($match){
         rh_login_main($username, $USERS[$username]['role'], $USERS[$username]['name']);
         $ok=true;
     }
@@ -123,15 +131,15 @@ body::after{content:'';position:fixed;top:50%;left:50%;transform:translate(-50%,
 <button type="submit" class="btn-signin"><i class="fas fa-arrow-right-to-bracket"></i> Sign In to Rally Hub</button>
 </form>
 <div class="roles-hint">
-<div class="roles-label">Quick Access</div>
+<div class="roles-label">Sign in as</div>
 <div class="roles-grid">
-<div class="role-pill" onclick="document.querySelector('[name=username]').value='admin';document.getElementById('pwInput').value='waltsrally2026';">
+<div class="role-pill" onclick="document.querySelector('[name=username]').value='admin';document.getElementById('pwInput').value='';document.getElementById('pwInput').focus();">
 <span class="role-pill-icon">&#x1F451;</span><span class="role-pill-name">Admin</span>
 </div>
-<div class="role-pill" onclick="document.querySelector('[name=username]').value='organiser';document.getElementById('pwInput').value='organiser2026';">
+<div class="role-pill" onclick="document.querySelector('[name=username]').value='organiser';document.getElementById('pwInput').value='';document.getElementById('pwInput').focus();">
 <span class="role-pill-icon">&#x1F4CB;</span><span class="role-pill-name">Organiser</span>
 </div>
-<div class="role-pill" onclick="document.querySelector('[name=username]').value='marshal';document.getElementById('pwInput').value='marshal2026';">
+<div class="role-pill" onclick="document.querySelector('[name=username]').value='marshal';document.getElementById('pwInput').value='';document.getElementById('pwInput').focus();">
 <span class="role-pill-icon">&#x1F6A6;</span><span class="role-pill-name">Marshal</span>
 </div>
 </div>
