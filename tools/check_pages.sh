@@ -6,7 +6,7 @@
 BASE="${1:-http://localhost}"
 PAGES="index.php control_centre.php red_flag.php blocked_stage.php compensation.php driver_panel.php map.php
 events.php add_event.php sections.php add_section.php cars.php add_car.php devices.php logo_upload.php kml_upload.php
-results_entry.php results.php admin_results.php log_export.php time_controls.php tc_setup.php timing_board.php
+results_entry.php results.php admin_results.php log_export.php coverage_report.php time_controls.php tc_setup.php timing_board.php
 start_marshal.php marshal_finish.php tc_checkin.php tc_live.php marshal_manage.php
 roadbook.php roadbook_builder.php roadbook_recorder.php
 rally_hub_live.php results_public.php fan_results.php track.php driver.php results_widget.php"
