@@ -14,7 +14,7 @@ require_once __DIR__ . '/race_control_schema.php';
 rc_ensure_red_flags($db);
 
 $role = $_SESSION['role'] ?? 'viewer';
-$canEdit = in_array($role, ['admin', 'organiser', 'marshal']);
+$canEdit = in_array($role, ['admin', 'organiser', 'marshal', 'coc']);
 
 $msg = '';
 
@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
         $stmt = $db->prepare("UPDATE red_flags SET status='cleared', cleared_at=NOW() WHERE id=?");
         $stmt->execute([$_POST['id']]);
         $msg = 'success:Incident marked as cleared.';
-    } elseif ($action === 'delete' && $role === 'admin' && isset($_POST['id'])) {
+    } elseif ($action === 'delete' && in_array($role, ['admin', 'coc']) && isset($_POST['id'])) {
         $stmt = $db->prepare("DELETE FROM red_flags WHERE id=?");
         $stmt->execute([$_POST['id']]);
         $msg = 'success:Incident deleted.';
@@ -79,16 +79,16 @@ $cars   = $db->query("SELECT car_number, driver_name FROM cars ORDER BY CAST(car
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Red Flags – Rally Hub</title>
+<title>Red Flags – Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root {
-    --bg: #f4f4f4;
+    --bg: #F0EDE6;
     --surface: #ffffff;
-    --surface2: #f0f0f0;
-    --border: #ddd;
-    --gold: #9a7700;
+    --surface2: #F7F4EF;
+    --border: rgba(0,0,0,.10);
+    --gold: #D9831E;
     --amber: #b86000;
     --red: #c62828;
     --red-dim: #fdecea;
@@ -104,10 +104,10 @@ $cars   = $db->query("SELECT car_number, driver_name FROM cars ORDER BY CAST(car
 body { background: var(--bg); color: var(--fg); font-family: 'Barlow Condensed', sans-serif; min-height: 100vh; }
 
 /* NAV */
-.nav { display: flex; align-items: center; gap: 0; background: #fff; border-bottom: 2px solid var(--gold); padding: 0 16px; height: 52px; overflow-x: auto; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.nav { display: flex; align-items: center; gap: 0; background: #fff; border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(0,0,0,.05); padding: 0 16px; height: 52px; overflow-x: auto; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
 .nav-brand { font-size: 1.3rem; font-weight: 800; color: var(--gold); letter-spacing: 1px; white-space: nowrap; margin-right: 20px; }
 .nav a { color: var(--fg2); text-decoration: none; font-size: 0.9rem; font-weight: 600; padding: 6px 12px; border-radius: 4px; white-space: nowrap; transition: color .2s; }
-.nav a:hover, .nav a.active { color: var(--fg); background: rgba(201,162,39,.15); }
+.nav a:hover, .nav a.active { color: var(--fg); background: #FEF3E2; color: var(--gold); }
 .nav a.red-link { color: var(--red); }
 
 /* PAGE */
@@ -194,7 +194,7 @@ tr.cleared-row { opacity: .55; }
 <body>
 
 <nav class="nav">
-    <div class="nav-brand"><i class="fas fa-flag-checkered"></i> Rally Hub</div>
+    <div class="nav-brand"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></div>
     <a href="index.php">Dashboard</a>
     <a href="sections.php">Stages</a>
     <a href="results_entry.php">Results</a>
@@ -449,7 +449,7 @@ tr.cleared-row { opacity: .55; }
                                 <button type="submit" class="btn btn-green btn-sm">✓ Clear</button>
                             </form>
                             <?php endif; ?>
-                            <?php if ($role === 'admin'): ?>
+                            <?php if (in_array($role, ['admin', 'coc'])): ?>
                             <form method="POST" style="display:inline" onsubmit="return confirm('Delete this incident?')">
                                 <input type="hidden" name="action" value="delete">
                                 <input type="hidden" name="id" value="<?= $inc['id'] ?>">

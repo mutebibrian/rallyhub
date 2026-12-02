@@ -7,7 +7,15 @@ if(!$id){header("Location: sections.php");exit;}
 $stmt=$pdo->prepare("SELECT s.*,e.event_name,e.location FROM rally_sections s LEFT JOIN rally_events e ON s.event_id=e.id WHERE s.id=?");
 $stmt->execute([$id]);$sec=$stmt->fetch(PDO::FETCH_ASSOC);
 if(!$sec){header("Location: sections.php");exit;}
-$stmt2=$pdo->prepare("SELECT t.*,d.driver_name,d.car_number FROM timing_results t LEFT JOIN drivers d ON t.driver_id=d.id WHERE t.section_id=? ORDER BY t.elapsed_time ASC");
+// Stage times come from section_times (the table the timing system writes).
+$stmt2=$pdo->prepare("SELECT st.status, d.driver_name, d.car_number,
+        CASE WHEN st.total_seconds > 0
+             THEN CONCAT(FLOOR(st.total_seconds/60), ':', LPAD(FLOOR(MOD(st.total_seconds,60)),2,'0'),
+                         '.', LPAD(ROUND(MOD(st.total_seconds,1)*10),1,'0'))
+             ELSE NULL END AS elapsed_time
+    FROM section_times st LEFT JOIN devices d ON d.id = st.device_id
+    WHERE st.section_id = ?
+    ORDER BY (st.total_seconds > 0) DESC, st.total_seconds ASC");
 $stmt2->execute([$id]);$times=$stmt2->fetchAll(PDO::FETCH_ASSOC);
 ?>
 <!DOCTYPE html>
@@ -15,7 +23,7 @@ $stmt2->execute([$id]);$times=$stmt2->fetchAll(PDO::FETCH_ASSOC);
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title><?=htmlspecialchars($sec["section_name"])?> - Rally Hub</title>
+<title><?=htmlspecialchars($sec["section_name"])?> - Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css"/>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -36,11 +44,13 @@ body{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh
 .stat-val{font-size:1.6rem;font-weight:700;color:#ff6b00}
 .stat-lbl{font-size:11px;color:#6c757d;text-transform:uppercase}
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/rh-light.css">
 </head>
 <body>
 <nav class="navbar navbar-expand-lg">
 <div class="container-fluid">
-<a class="navbar-brand" href="index.php"><i class="fas fa-flag-checkered"></i> RALLY HUB</a>
+<a class="navbar-brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
 <div class="navbar-nav ms-auto">
 <a class="nav-link" href="index.php">Dashboard</a>
 <a class="nav-link active" href="sections.php">Sections</a>
@@ -90,7 +100,7 @@ body{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh
 <p><strong>Status:</strong>
 <?php $st=$sec["status"]??"";$sc=["Active"=>"success","Pending"=>"warning","Cancelled"=>"danger","Completed"=>"info"];$scc=$sc[$st]??"secondary";echo "<span class=\"badge bg-$scc\" style=\"padding:6px 12px;border-radius:20px\">$st</span>";?>
 </p>
-<?php if($sec["notes"]):?><hr><p><strong>Notes:</strong><br><small><?=htmlspecialchars($sec["notes"])?></small></p><?php endif;?>
+<?php if(($sec["notes"]??"")):?><hr><p><strong>Notes:</strong><br><small><?=htmlspecialchars(($sec["notes"]??""))?></small></p><?php endif;?>
 <div class="mt-3"><a href="edit_section.php?id=<?=$sec["id"]?>" class="btn btn-sm" style="background:#ff6b00;color:#fff;border-radius:10px"><i class="fas fa-edit me-1"></i>Edit Stage</a></div>
 </div></div>
 </div></div>

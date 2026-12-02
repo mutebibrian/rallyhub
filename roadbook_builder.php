@@ -89,7 +89,7 @@ $MAPBOX = 'pk.eyJ1Ijoid2FuZ2licmlhbiIsImEiOiJjbXVoMzR1bzIwbXd5MnpwZjEyeXY2MXAxIn
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Roadbook Builder — Rally Hub</title>
+<title>Roadbook Builder — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 <link href="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css" rel="stylesheet">
 <script src="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js"></script>
@@ -203,7 +203,7 @@ body{background:var(--bg);color:var(--text);font-family:Barlow,sans-serif;height
 <div class="toast" id="toast"></div>
 
 <nav class="topbar">
-    <a class="brand" href="index.php"><i class="fas fa-flag-checkered"></i> RALLY HUB</a>
+    <a class="brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
     <div class="tnav">
         <a href="index.php">Dashboard</a>
         <a href="roadbook_builder.php" class="act">Build Roadbook</a>

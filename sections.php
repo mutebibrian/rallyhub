@@ -1,7 +1,7 @@
 <?php
 require_once 'config/database.php';
 session_start();
-if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role'],['admin','organiser'])){header('Location: login.php');exit;}
+if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
 
 $msg   = $_GET['msg'] ?? '';
 $error = '';
@@ -57,10 +57,10 @@ $activeSections = count(array_filter($sections, fn($s) => $s['status'] === 'acti
 $totalKm        = array_sum(array_column($sections, 'distance_km'));
 $surfaces       = array_count_values(array_column($sections, 'surface'));
 arsort($surfaces);
-$topSurface     = array_key_first($surfaces) ?? '—';
+$topSurface     = array_key_first($surfaces) ?? 'â€”';
 
 function fmtTime($s) {
-    if (!$s) return '—';
+    if (!$s) return 'â€”';
     return sprintf('%d:%02d', floor($s/60), intval($s)%60);
 }
 ?>
@@ -69,7 +69,7 @@ function fmtTime($s) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stages — Rally Hub</title>
+    <title>Stages â€” Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -197,7 +197,7 @@ function fmtTime($s) {
 
 <!-- TOP BAR -->
 <nav class="topbar">
-    <a class="topbar-brand" href="index.php"><i class="fas fa-flag-checkered"></i> RALLY HUB</a>
+    <a class="topbar-brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
     <div class="topbar-nav">
         <a href="index.php">Dashboard</a>
         <a href="cars.php">Cars/Crews</a>
@@ -258,7 +258,7 @@ function fmtTime($s) {
                     <option value="<?= $ev['id'] ?>" <?= $ev['id']==$eventId?'selected':'' ?>><?= htmlspecialchars($ev['event_name']) ?></option>
                     <?php endforeach; ?>
                 </select>
-                <input type="text" name="q" value="<?= htmlspecialchars($search) ?>" placeholder="Search stages…">
+                <input type="text" name="q" value="<?= htmlspecialchars($search) ?>" placeholder="Search stagesâ€¦">
                 <button type="submit" class="filter-btn"><i class="fas fa-search"></i></button>
                 <?php if ($eventId || $search): ?>
                 <a href="sections.php" style="color:var(--mist);font-size:0.8rem;text-decoration:none;">Clear</a>
@@ -296,7 +296,7 @@ function fmtTime($s) {
                         <div class="stage-name"><?= htmlspecialchars($s['section_name']) ?></div>
                     </td>
                     <td data-label="Event">
-                        <div style="font-size:0.82rem;font-weight:600;"><?= htmlspecialchars($s['event_name'] ?? '—') ?></div>
+                        <div style="font-size:0.82rem;font-weight:600;"><?= htmlspecialchars($s['event_name'] ?? 'â€”') ?></div>
                         <?php if ($s['event_date']): ?><div class="stage-event"><?= date('d M Y', strtotime($s['event_date'])) ?></div><?php endif; ?>
                     </td>
                     <td data-label="Distance">
@@ -305,12 +305,12 @@ function fmtTime($s) {
                     </td>
                     <td data-label="Surface">
                         <span class="surface-pill surface-<?= $s['surface'] ?? 'mixed' ?>">
-                            <?= ucfirst($s['surface'] ?? '—') ?>
+                            <?= ucfirst($s['surface'] ?? 'â€”') ?>
                         </span>
                     </td>
                     <td data-label="Difficulty">
                         <span class="difficulty-pill diff-<?= $s['difficulty'] ?? 'medium' ?>">
-                            <?= ucfirst($s['difficulty'] ?? '—') ?>
+                            <?= ucfirst($s['difficulty'] ?? 'â€”') ?>
                         </span>
                     </td>
                     <td data-label="Fastest">

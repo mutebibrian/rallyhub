@@ -157,24 +157,25 @@ function diffStr($sec){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>TC Marshal — <?=htmlspecialchars($event['event_name']??'Event')?> — Rally Hub</title>
+<title>TC Marshal — <?=htmlspecialchars($event['event_name']??'Event')?> — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--p:#1565C0;--s:#003087;--green:#166534;--gbg:#dcfce7;--red:#991b1b;--rbg:#fee2e2;--amber:#92400e;--ambg:#fef3c7;--grey:#374151;--gbg2:#f3f4f6;--bd:#e2e8f0;--bg:#f1f5f9;}
+:root{--p:#D9831E;--s:#111318;--green:#166534;--gbg:#dcfce7;--red:#991b1b;--rbg:#fee2e2;--amber:#92400e;--ambg:#fef3c7;--grey:#374151;--gbg2:#f3f4f6;--bd:rgba(0,0,0,.10);--bg:#F0EDE6;}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
 body{background:var(--bg);font-family:Barlow,sans-serif;color:#111;min-height:100vh;}
-.hdr{background:var(--s);color:#fff;padding:12px 14px 10px;position:sticky;top:0;z-index:10;}
+.hdr{background:#fff;color:var(--s);padding:10px 14px 10px;position:sticky;top:0;z-index:10;border-bottom:3px solid var(--p);box-shadow:0 1px 8px rgba(0,0,0,.05);}
+.hdr-logo{height:28px;width:auto;display:block;margin-bottom:4px}
 .hdr-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
 .hdr h1{font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:1.1rem;line-height:1;}
-.clock{font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:1.1rem;letter-spacing:0.05em;background:rgba(255,255,255,0.15);padding:4px 10px;border-radius:4px;}
+.clock{font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:1.1rem;letter-spacing:0.05em;background:#F7F4EF;border:1px solid var(--bd);padding:4px 10px;border-radius:6px;font-variant-numeric:tabular-nums;}
 .tc-sel{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;}
 .tc-sel::-webkit-scrollbar{display:none;}
-.tc-btn{flex-shrink:0;padding:5px 12px;border-radius:16px;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.75rem;text-transform:uppercase;background:rgba(255,255,255,0.15);color:#fff;text-decoration:none;border:1.5px solid transparent;}
-.tc-btn.act{background:#fff;color:var(--s);border-color:#fff;}
+.tc-btn{flex-shrink:0;padding:5px 12px;border-radius:16px;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.75rem;text-transform:uppercase;background:#F7F4EF;color:#4B5563;text-decoration:none;border:1.5px solid transparent;}
+.tc-btn.act{background:var(--p);color:#fff;border-color:var(--p);}
 .msg{padding:10px 14px;font-weight:600;font-size:0.85rem;background:#dcfce7;color:#166534;border-bottom:1px solid #bbf7d0;}
 /* Car cards */
 .list{padding:10px 10px 80px;}
-.car-card{background:#fff;border-radius:8px;border:1px solid var(--bd);margin-bottom:10px;overflow:hidden;}
+.car-card{background:#fff;border-radius:12px;border:1px solid var(--bd);box-shadow:0 1px 6px rgba(0,0,0,.04);margin-bottom:10px;overflow:hidden;}
 .car-top{display:flex;align-items:center;gap:10px;padding:10px 12px 8px;}
 .car-num{background:var(--s);color:#fff;font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:1.3rem;width:44px;height:44px;border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
 .car-info{flex:1;min-width:0;}
@@ -183,7 +184,7 @@ body{background:var(--bg);font-family:Barlow,sans-serif;color:#111;min-height:10
 .due-row{display:flex;align-items:center;justify-content:space-between;padding:4px 12px 8px;border-bottom:1px solid #f0f0f0;}
 .due-label{font-size:0.68rem;text-transform:uppercase;font-weight:700;color:#888;}
 .due-time{font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:1.05rem;}
-.status-row{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:#fafafa;}
+.status-row{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:#F7F4EF;}
 .time-block{text-align:center;min-width:80px;}
 .time-label{font-size:0.62rem;text-transform:uppercase;font-weight:700;color:#888;margin-bottom:2px;}
 .time-val{font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.95rem;}
@@ -195,8 +196,8 @@ body{background:var(--bg);font-family:Barlow,sans-serif;color:#111;min-height:10
 .pen-row{padding:4px 12px 2px;text-align:center;}
 .pen-val{font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:0.85rem;color:var(--red);}
 /* Action buttons */
-.actions{display:flex;gap:6px;padding:8px 10px;background:#f8f8f8;border-top:1px solid #eee;}
-.act-btn{flex:1;padding:12px 6px;border:none;border-radius:6px;font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:0.85rem;text-transform:uppercase;cursor:pointer;letter-spacing:0.03em;}
+.actions{display:flex;gap:6px;padding:8px 10px;background:#F7F4EF;border-top:1px solid var(--bd);}
+.act-btn{flex:1;padding:12px 6px;border:none;border-radius:8px;font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:0.85rem;text-transform:uppercase;cursor:pointer;letter-spacing:0.03em;}
 .btn-arrive{background:var(--p);color:#fff;}
 .btn-depart{background:#166534;color:#fff;}
 .btn-dnf{background:#9f1239;color:#fff;flex:0 0 auto;padding:12px 10px;}
@@ -233,7 +234,8 @@ body{background:var(--bg);font-family:Barlow,sans-serif;color:#111;min-height:10
 <div class="hdr">
   <div class="hdr-top">
     <div>
-      <div style="font-size:0.68rem;opacity:0.7;text-transform:uppercase;letter-spacing:0.07em"><?=htmlspecialchars($event['event_name']??'')?></div>
+      <img class="hdr-logo" src="uploads/rallyhublogo.png" alt="Rally Hub">
+      <div style="font-size:0.68rem;color:#6B7280;text-transform:uppercase;letter-spacing:0.07em"><?=htmlspecialchars($event['event_name']??'')?></div>
       <h1><?=$selTc?htmlspecialchars($selTc['tc_code'].' — '.$selTc['tc_name']):'Select a TC below'?></h1>
     </div>
     <div class="clock" id="clock">00:00:00</div>

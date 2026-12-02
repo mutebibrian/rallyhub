@@ -1,10 +1,10 @@
 <?php
-// index.php — Rally Hub
+// index.php â€” Rally Hub
 require_once 'config/database.php';
 session_start();
 
 // ============================================================
-//  AJAX MODE — called with ?ajax=1, returns JSON map data
+//  AJAX MODE â€” called with ?ajax=1, returns JSON map data
 // ============================================================
 if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
     header('Content-Type: application/json');
@@ -193,7 +193,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
 }
 
 // ============================================================
-//  AJAX MODE — called with ?ajax=ack&id=N, marks one alert acknowledged
+//  AJAX MODE â€” called with ?ajax=ack&id=N, marks one alert acknowledged
 // ============================================================
 if (isset($_GET['ajax']) && $_GET['ajax'] === 'ack') {
     header('Content-Type: application/json');
@@ -211,7 +211,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'ack') {
 }
 
 // ============================================================
-//  AJAX MODE — POST ?ajax=saveroute  saves a computed encoded
+//  AJAX MODE â€” POST ?ajax=saveroute  saves a computed encoded
 //  polyline back to rally_sections.route_waypoints so the Directions
 //  API only gets called once per section ever.
 // ============================================================
@@ -266,7 +266,7 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-    <title>Rally Hub — Live Tracking</title>
+    <title>Rally Hub â€” Live Tracking</title><link rel="icon" type="image/png" href="favicon.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.datatables.net/1.11.5/css/dataTables.bootstrap5.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -674,9 +674,7 @@ try {
 
 <!-- TOP BAR -->
 <nav class="topbar">
-    <a class="topbar-brand" href="index.php">
-        <i class="fas fa-flag-checkered"></i>
-        RALLY HUB
+    <a class="topbar-brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;">
         <span class="live-dot"></span>
     </a>
     <div class="topbar-nav">
@@ -727,7 +725,7 @@ try {
         </div>
         <div class="stat-tile is-green">
             <div class="tile-icon"><i class="fas fa-clock"></i></div>
-            <div class="tile-value" id="fastestTime">—</div>
+            <div class="tile-value" id="fastestTime">â€”</div>
             <div class="tile-label">Fastest Time</div>
         </div>
     </div>
@@ -739,7 +737,7 @@ try {
         <div class="panel map-wrap">
             <div class="panel-head">
                 <div class="panel-title"><i class="fas fa-map-marked-alt"></i> Live Tracking</div>
-                <span id="mapStatus" class="map-badge"><span class="live-indicator"></span> Loading…</span>
+                <span id="mapStatus" class="map-badge"><span class="live-indicator"></span> Loadingâ€¦</span>
             </div>
             <div style="position:relative;">
                 <div id="map"></div>
@@ -775,7 +773,7 @@ try {
                     <div class="panel-title"><i class="fas fa-satellite-dish"></i> Vehicle Status</div>
                 </div>
                 <div class="panel-body" id="vehicleStatus">
-                    <div style="color:var(--mist);text-align:center;padding:20px 0;">Loading…</div>
+                    <div style="color:var(--mist);text-align:center;padding:20px 0;">Loadingâ€¦</div>
                 </div>
             </div>
 
@@ -810,7 +808,7 @@ try {
                         </tr>
                     </thead>
                     <tbody>
-                        <tr><td colspan="5" style="text-align:center;color:var(--mist);padding:20px;">Select an event to view times…</td></tr>
+                        <tr><td colspan="5" style="text-align:center;color:var(--mist);padding:20px;">Select an event to view timesâ€¦</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -851,7 +849,7 @@ let dataTable = null;
 let sectionLayers = [];
 const shownAlertIds = new Set();
 
-// Short beep via Web Audio — no external sound file needed.
+// Short beep via Web Audio â€” no external sound file needed.
 function playAlertTone() {
     try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -919,7 +917,7 @@ function createCarIcon() {
     };
 }
 
-// No Google Directions API needed — OSRM is free, needs no key,
+// No Google Directions API needed â€” OSRM is free, needs no key,
 // and is the same routing engine already used in add_section.php.
 // Encodes the resulting coordinate array as a Google Maps encoded
 // polyline so it's compatible with geometry.encoding.decodePath.
@@ -1000,16 +998,16 @@ function drawStage(section) {
 
     // -- Route -------------------------------------------------------------
     if (section.route_waypoints && section.route_waypoints.length > 0) {
-        // Stored encoded polyline — decode and draw instantly, no network call
+        // Stored encoded polyline â€” decode and draw instantly, no network call
         try {
             const path = google.maps.geometry.encoding.decodePath(section.route_waypoints);
             drawRouteOnMap(path, section.id);
         } catch(e) {
-            console.warn('Bad stored route for', section.section_name, '— refetching');
+            console.warn('Bad stored route for', section.section_name, 'â€” refetching');
             fetchOSRMRoute(section, startPoint, endPoint);
         }
     } else {
-        // No stored route yet — fetch from OSRM (free, no key needed)
+        // No stored route yet â€” fetch from OSRM (free, no key needed)
         fetchOSRMRoute(section, startPoint, endPoint);
     }
 
@@ -1102,7 +1100,7 @@ function updateLeaderboard(sections) {
             <div class="lb-pos ${pc}">${i+1}</div>
             <div>
                 <div class="lb-name">${escapeHtml(s.section_name)}</div>
-                <div class="lb-sub">${escapeHtml(s.fastest_driver||'—')} · ${s.distance_km}km</div>
+                <div class="lb-sub">${escapeHtml(s.fastest_driver||'â€”')} Â· ${s.distance_km}km</div>
             </div>
             <div class="lb-time">${formatTime(s.fastest_time)}</div>
         </div>`;
@@ -1152,7 +1150,7 @@ function fetchAndUpdate() {
                         <div class="v-icon"><i class="fas fa-car-side"></i></div>
                         <div>
                             <div class="v-name">${escapeHtml(v.driver_name || 'Unknown')}</div>
-                            <div class="v-meta">${parseFloat(v.latitude).toFixed(5)}, ${parseFloat(v.longitude).toFixed(5)}<br>${v.speed||0} km/h · ${v.last_update||'—'}</div>
+                            <div class="v-meta">${parseFloat(v.latitude).toFixed(5)}, ${parseFloat(v.longitude).toFixed(5)}<br>${v.speed||0} km/h Â· ${v.last_update||'â€”'}</div>
                         </div>
                         <span class="v-badge online">Online</span>
                     </div>`;
@@ -1181,7 +1179,7 @@ function fetchAndUpdate() {
             } else {
                 $('#vehicleStatus').html('<div class="text-muted text-center">No active vehicles. Check GPS tracker connection.</div>');
             }
-            $('#mapStatus').html(`<span class="live-indicator"></span> ${vehicles.length} online · ${response.sections?.length || 0} stages`);
+            $('#mapStatus').html(`<span class="live-indicator"></span> ${vehicles.length} online Â· ${response.sections?.length || 0} stages`);
         },
         error: function() {
             $('#mapStatus').html('<span class="live-indicator red"></span> Connection lost');

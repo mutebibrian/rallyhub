@@ -1,5 +1,10 @@
 <?php
 // compensation.php — Time Compensation Calculator | Rally Hub
+if (session_status() === PHP_SESSION_NONE) session_start();
+if (empty($_SESSION['logged_in']) || !in_array($_SESSION['role'] ?? '', ['admin', 'organiser', 'coc'], true)) {
+    if (isset($_GET['action'])) { http_response_code(403); header('Content-Type: application/json'); echo json_encode(['error' => 'Not signed in']); exit; }
+    header('Location: login.php?redirect=compensation.php'); exit;
+}
 $host='127.0.0.1'; $db_user='walts_user'; $db_pass='WaltsRally2026!'; $db='waltvdzj_timing';
 $conn = new mysqli($host,$db_user,$db_pass,$db);
 if($conn->connect_error) die(json_encode(['error'=>$conn->connect_error]));
@@ -242,50 +247,54 @@ $events=$conn->query("SELECT id,event_name,event_code,event_date,status FROM ral
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Time Compensation — Rally Hub</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet"><link rel="icon" type="image/png" href="favicon.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#0D1B2A;--surface:#1A3050;--surface2:#0A1520;--orange:#F4821F;--green:#2ECC71;--red:#E74C3C;--blue:#A8C4D8;--text:#F5F5F0;--muted:#7A9AB5;--border:#2A4A70}
-body{background:var(--bg);color:var(--text);font-family:Calibri,Arial,sans-serif;min-height:100vh}
+:root{--bg:#F0EDE6;--surface:#FFFFFF;--surface2:#F7F4EF;--orange:#D9831E;--green:#1E9E5A;--red:#D7263D;--blue:#4B5563;--text:#1A1D23;--muted:#6B7280;--border:rgba(0,0,0,0.10);--yellow:#B7791F}
+body{background:var(--bg);color:var(--text);font-family:'Barlow',system-ui,sans-serif;min-height:100vh}
+.page-head{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.page-head h1{font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:1.8rem;text-transform:uppercase;letter-spacing:.04em;color:#111318}
+.page-head .sub{color:var(--muted);font-size:.9rem}
 header{background:var(--surface2);border-bottom:3px solid var(--orange);padding:18px 32px;display:flex;align-items:center;gap:16px}
 header h1{font-size:22px;font-weight:700}
 .container{max-width:1100px;margin:0 auto;padding:32px 24px}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:28px;margin-bottom:24px}
-.card-title{font-size:13px;color:var(--orange);letter-spacing:2px;text-transform:uppercase;font-weight:700;margin-bottom:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:28px;margin-bottom:24px;box-shadow:0 1px 8px rgba(0,0,0,.04)}
+.card-title{font-family:'Barlow Condensed',sans-serif;font-size:14px;color:var(--orange);letter-spacing:2px;text-transform:uppercase;font-weight:700;margin-bottom:16px}
 label{display:block;font-size:14px;color:var(--blue);margin-bottom:6px;font-weight:600}
-select,input[type=text],input[type=number]{width:100%;padding:12px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:15px;outline:none}
+select,input[type=text],input[type=number]{width:100%;padding:12px 16px;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:15px;outline:none}
 select:focus,input:focus{border-color:var(--orange)}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.btn{padding:11px 24px;border:none;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;transition:opacity .2s}
-.btn-orange{background:var(--orange);color:#0D1B2A}.btn-orange:hover{opacity:.85}
-.btn-green{background:var(--green);color:#0D1B2A}.btn-green:hover{opacity:.85}
+.btn{padding:11px 24px;border:none;border-radius:8px;font-family:'Barlow Condensed',sans-serif;letter-spacing:.05em;text-transform:uppercase;font-size:14px;font-weight:700;cursor:pointer;transition:opacity .2s}
+.btn-orange{background:var(--orange);color:#fff}.btn-orange:hover{opacity:.85}
+.btn-green{background:var(--green);color:#fff}.btn-green:hover{opacity:.85}
 .btn-ghost{background:transparent;border:1px solid var(--border);color:var(--blue)}.btn-ghost:hover{border-color:var(--orange);color:var(--orange)}
 .badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700}
-.badge-orange{background:#F4821F30;color:var(--orange);border:1px solid var(--orange)}
-.badge-red{background:#E74C3C20;color:var(--red);border:1px solid var(--red)}
-.badge-green{background:#2ECC7120;color:var(--green);border:1px solid var(--green)}
-.badge-yellow{background:#F1C40F20;color:#F1C40F;border:1px solid #F1C40F}
+.badge-orange{background:#FEF3E2;color:var(--orange);border:1px solid var(--orange)}
+.badge-red{background:#FDECEA;color:var(--red);border:1px solid var(--red)}
+.badge-green{background:#E8F5EE;color:var(--green);border:1px solid var(--green)}
+.badge-yellow{background:#FFF8E1;color:var(--yellow);border:1px solid #F2C94C}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th{background:var(--surface2);color:var(--blue);font-size:12px;letter-spacing:1px;text-transform:uppercase;padding:12px 16px;text-align:left}
+th{background:var(--surface2);font-family:'Barlow Condensed',sans-serif;color:var(--blue);font-size:12px;letter-spacing:1px;text-transform:uppercase;padding:12px 16px;text-align:left}
 td{padding:14px 16px;border-bottom:1px solid var(--border)}
 tr:last-child td{border-bottom:none}
 .incident-item{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin-bottom:8px;cursor:pointer;transition:border-color .2s}
 .incident-item:hover,.incident-item.selected{border-color:var(--orange)}
-.incident-item.selected{background:#F4821F10}
+.incident-item.selected{background:#FEF3E2}
 .comp-row{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:20px;margin-bottom:12px}
 .comp-row .car-header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.car-num{background:var(--orange);color:#0D1B2A;font-size:18px;font-weight:700;padding:4px 14px;border-radius:6px}
+.car-num{background:var(--orange);color:#fff;font-family:'Barlow Condensed',sans-serif;font-size:18px;font-weight:700;padding:4px 14px;border-radius:6px}
 .comp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
-.comp-stat{background:var(--bg);border-radius:8px;padding:12px;text-align:center}
+.comp-stat{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px;text-align:center}
 .comp-stat .v{font-size:20px;font-weight:700;color:var(--text)}
 .comp-stat .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:4px}
 .comp-approve{display:flex;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--border);flex-wrap:wrap}
 .comp-approve input[type=number]{width:120px}
 .hidden{display:none}
 .no-data{color:var(--muted);font-size:14px;padding:16px;text-align:center}
-.success-banner{background:#2ECC7120;border:1px solid var(--green);border-radius:10px;padding:20px;text-align:center;font-size:16px;font-weight:600;color:var(--green)}
-.alert-box{background:#E74C3C15;border:1px solid var(--red);border-radius:10px;padding:20px;margin-bottom:16px}
+.success-banner{background:#E8F5EE;border:1px solid var(--green);border-radius:10px;padding:20px;text-align:center;font-size:16px;font-weight:600;color:var(--green)}
+.alert-box{background:#FDECEA;border:1px solid var(--red);border-radius:10px;padding:20px;margin-bottom:16px}
 .info-box{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:16px;font-size:14px;color:var(--blue);line-height:1.6}
-.step-num{background:var(--orange);color:#0D1B2A;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin-right:10px;flex-shrink:0}
+.step-num{background:var(--orange);color:#fff;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin-right:10px;flex-shrink:0}
 .step-head{display:flex;align-items:center;margin-bottom:16px}
 
 /* Tabs */
@@ -299,20 +308,15 @@ tr:last-child td{border-bottom:none}
 #speed-chart-title{font-size:13px;color:var(--blue);margin-bottom:10px}
 #speed-canvas{width:100%;height:200px;cursor:crosshair;display:block}
 #speed-hint{font-size:12px;color:var(--muted);margin-top:8px}
-#incident-confirm{margin-top:14px;padding:14px;background:var(--bg);border-radius:8px;display:flex;align-items:center;gap:14px}
-.slowdown-zone{background:#F1C40F15;border:1px solid #F1C40F40;border-radius:6px;padding:6px 12px;font-size:13px;color:#F1C40F}
+#incident-confirm{margin-top:14px;padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;gap:14px}
+.slowdown-zone{background:#FFF8E1;border:1px solid #F2C94C;border-radius:6px;padding:6px 12px;font-size:13px;color:var(--yellow)}
 </style>
 </head>
 <body>
-<header>
-  <div>
-    <div style="font-size:11px;color:var(--orange);letter-spacing:3px;text-transform:uppercase;margin-bottom:2px">Rally Hub</div>
-    <h1>Time Compensation Calculator</h1>
-  </div>
-  <div style="margin-left:auto"><a href="index.php" style="color:var(--blue);text-decoration:none;font-size:14px">← Dashboard</a></div>
-</header>
+<?php $rh_title = 'Time Compensation'; include __DIR__ . '/rh_topbar.php'; ?>
 
 <div class="container">
+  <div class="page-head"><div><h1>Time Compensation Calculator</h1><div class="sub">Compensate cars delayed by an incident on a stage</div></div></div>
   <div class="info-box" style="margin-bottom:24px">
     <strong style="color:var(--text)">Two modes:</strong>
     Use <strong style="color:var(--orange)">Alert Mode</strong> when a car stop alert already fired.
@@ -524,7 +528,7 @@ function drawSpeedChart(pts){
   canvas.width=W; canvas.height=H;
 
   if(!pts||pts.length<2){
-    ctx.fillStyle='#7A9AB5'; ctx.font='14px Calibri';
+    ctx.fillStyle='#6B7280'; ctx.font='14px Barlow, sans-serif';
     ctx.fillText('Not enough GPS data for this car/section.',20,100);
     document.getElementById('speed-chart-title').textContent='Insufficient GPS data';
     return;
@@ -535,21 +539,21 @@ function drawSpeedChart(pts){
   const avgSpd=pts.reduce((s,p)=>s+p.speed,0)/pts.length;
 
   // Grid
-  ctx.fillStyle='#0A1520'; ctx.fillRect(0,0,W,H);
-  ctx.strokeStyle='#2A4A70'; ctx.lineWidth=1;
+  ctx.fillStyle='#FFFFFF'; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='#E4DED3'; ctx.lineWidth=1;
   for(let i=0;i<=4;i++){
     const y=H-10-(i/4)*(H-30);
     ctx.beginPath(); ctx.moveTo(40,y); ctx.lineTo(W-10,y); ctx.stroke();
-    ctx.fillStyle='#7A9AB5'; ctx.font='11px Calibri';
+    ctx.fillStyle='#6B7280'; ctx.font='11px Barlow, sans-serif';
     ctx.fillText(Math.round((i/4)*maxSpd)+' km/h',2,y+4);
   }
 
   // Avg speed line
   const avgY=H-10-((avgSpd/maxSpd)*(H-30));
-  ctx.strokeStyle='#2A4A70'; ctx.setLineDash([4,4]); ctx.lineWidth=1;
+  ctx.strokeStyle='#E4DED3'; ctx.setLineDash([4,4]); ctx.lineWidth=1;
   ctx.beginPath(); ctx.moveTo(40,avgY); ctx.lineTo(W-10,avgY); ctx.stroke();
   ctx.setLineDash([]);
-  ctx.fillStyle='#7A9AB5'; ctx.font='11px Calibri';
+  ctx.fillStyle='#6B7280'; ctx.font='11px Barlow, sans-serif';
   ctx.fillText('avg '+Math.round(avgSpd)+' km/h',W-80,avgY-4);
 
   // Speed line — colour segments by speed vs avg
@@ -559,12 +563,12 @@ function drawSpeedChart(pts){
     const y1=H-10-((pts[i-1].speed/maxSpd)*(H-30));
     const x2=40+(pts[i].km/maxKm)*(W-50);
     const y2=H-10-((pts[i].speed/maxSpd)*(H-30));
-    ctx.strokeStyle=(pts[i].speed<avgSpd*0.6)?'#E74C3C':(pts[i].speed<avgSpd*0.8)?'#F1C40F':'#2ECC71';
+    ctx.strokeStyle=(pts[i].speed<avgSpd*0.6)?'#D7263D':(pts[i].speed<avgSpd*0.8)?'#E0A800':'#1E9E5A';
     ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
   }
 
   // Km labels
-  ctx.fillStyle='#7A9AB5'; ctx.font='11px Calibri';
+  ctx.fillStyle='#6B7280'; ctx.font='11px Barlow, sans-serif';
   for(let k=0;k<=Math.floor(maxKm);k+=2){
     const x=40+(k/maxKm)*(W-50);
     ctx.fillText('km '+k,x-10,H-2);
@@ -585,9 +589,9 @@ function drawSpeedChart(pts){
     drawSpeedChart(pts);
     const mx=40+(nearest.km/maxKm)*(W-50);
     const my=H-10-((nearest.speed/maxSpd)*(H-30));
-    ctx.fillStyle='#F4821F'; ctx.beginPath(); ctx.arc(mx,my,7,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#D9831E'; ctx.beginPath(); ctx.arc(mx,my,7,0,Math.PI*2); ctx.fill();
     ctx.strokeStyle='#FFFFFF'; ctx.lineWidth=2; ctx.stroke();
-    ctx.strokeStyle='#F4821F'; ctx.setLineDash([4,4]); ctx.lineWidth=1;
+    ctx.strokeStyle='#D9831E'; ctx.setLineDash([4,4]); ctx.lineWidth=1;
     ctx.beginPath(); ctx.moveTo(mx,0); ctx.lineTo(mx,H); ctx.stroke();
     ctx.setLineDash([]);
 

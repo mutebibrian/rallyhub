@@ -1,8 +1,8 @@
 <?php
 session_start();
-if(empty($_SESSION['logged_in'])||$_SESSION['role']!=='admin'){header('Location: login.php');exit;}
+if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','coc'])){header('Location: login.php');exit;}
 require_once 'config/database.php';
-session_start();
+if(session_status()===PHP_SESSION_NONE) session_start();
 
 $msg   = $_GET['msg'] ?? '';
 $error = '';
@@ -87,7 +87,7 @@ function fmtMins($m) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Devices — Rally Hub</title>
+    <title>Devices â€” Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -201,7 +201,7 @@ function fmtMins($m) {
 
 <!-- TOP BAR -->
 <nav class="topbar">
-    <a class="topbar-brand" href="index.php"><i class="fas fa-flag-checkered"></i> RALLY HUB</a>
+    <a class="topbar-brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
     <div class="topbar-nav">
         <a href="index.php">Dashboard</a>
         <a href="cars.php">Cars/Crews</a>
@@ -343,7 +343,7 @@ function fmtMins($m) {
                     <div class="device-avatar <?= $isOnline ? '' : 'offline' ?>"><?= $initial ?></div>
                     <div>
                         <div class="device-driver"><?= htmlspecialchars($d['driver_name']) ?></div>
-                        <div class="device-vehicle"><?= htmlspecialchars($d['vehicle_name'] ?: '—') ?></div>
+                        <div class="device-vehicle"><?= htmlspecialchars($d['vehicle_name'] ?: 'â€”') ?></div>
                     </div>
                     <span class="online-badge <?= $isOnline ? 'online' : 'offline' ?>">
                         <span class="online-dot"></span>

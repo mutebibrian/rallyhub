@@ -47,7 +47,7 @@ if($sections){
         $results[$sid][$did]=$r;
     }
 
-    // -- 2. MANUAL backup � only fills gaps where auto has no entry ----------
+    // -- 2. MANUAL backup — only fills gaps where auto has no entry ----------
     $manRes=$pdo->prepare("
         SELECT r.*, r.time_seconds, r.penalty_seconds, r.status,
                d.driver_name, d.co_driver, d.car_number, d.class,
@@ -65,7 +65,7 @@ if($sections){
         }
     }
 
-    // -- 3. RallyHub Live marshal times (rhl_ff_times) � fills remaining gaps --
+    // -- 3. RallyHub Live marshal times (rhl_ff_times) — fills remaining gaps --
     $rhlRes=$pdo->prepare("
         SELECT rs.id                AS section_id,
                d.id                AS device_id,
@@ -235,12 +235,12 @@ if($selSection && $selSec){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title><?=htmlspecialchars($event["event_name"])?> — Results — Rally Hub</title>
+<title><?=htmlspecialchars($event["event_name"])?> — Results — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>
 :root{
-  /* brand � unchanged */
+  /* brand — unchanged */
   --green:#78BE20;
   --green-ink:#4a7a00;      /* accessible green for text-on-white */
   --green-soft:#eef7df;     /* row hover tint */
@@ -254,7 +254,7 @@ if($selSection && $selSec){
 }
 *{box-sizing:border-box;margin:0;padding:0;}
 html{-webkit-text-size-adjust:100%;}
-body{background:#f4f4f4;color:#1a1a1a;font-family:'Barlow',sans-serif;font-size:14px;
+body{background:#F0EDE6;color:#1a1a1a;font-family:'Barlow',sans-serif;font-size:14px;
      line-height:1.35;min-height:100vh;-webkit-font-smoothing:antialiased;}
 a{color:inherit;}
 :where(a,button):focus-visible{outline:2px solid var(--green-ink);outline-offset:2px;border-radius:2px;}

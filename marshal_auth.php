@@ -11,7 +11,7 @@ if (empty($_SESSION['logged_in'])) {
     header('Location: login.php?redirect=' . urlencode($_SERVER['REQUEST_URI'])); exit;
 }
 $_SESSION['last_activity'] = time();
-$_allowedRoles = ['admin', 'organiser', 'marshal'];
+$_allowedRoles = ['admin', 'organiser', 'marshal', 'coc'];
 if (!in_array($_SESSION['role'] ?? '', $_allowedRoles)) {
     header('Location: index.php?error=access_denied'); exit;
 }

@@ -46,7 +46,7 @@ function fmtS($s){if($s===null)return'--';$a=abs($s);return($s<0?'-':'+').sprint
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
-<title>TC Check-in - Rally Hub</title>
+<title>TC Check-in - Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Barlow:wght@400;500&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -100,7 +100,7 @@ body{background:var(--bg);color:var(--text);font-family:Barlow,sans-serif;min-he
 </head>
 <body>
 <div class="header">
-<a class="brand" href="index.php"><i class="fas fa-flag-checkered"></i> TC CHECK-IN</a>
+<a class="brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"> TC CHECK-IN</a>
 <div class="clock" id="clock">--:--:--</div>
 </div>
 <div class="wrap">

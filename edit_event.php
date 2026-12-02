@@ -1,8 +1,8 @@
 <?php
 session_start();
-if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role'],['admin','organiser'])){header('Location: login.php');exit;}
+if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
 require_once 'config/database.php';
-session_start();
+if(session_status()===PHP_SESSION_NONE) session_start();
 
 $success = '';
 $error = '';
@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-    <title>Edit Event - Rally Hub</title>
+    <title>Edit Event - Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <style>
@@ -166,12 +166,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             .btn-back { margin-bottom: 15px; display: inline-block; }
         }
     </style>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/rh-light.css">
 </head>
 <body>
 
 <nav class="navbar navbar-expand-lg">
     <div class="container-fluid">
-        <a class="navbar-brand" href="index.php"><i class="fas fa-flag-checkered"></i> RALLY HUB</a>
+        <a class="navbar-brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
         <div class="navbar-nav ms-auto">
             <a class="nav-link" href="index.php">Dashboard</a>
             <a class="nav-link" href="sections.php">Sections</a>
@@ -248,9 +250,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                                     <i class="fas fa-info-circle text-primary"></i>
                                 </span>
                                 <select name="status" class="form-select border-start-0">
-                                    <option value="upcoming" <?= ($event['status'] == 'upcoming') ? 'selected' : '' ?>>?? Upcoming</option>
-                                    <option value="active" <?= ($event['status'] == 'active') ? 'selected' : '' ?>>?? Active</option>
-                                    <option value="completed" <?= ($event['status'] == 'completed') ? 'selected' : '' ?>>?? Completed</option>
+                                    <option value="upcoming" <?= ($event['status'] == 'upcoming') ? 'selected' : '' ?>>📅 Upcoming</option>
+                                    <option value="active" <?= ($event['status'] == 'active') ? 'selected' : '' ?>>🟢 Active</option>
+                                    <option value="completed" <?= ($event['status'] == 'completed') ? 'selected' : '' ?>>🏁 Completed</option>
                                 </select>
                             </div>
                         </div>
@@ -281,7 +283,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 function deleteEvent(id) {
-    if (confirm('?? WARNING: This will permanently delete this event and ALL associated sections and times!\n\nThis action cannot be undone.\n\nAre you absolutely sure?')) {
+    if (confirm('⚠️ WARNING: This will permanently delete this event and ALL associated sections and times!\n\nThis action cannot be undone.\n\nAre you absolutely sure?')) {
         window.location.href = 'events.php?delete=' + id;
     }
 }

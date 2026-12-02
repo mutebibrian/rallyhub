@@ -1,7 +1,7 @@
 <?php
 require_once 'config/database.php';
 session_start();
-if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role'],['admin','organiser'])){header('Location: login.php');exit;}
+if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
 if($_SERVER['REQUEST_METHOD']==='POST'){
     $action=$_POST['action']??'';
     if($action==='update_driver'){
@@ -61,7 +61,7 @@ foreach($res->fetchAll() as $r)$existing[$r['section_id']][$r['device_id']]=$r;}
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Results Entry — Rally Hub</title>
+<title>Results Entry — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 <style>
@@ -103,7 +103,7 @@ body{background:var(--bg);font-family:Barlow,sans-serif;color:var(--dark);}
 </head>
 <body>
 <nav class="topbar">
-<a class="brand" href="index.php"><i class="fas fa-flag-checkered"></i> Rally Hub</a>
+<a class="brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
 <div class="tnav">
 <a href="index.php">Dashboard</a>
 <a href="results_entry.php">Results Entry</a>
@@ -151,8 +151,8 @@ body{background:var(--bg);font-family:Barlow,sans-serif;color:var(--dark);}
 cat > /var/www/html/results_entry.php << 'ENDOFFILE'
 <?php
 require_once 'config/database.php';
-session_start();
-if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role'],['admin','organiser'])){header('Location: login.php');exit;}
+if(session_status()===PHP_SESSION_NONE) session_start();
+if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
 if($_SERVER['REQUEST_METHOD']==='POST'){
     $action=$_POST['action']??'';
     if($action==='update_driver'){
@@ -202,7 +202,7 @@ foreach($res->fetchAll() as $r)$existing[$r['section_id']][$r['device_id']]=$r;}
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Results Entry — Rally Hub</title>
+<title>Results Entry — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 <style>
@@ -244,7 +244,7 @@ body{background:var(--bg);font-family:Barlow,sans-serif;color:var(--dark);}
 </head>
 <body>
 <nav class="topbar">
-<a class="brand" href="index.php"><i class="fas fa-flag-checkered"></i> Rally Hub</a>
+<a class="brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
 <div class="tnav">
 <a href="index.php">Dashboard</a>
 <a href="results_entry.php">Results Entry</a>

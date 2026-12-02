@@ -2,22 +2,21 @@
 require_once __DIR__ . '/fia_auth.php';
 $_fia_is_ajax = isset($_GET['ajax']) || isset($_GET['event_id']);
 if (!fia_logged_in() && !$_fia_is_ajax) {
-    echo '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rally Hub</title></head><body style="margin:0;background:#1a1a2e">';
-    echo fia_login_form();
-    echo '</body></html>';
+    // One sign-in page for the whole system (admin, organiser, marshal and Race Control/COC accounts)
+    header('Location: login.php?redirect=index.php');
     exit;
 }
 
 // index.php - Rally Hub
 if(session_status()===PHP_SESSION_NONE) session_start();
-// index.php � Rally Hub
+// index.php — Rally Hub
 require_once 'config/database.php';
 require_once 'ff_toast_handler.php'; // FF toast notifications
 
 // session already started on line 3
 
 // ============================================================
-//  AJAX MODE � called with ?ajax=1, returns JSON map data
+//  AJAX MODE — called with ?ajax=1, returns JSON map data
 // ============================================================
 if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
     header('Content-Type: application/json');
@@ -213,7 +212,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
 }
 
 // ============================================================
-//  AJAX MODE � called with ?ajax=ack&id=N, marks one alert acknowledged
+//  AJAX MODE — called with ?ajax=ack&id=N, marks one alert acknowledged
 // ============================================================
 if (isset($_GET['ajax']) && $_GET['ajax'] === 'ack') {
     header('Content-Type: application/json');
@@ -231,7 +230,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'ack') {
 }
 
 // ============================================================
-//  AJAX MODE � POST ?ajax=saveroute  saves a computed encoded
+//  AJAX MODE — POST ?ajax=saveroute  saves a computed encoded
 //  polyline back to rally_sections.route_waypoints so the Directions
 //  API only gets called once per section ever.
 // ============================================================
@@ -561,7 +560,7 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-    <title>Rally Hub � Live Tracking</title>
+    <title>Rally Hub — Live Tracking</title><link rel="icon" type="image/png" href="favicon.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.datatables.net/1.11.5/css/dataTables.bootstrap5.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -1472,7 +1471,10 @@ try {
     </a>
     <div class="topbar-nav">
         <a href="index.php" class="active">Dashboard</a>
-        <?php if(in_array($_SESSION['role']??'',['admin','organiser'])): ?>
+        <?php if(in_array($_SESSION['role']??'',['admin','coc'])): ?>
+        <a href="control_centre.php" style="color:var(--amber);"><i class="fas fa-table-cells-large" style="margin-right:4px;"></i>All Pages</a>
+        <?php endif; ?>
+        <?php if(in_array($_SESSION['role']??'',['admin','organiser','coc'])): ?>
         <a href="cars.php">Cars/Crews</a>
         <a href="sections.php">Stages</a>
         <a href="events.php">Events</a>
@@ -1481,20 +1483,20 @@ try {
         <a href="results_entry.php">Results Entry</a>
         <a href="compensation.php" style="color:var(--amber);"><i class="fas fa-clock-rotate-left" style="margin-right:4px;"></i>Compensation</a>
         <?php endif; ?>
-        <?php if(($_SESSION['role']??'')==='admin'): ?>
+        <?php if(in_array($_SESSION['role']??'',['admin','coc'])): ?>
         <a href="devices.php">Devices</a>
         <?php endif; ?>
         <a href="results_public.php">Public Results</a>
         <a href="timing_board.php">Timing Board</a>
         <a href="tc_checkin.php">TC Check-in</a>
-        <?php if(in_array($_SESSION['role']??'',['admin','organiser','marshal'])): ?>
+        <?php if(in_array($_SESSION['role']??'',['admin','organiser','marshal','coc'])): ?>
         <a href="map.php"><i class="fas fa-map-marked-alt" style="margin-right:4px;"></i>Live Map</a>
         <a href="marshal_finish.php"><i class="fas fa-flag-checkered" style="margin-right:4px;"></i>Finish Line</a>
         <?php endif; ?>
         <a href="fan_results.php">Fan View</a>
                 <button class="standings-btn" onclick="openStandings()"><i class="fas fa-trophy"></i> Standings</button>
         <a href="track.php" style="color:var(--green);"><i class="fas fa-users" style="margin-right:4px;"></i>Fan Tracking</a>
-        <?php if(in_array($_SESSION['role']??'',['admin','organiser'])): ?>
+        <?php if(in_array($_SESSION['role']??'',['admin','organiser','coc'])): ?>
         <a href="results.php">Results</a>
         <a href="driver_panel.php">Driver Panel</a>
         <a href="red_flag.php">Red Flag</a>
@@ -1562,7 +1564,7 @@ try {
         </div>
         <div class="stat-tile is-green">
             <div class="tile-icon"><i class="fas fa-clock"></i></div>
-            <div class="tile-value" id="fastestTime">�</div>
+            <div class="tile-value" id="fastestTime">—</div>
             <div class="tile-label">Fastest Time</div>
         </div>
     </div>
@@ -1574,7 +1576,7 @@ try {
         <div class="panel map-wrap">
             <div class="panel-head">
                 <div class="panel-title"><i class="fas fa-map-marked-alt"></i> Live Tracking</div>
-                <span id="mapStatus" class="map-badge"><span class="live-indicator"></span> Loading�</span>
+                <span id="mapStatus" class="map-badge"><span class="live-indicator"></span> Loading…</span>
             </div>
             <div style="position:relative;">
                 <div id="map"></div>
@@ -1610,7 +1612,7 @@ try {
                     <div class="panel-title"><i class="fas fa-satellite-dish"></i> Vehicle Status</div>
                 </div>
                 <div class="panel-body" id="vehicleStatus">
-                    <div style="color:var(--mist);text-align:center;padding:20px 0;">Loading�</div>
+                    <div style="color:var(--mist);text-align:center;padding:20px 0;">Loading…</div>
                 </div>
             </div>
 
@@ -1645,7 +1647,7 @@ try {
                         </tr>
                     </thead>
                     <tbody>
-                        <tr><td colspan="5" style="text-align:center;color:var(--mist);padding:20px;">Select an event to view times�</td></tr>
+                        <tr><td colspan="5" style="text-align:center;color:var(--mist);padding:20px;">Select an event to view times…</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -1737,10 +1739,10 @@ function playAlertTone(type) {
 function sendBrowserNotif(type, who, message) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const cfg = {
-        sos:      { title: '?? SOS ALERT',        tag: 'sos'      },
-        danger:   { title: '?? DANGER reported',   tag: 'danger'   },
-        overtake: { title: '? Overtake request',   tag: 'overtake' },
-        ok:       { title: '? All clear � OK',     tag: 'ok'       },
+        sos:      { title: '🆘 SOS ALERT',        tag: 'sos'      },
+        danger:   { title: '⚠️ DANGER reported',   tag: 'danger'   },
+        overtake: { title: '⏩ Overtake request',   tag: 'overtake' },
+        ok:       { title: '✅ All clear — OK',     tag: 'ok'       },
     };
     const c = cfg[type] || { title: 'Rally Hub Alert', tag: 'alert' };
     try {
@@ -1848,7 +1850,7 @@ function getCarLabel(carNumber) {
     };
 }
 
-// No Google Directions API needed � OSRM is free, needs no key,
+// No Google Directions API needed — OSRM is free, needs no key,
 // and is the same routing engine already used in add_section.php.
 // Encodes the resulting coordinate array as a Google Maps encoded
 // polyline so it's compatible with geometry.encoding.decodePath.
@@ -1945,7 +1947,7 @@ function drawStage(section) {
             fetchOSRMRoute(section, startPoint, endPoint);
         }
     } else {
-        // No stored route yet � fetch from OSRM (free, no key needed)
+        // No stored route yet — fetch from OSRM (free, no key needed)
         fetchOSRMRoute(section, startPoint, endPoint);
     }
 
@@ -2093,7 +2095,7 @@ function fetchAndUpdate() {
                         <div class="v-icon"><i class="fas fa-car-side"></i></div>
                         <div>
                             <div class="v-name">${escapeHtml(v.driver_name || 'Unknown')}</div>
-                            <div class="v-meta">${parseFloat(v.latitude).toFixed(5)}, ${parseFloat(v.longitude).toFixed(5)}<br>${v.speed||0} km/h � ${v.last_update||'�'}</div>
+                            <div class="v-meta">${parseFloat(v.latitude).toFixed(5)}, ${parseFloat(v.longitude).toFixed(5)}<br>${v.speed||0} km/h — ${v.last_update||'—'}</div>
                         </div>
                         <span class="v-badge online">Online</span>
                     </div>`;
@@ -2124,7 +2126,7 @@ function fetchAndUpdate() {
             } else {
                 $('#vehicleStatus').html('<div class="text-muted text-center">No active vehicles. Check GPS tracker connection.</div>');
             }
-            $('#mapStatus').html(`<span class="live-indicator"></span> ${vehicles.length} online � ${response.sections?.length || 0} stages`);
+            $('#mapStatus').html(`<span class="live-indicator"></span> ${vehicles.length} online · ${response.sections?.length || 0} stages`);
         },
         error: function() {
             $('#mapStatus').html('<span class="live-indicator red"></span> Connection lost');

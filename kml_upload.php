@@ -1,4 +1,5 @@
 <?php
+if (session_status() === PHP_SESSION_NONE) session_start();
 $pdo = new PDO("mysql:host=localhost;dbname=waltvdzj_timing;charset=utf8", 'walts_user', 'WaltsRally2026!');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
@@ -46,25 +47,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KML Section Updater — Rally Hub</title>
+<title>KML Section Updater — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:wght@400;500;600&display=swap">
 <style>
-:root{--bg:#0d0f12;--surface:#161a20;--surface2:#1e242d;--border:#2a3140;--fg:#e8ecf2;--muted:#6b7a90;--accent:#e8311a;--accent-hi:#ff4d33;--success:#22c55e;--font-d:'Barlow Condensed',sans-serif;--font-b:'Barlow',sans-serif;color-scheme:dark}
+:root{--bg:#F0EDE6;--surface:#FFFFFF;--surface2:#F7F4EF;--border:rgba(0,0,0,0.10);--fg:#1A1D23;--muted:#6B7280;--accent:#D9831E;--accent-hi:#b8691a;--success:#1E9E5A;--danger:#D7263D;--font-d:'Barlow Condensed',sans-serif;--font-b:'Barlow',sans-serif;color-scheme:light}
 *,*::before,*::after{box-sizing:border-box}
-body{margin:0;padding:24px 16px;background:var(--bg);color:var(--fg);font-family:var(--font-b);font-size:15px}
+body{margin:0;padding:0;background:var(--bg);color:var(--fg);font-family:var(--font-b);font-size:15px}
 .header{display:flex;align-items:center;gap:14px;padding-bottom:20px;border-bottom:1px solid var(--border);margin-bottom:32px}
 .hicon{width:42px;height:42px;background:var(--accent);border-radius:8px;display:grid;place-items:center;flex-shrink:0}
 .hicon svg{width:22px;height:22px;fill:#fff}
 .htitle{font-family:var(--font-d);font-size:22px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;line-height:1}
 .hsub{font-size:12px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-top:4px}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px;max-width:560px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px;max-width:560px;box-shadow:0 1px 8px rgba(0,0,0,.04)}
+.rh-page{max-width:960px;margin:0 auto;padding:28px 16px 60px}
 .field{margin-bottom:20px}
 label{display:block;font-family:var(--font-d);font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
 select{width:100%;padding:10px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:7px;color:var(--fg);font-family:var(--font-b);font-size:15px;outline:none;cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236b7a90' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
 select:focus{border-color:var(--accent)}
 .dropzone{border:2px dashed var(--border);border-radius:10px;padding:36px 24px;text-align:center;cursor:pointer;transition:border-color .18s,background .18s;position:relative;background:var(--surface2)}
-.dropzone:hover,.dropzone.dragover{border-color:var(--accent);background:#1a1e26}
+.dropzone:hover,.dropzone.dragover{border-color:var(--accent);background:#FEF3E2}
 .dropzone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
 .dz-icon{width:40px;height:40px;margin:0 auto 12px;color:var(--muted)}
 .dz-title{font-family:var(--font-d);font-size:16px;font-weight:700;letter-spacing:.04em;color:var(--fg)}
@@ -83,7 +85,7 @@ select:focus{border-color:var(--accent)}
 .ovr.hidden{display:none}
 .ig{display:flex;flex-direction:column;gap:6px}
 .ig label{margin-bottom:0}
-.ig input{padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--fg);font-family:var(--font-b);font-size:14px;outline:none;font-variant-numeric:tabular-nums}
+.ig input{padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--fg);font-family:var(--font-b);font-size:14px;outline:none;font-variant-numeric:tabular-nums}
 .ig input:focus{border-color:var(--accent)}
 .btn{width:100%;padding:13px;background:var(--accent);border:none;border-radius:8px;color:#fff;font-family:var(--font-d);font-size:17px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:background .15s,transform .1s}
 .btn:hover{background:var(--accent-hi)}
@@ -92,14 +94,14 @@ select:focus{border-color:var(--accent)}
 .pw{height:3px;background:var(--border);border-radius:2px;overflow:hidden;margin-top:14px}
 .pb{height:100%;background:var(--accent);border-radius:2px;width:0%;transition:width .4s ease}
 .result{margin-top:20px;border-radius:10px;padding:20px;display:none}
-.result.ok{background:#0d2117;border:1px solid #1a4a2a}
-.result.err{background:#1f0d0a;border:1px solid #4a1a12}
+.result.ok{background:#E8F5EE;border:1px solid #b7e2c8}
+.result.err{background:#FDECEA;border:1px solid #f5c2c0}
 .rh{display:flex;align-items:center;gap:10px;font-family:var(--font-d);font-size:16px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin-bottom:14px}
 .badge{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:13px}
-.result.ok .badge{background:var(--success)}
-.result.err .badge{background:var(--accent)}
+.result.ok .badge{background:var(--success);color:#fff}
+.result.err .badge{background:var(--danger);color:#fff}
 .result.ok .rh{color:var(--success)}
-.result.err .rh{color:var(--accent)}
+.result.err .rh{color:var(--danger)}
 .cg{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .cb{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
 .cl{font-family:var(--font-d);font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
@@ -112,6 +114,8 @@ select:focus{border-color:var(--accent)}
 </style>
 </head>
 <body>
+<?php $rh_title = 'KML Upload'; include __DIR__ . '/rh_topbar.php'; ?>
+<div class="rh-page">
 <div class="header">
   <div class="hicon"><svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg></div>
   <div><div class="htitle">KML Section Updater</div><div class="hsub">Rally Hub &middot; Stage Route Tool</div></div>
@@ -210,5 +214,6 @@ document.getElementById('F').addEventListener('submit',async e=>{
   btn.disabled=false;btn.textContent='Update Section';
 });
 </script>
+</div>
 </body>
 </html>

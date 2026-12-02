@@ -1,0 +1,86 @@
+/* Rally Hub house style for older Bootstrap pages (add/edit event, add/edit
+   stage, section details). Loaded after each page's own <style>, so these
+   rules win and the page matches the rest of the system. */
+:root{
+  --rh-bg:#F0EDE6; --rh-surface:#FFFFFF; --rh-surface2:#F7F4EF;
+  --rh-border:rgba(0,0,0,.08); --rh-accent:#D9831E; --rh-accent-dk:#b8691a; --rh-accent-lt:#FEF3E2;
+  --rh-green:#1E9E5A; --rh-red:#D7263D; --rh-mist:#6B7280; --rh-text:#1A1D23; --rh-heading:#111318;
+}
+body{
+  background:var(--rh-bg)!important; color:var(--rh-text);
+  font-family:'Barlow',system-ui,-apple-system,'Segoe UI',sans-serif!important;
+  padding:0!important;
+}
+/* full-width white top bar instead of the floating rounded one */
+.navbar{
+  background:var(--rh-surface)!important; backdrop-filter:none!important;
+  border-radius:0!important; margin:0 0 24px!important; padding:8px 24px!important;
+  border-bottom:1px solid var(--rh-border); box-shadow:0 1px 8px rgba(0,0,0,.05)!important;
+  position:sticky; top:0; z-index:100;
+}
+.navbar-brand{display:flex;align-items:center}
+.navbar-brand .rh-logo{background:none!important;padding:0!important;height:34px!important}
+.navbar .nav-link{
+  font-family:'Barlow Condensed',sans-serif; font-weight:600!important; font-size:.82rem;
+  letter-spacing:.06em; text-transform:uppercase; color:var(--rh-mist)!important;
+  border-radius:6px!important;
+}
+.navbar .nav-link:hover,.navbar .nav-link.active{
+  background:var(--rh-accent-lt)!important; color:var(--rh-accent)!important;
+}
+/* page body is the container below the bar */
+body > .container, body > .container-fluid, body > div.container{padding-left:16px;padding-right:16px}
+h1,h2,h3,.page-title{font-family:'Barlow Condensed',sans-serif;color:var(--rh-heading)}
+/* cards */
+.card{
+  border:1px solid var(--rh-border)!important; border-radius:12px!important;
+  box-shadow:0 1px 8px rgba(0,0,0,.04)!important; background:var(--rh-surface)!important;
+}
+.card-header{
+  background:var(--rh-surface)!important; color:var(--rh-heading)!important;
+  border-bottom:1px solid var(--rh-border)!important; border-top:3px solid var(--rh-accent)!important;
+}
+.card-header h5,.card-header h4,.card-header h3{
+  font-family:'Barlow Condensed',sans-serif; font-weight:800!important; letter-spacing:.05em;
+  text-transform:uppercase; color:var(--rh-heading)!important;
+}
+.card-header i{color:var(--rh-accent)}
+/* forms */
+.form-label{font-family:'Barlow Condensed',sans-serif;font-weight:700!important;letter-spacing:.05em;text-transform:uppercase;font-size:.8rem;color:var(--rh-mist)!important}
+.form-control,.form-select{border-radius:8px!important;border:1px solid rgba(0,0,0,.15)!important}
+.form-control:focus,.form-select:focus{border-color:var(--rh-accent)!important;box-shadow:0 0 0 3px var(--rh-accent-lt)!important}
+/* buttons */
+.btn{font-family:'Barlow Condensed',sans-serif;font-weight:700!important;letter-spacing:.05em;text-transform:uppercase;border-radius:8px!important}
+.btn-primary,.btn-warning{background:var(--rh-accent)!important;border-color:var(--rh-accent)!important;color:#fff!important}
+.btn-primary:hover,.btn-warning:hover{background:var(--rh-accent-dk)!important;border-color:var(--rh-accent-dk)!important;transform:none!important}
+.btn-success{background:var(--rh-green)!important;border-color:var(--rh-green)!important}
+.btn-danger{background:var(--rh-red)!important;border-color:var(--rh-red)!important}
+.btn-secondary{background:#fff!important;color:#374151!important;border:1px solid rgba(0,0,0,.15)!important}
+.btn-secondary:hover{background:#F3F4F6!important}
+.btn-outline-primary{border-color:var(--rh-accent)!important;color:var(--rh-accent)!important;background:#fff!important}
+.btn-outline-primary:hover{background:var(--rh-accent-lt)!important}
+/* alerts */
+.alert{border-radius:10px!important;border:1px solid transparent!important}
+.alert-success{background:#E8F5EE!important;color:#14683D!important;border-color:#b7e2c8!important}
+.alert-danger{background:#FDECEA!important;color:#A61B2E!important;border-color:#f5c2c0!important}
+.alert-info{background:#E3F2FD!important;color:#0D47A1!important;border-color:#BBDEFB!important}
+.alert-warning{background:#FFF8E1!important;color:#8A5A00!important;border-color:#F2C94C!important}
+/* any leftover gradient headers/badges in the old purple/orange style */
+.badge{border-radius:20px}
+.bg-primary{background:var(--rh-accent)!important}
+a{color:var(--rh-accent)}
+/* stage pages (add/edit stage, section details) */
+.manual-input-group input{min-width:0}
+.zone-card{background:var(--rh-surface2)!important;border:1px solid var(--rh-border);border-left-width:4px!important}
+.coordinate-box{background:#fff!important;border:1px solid var(--rh-border)}
+.btn-zone{background:var(--rh-accent)!important;font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.04em;border-radius:8px!important}
+.btn-zone-start{background:var(--rh-green)!important}
+.btn-zone-finish{background:var(--rh-red)!important}
+.radius-value,.edit-badge{background:var(--rh-accent)!important}
+.radius-slider{accent-color:var(--rh-accent)}
+.kml-upload-box{background:var(--rh-accent-lt)!important;border-color:#F0C68A!important}
+.kml-upload-box label{color:var(--rh-accent-dk)!important}
+.method-btn.active{background:var(--rh-accent)!important;border-color:var(--rh-accent)!important;color:#fff!important}
+.btn-back{background:#fff!important;border:1px solid rgba(0,0,0,.12)!important;color:#374151!important;border-radius:8px!important;
+  font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.05em;text-transform:uppercase;font-size:.85rem;text-decoration:none}
+.btn-back:hover{background:var(--rh-accent-lt)!important;color:var(--rh-accent)!important;border-color:#F0C68A!important}

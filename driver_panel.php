@@ -1,6 +1,6 @@
 <?php
 /**
- * Driver COM Panel — Rally Hub
+ * Driver COM Panel â€” Rally Hub
  * Matches the GeoTraq COM Box layout:
  *   OVERTAKE (blue)  | SOS (red)
  *   DANGER (amber)   | OK/QUIT (green)
@@ -18,7 +18,7 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
-    <title>COM Panel — Rally Hub</title>
+    <title>COM Panel â€” Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Barlow:wght@500;600&display=swap" rel="stylesheet">
     <style>
@@ -27,14 +27,14 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
             --amber:  #F57F17;
             --red:    #C62828;
             --green:  #2E7D32;
-            --dark:   #0A0C0F;
-            --surface:#14171C;
-            --border: rgba(255,255,255,0.08);
+            --dark:   #F0EDE6;
+            --surface:#FFFFFF;
+            --border: rgba(0,0,0,0.10);
         }
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         html, body {
             height: 100%; width: 100%;
-            background: var(--dark); color: #fff;
+            background: var(--dark); color: #1A1D23;
             font-family: 'Barlow Condensed', sans-serif;
             overflow: hidden;
             -webkit-user-select: none; user-select: none;
@@ -52,7 +52,7 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
         }
         .brand {
             font-size: 0.85rem; font-weight: 800; text-transform: uppercase;
-            letter-spacing: 0.1em; color: rgba(255,255,255,0.5);
+            letter-spacing: 0.1em; color: #6B7280;
             display: flex; align-items: center; gap: 6px;
         }
         .brand i { color: #D9831E; }
@@ -60,19 +60,19 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
             background: var(--surface); border: 1px solid var(--border);
             border-radius: 20px; padding: 5px 12px;
             display: flex; align-items: center; gap: 6px;
-            font-size: 0.78rem; color: rgba(255,255,255,0.8);
+            font-size: 0.78rem; color: #4B5563; box-shadow: 0 1px 4px rgba(0,0,0,.05);
         }
         .device-select select {
-            background: transparent; border: none; color: #fff;
+            background: transparent; border: none; color: #1A1D23;
             font-family: 'Barlow Condensed', sans-serif;
             font-size: 0.78rem; font-weight: 600; outline: none; max-width: 150px;
         }
-        .device-select select option { background: #222; }
+        .device-select select option { background: #fff; color: #1A1D23; }
         .statusbar {
             background: var(--surface); border: 1px solid var(--border);
             border-radius: 8px; padding: 7px 14px;
             display: flex; align-items: center; justify-content: space-between;
-            font-size: 0.72rem; color: rgba(255,255,255,0.5); flex-shrink: 0;
+            font-size: 0.72rem; color: #6B7280; flex-shrink: 0; box-shadow: 0 1px 4px rgba(0,0,0,.05);
         }
         .status-live { display: flex; align-items: center; gap: 6px; }
         .dot { width: 7px; height: 7px; border-radius: 50%; background: #2E7D32; box-shadow: 0 0 6px #2E7D32; animation: blink 2s infinite; }
@@ -80,7 +80,7 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
         .com-label {
             text-align: center; font-size: 0.65rem; font-weight: 700;
             text-transform: uppercase; letter-spacing: 0.18em;
-            color: rgba(255,255,255,0.25); flex-shrink: 0;
+            color: #9CA3AF; flex-shrink: 0;
         }
         .grid {
             flex: 1; display: grid;
@@ -89,7 +89,7 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
             gap: 8px; min-height: 0;
         }
         .com-btn {
-            border: none; border-radius: 14px;
+            border: none; border-radius: 14px; color: #fff;
             display: flex; flex-direction: column;
             align-items: center; justify-content: center;
             gap: 8px; cursor: pointer;
@@ -101,19 +101,19 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
         .com-btn:active { transform: scale(0.95); filter: brightness(1.2); }
         .btn-overtake {
             background: linear-gradient(145deg, #1976D2 0%, #0D47A1 100%);
-            box-shadow: 0 6px 24px rgba(21,101,192,0.5), inset 0 1px 0 rgba(255,255,255,0.15);
+            box-shadow: 0 6px 18px rgba(21,101,192,0.30), inset 0 1px 0 rgba(255,255,255,0.15);
         }
         .btn-sos {
             background: linear-gradient(145deg, #E53935 0%, #8B0000 100%);
-            box-shadow: 0 6px 24px rgba(198,40,40,0.55), inset 0 1px 0 rgba(255,255,255,0.15);
+            box-shadow: 0 6px 18px rgba(198,40,40,0.30), inset 0 1px 0 rgba(255,255,255,0.15);
         }
         .btn-danger {
             background: linear-gradient(145deg, #FB8C00 0%, #E65100 100%);
-            box-shadow: 0 6px 24px rgba(245,127,23,0.5), inset 0 1px 0 rgba(255,255,255,0.15);
+            box-shadow: 0 6px 18px rgba(245,127,23,0.30), inset 0 1px 0 rgba(255,255,255,0.15);
         }
         .btn-ok {
             background: linear-gradient(145deg, #43A047 0%, #1B5E20 100%);
-            box-shadow: 0 6px 24px rgba(46,125,50,0.5), inset 0 1px 0 rgba(255,255,255,0.15);
+            box-shadow: 0 6px 18px rgba(46,125,50,0.30), inset 0 1px 0 rgba(255,255,255,0.15);
         }
         .btn-circle {
             width: clamp(52px, 18vw, 80px); height: clamp(52px, 18vw, 80px);
@@ -143,23 +143,23 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
         }
         @keyframes rip { to { transform: scale(5); opacity: 0; } }
         .overlay {
-            position: fixed; inset: 0; background: rgba(0,0,0,0.88);
+            position: fixed; inset: 0; background: rgba(17,19,24,0.55);
             display: flex; align-items: center; justify-content: center;
             z-index: 900; opacity: 0; pointer-events: none; transition: opacity 0.2s;
         }
         .overlay.show { opacity: 1; pointer-events: all; }
         .confirm-box {
-            background: #1A0808; border: 2px solid #C62828;
+            background: #FFFFFF; border: 2px solid #C62828; box-shadow: 0 20px 50px rgba(0,0,0,.25);
             border-radius: 18px; padding: 30px 24px;
             max-width: 320px; width: 90%; text-align: center;
         }
         .confirm-box .ci { font-size: 3rem; margin-bottom: 12px; }
         .confirm-box h2 {
             font-size: 1.6rem; font-weight: 900; text-transform: uppercase;
-            letter-spacing: 0.06em; margin-bottom: 8px; color: #ff4444;
+            letter-spacing: 0.06em; margin-bottom: 8px; color: #C62828;
         }
         .confirm-box p {
-            font-size: 0.85rem; color: rgba(255,255,255,0.6);
+            font-size: 0.85rem; color: #4B5563;
             margin-bottom: 24px; font-family: 'Barlow', sans-serif;
         }
         .confirm-btns { display: flex; gap: 10px; }
@@ -169,12 +169,12 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
             font-size: 1rem; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer;
         }
         .c-yes { background: #C62828; color: #fff; }
-        .c-no  { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.6); }
+        .c-no  { background: #F3F4F6; color: #374151; }
         .flash {
             position: fixed; inset: 0; z-index: 800;
             display: flex; flex-direction: column;
             align-items: center; justify-content: center; gap: 16px;
-            opacity: 0; pointer-events: none; transition: opacity 0.15s;
+            opacity: 0; pointer-events: none; transition: opacity 0.15s; color: #fff;
         }
         .flash.show { opacity: 1; }
         .flash-icon { font-size: clamp(3rem, 15vw, 5rem); }
@@ -188,11 +188,11 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
 <body>
 <div class="wrap">
     <div class="header">
-        <div class="brand"><i class="fas fa-flag-checkered"></i> RALLY HUB</div>
+        <div class="brand"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></div>
         <div class="device-select">
             <i class="fas fa-user" style="color:#D9831E;font-size:0.7rem;"></i>
             <select id="devSel" onchange="setDevice(this.value)">
-                <option value="0">— Select Driver —</option>
+                <option value="0">â€” Select Driver â€”</option>
                 <?php foreach ($devices as $d): ?>
                 <option value="<?= $d['id'] ?>" <?= $d['id']==$deviceId?'selected':'' ?>>
                     <?= htmlspecialchars(($d['car_number']?'#'.$d['car_number'].' ':'').$d['driver_name']) ?>
@@ -205,10 +205,10 @@ $devices  = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM d
         <div class="status-live"><span class="dot"></span><span>COM PANEL ACTIVE</span></div>
         <div style="display:flex;align-items:center;gap:8px;">
             <span id="queueBadge" style="display:none;background:#F57F17;color:#fff;font-size:0.65rem;font-weight:700;padding:2px 8px;border-radius:10px;text-transform:uppercase;letter-spacing:0.05em;"></span>
-            <span id="gpsInfo" style="font-family:monospace;font-size:0.68rem;">GPS acquiring…</span>
+            <span id="gpsInfo" style="font-family:monospace;font-size:0.68rem;">GPS acquiringâ€¦</span>
         </div>
     </div>
-    <div class="com-label">? COM BOX &nbsp;·&nbsp; RALLY HUB ?</div>
+    <div class="com-label">COM BOX &nbsp;Â·&nbsp; RALLY HUB</div>
     <div class="grid">
         <button class="com-btn btn-overtake" onclick="send('overtake',event)">
             <div class="btn-circle"><i class="fas fa-forward"></i></div>
@@ -262,7 +262,7 @@ function updateGPSDisplay() {
         el.textContent = lat.toFixed(5) + ', ' + lng.toFixed(5) + ' (' + gpsSource + ')';
         el.style.color = gpsSource === 'phone' ? '#4CAF50' : '#FF9800';
     } else {
-        el.textContent = 'GPS acquiring…';
+        el.textContent = 'GPS acquiringâ€¦';
         el.style.color = '';
     }
 }
@@ -282,7 +282,7 @@ fetch('driver_alert.php?action=lastpos&device_id=' + deviceId)
     })
     .catch(() => {});
 
-// Phone GPS — high accuracy, keeps updating as car moves
+// Phone GPS â€” high accuracy, keeps updating as car moves
 // This will eventually replace the tracker fallback with live phone position
 if (navigator.geolocation) {
     // Immediate low-accuracy fix first (fast)
@@ -305,7 +305,7 @@ if (navigator.geolocation) {
             updateGPSDisplay();
         },
         () => {
-            // Phone GPS lost — fall back to last good position we had
+            // Phone GPS lost â€” fall back to last good position we had
             if (lastGoodLat) {
                 lat = lastGoodLat; lng = lastGoodLng;
                 document.getElementById('gpsInfo').textContent =
@@ -319,11 +319,11 @@ if (navigator.geolocation) {
     );
 }
 
-// -- CONFIG — set your admin WhatsApp/SMS number here ---------------------
+// -- CONFIG â€” set your admin WhatsApp/SMS number here ---------------------
 // Format: international without + e.g. 256701234567 for Uganda
 const ADMIN_PHONE = '256701234567';
 
-// -- Offline queue — saved in localStorage, retried every 15s --------------
+// -- Offline queue â€” saved in localStorage, retried every 15s --------------
 const QUEUE_KEY = 'rally_alert_queue';
 
 function queueLoad()        { try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch(e) { return []; } }
@@ -337,7 +337,7 @@ async function flushQueue() {
     if (!q.length) return;
     for (let i = q.length - 1; i >= 0; i--) {
         const item = q[i];
-        // Drop if queued more than 30 minutes ago — too stale to be useful
+        // Drop if queued more than 30 minutes ago â€” too stale to be useful
         if (Date.now() - item.queued_at > 30 * 60 * 1000) { queueRemove(i); continue; }
         try {
             const r = await fetch('driver_alert.php', {
@@ -391,10 +391,10 @@ function ripple(btn, e) {
 }
 
 const flashCfg = {
-    overtake: { bg:'rgba(21,101,192,0.92)',  icon:'?', msg:'OVERTAKE SENT',  sub:'Sending to admin…' },
-    sos:      { bg:'rgba(198,40,40,0.95)',   icon:'??', msg:'SOS SENT',       sub:'Help is on the way' },
-    danger:   { bg:'rgba(245,127,23,0.92)', icon:'??', msg:'DANGER SIGNAL',  sub:'Hazard reported' },
-    ok:       { bg:'rgba(46,125,50,0.92)',  icon:'?', msg:'OK / ALL CLEAR', sub:'Signal sent' },
+    overtake: { bg:'rgba(21,101,192,0.92)',  icon:'â©', msg:'OVERTAKE SENT',  sub:'Sending to adminâ€¦' },
+    sos:      { bg:'rgba(198,40,40,0.95)',   icon:'ðŸ†˜', msg:'SOS SENT',       sub:'Help is on the way' },
+    danger:   { bg:'rgba(245,127,23,0.92)', icon:'âš ï¸', msg:'DANGER SIGNAL',  sub:'Hazard reported' },
+    ok:       { bg:'rgba(46,125,50,0.92)',  icon:'âœ…', msg:'OK / ALL CLEAR', sub:'Signal sent' },
 };
 
 function showFlash(type, queued) {
@@ -403,19 +403,19 @@ function showFlash(type, queued) {
     document.getElementById('flashIcon').textContent = cfg.icon;
     document.getElementById('flashMsg').textContent  = cfg.msg;
     document.getElementById('flashSub').textContent  = queued
-        ? '?? Offline — saved, will send when signal returns'
+        ? 'ðŸ“¶ Offline â€” saved, will send when signal returns'
         : cfg.sub;
     el.classList.add('show');
     setTimeout(() => el.classList.remove('show'), 3000);
 }
 
-// -- SMS fallback — opens SMS app with pre-written message -----------------
+// -- SMS fallback â€” opens SMS app with pre-written message -----------------
 function sendSMSFallback(type, driverName) {
     const labels = {
-        sos:     '?? SOS EMERGENCY — SEND HELP',
-        danger:  '?? DANGER / Hazard on Stage',
-        overtake:'? Overtake Request',
-        ok:      '? OK / All Clear'
+        sos:     'ðŸ†˜ SOS EMERGENCY â€” SEND HELP',
+        danger:  'âš ï¸ DANGER / Hazard on Stage',
+        overtake:'â© Overtake Request',
+        ok:      'âœ… OK / All Clear'
     };
 
     // Use best available coordinates
@@ -427,10 +427,10 @@ function sendSMSFallback(type, driverName) {
 
     if (useLat && useLng) {
         locationText = `\nGPS: ${useLat.toFixed(6)}, ${useLng.toFixed(6)}`;
-        // Google Maps link — admin can tap this directly from SMS to open maps
+        // Google Maps link â€” admin can tap this directly from SMS to open maps
         mapsLink = `\nMap: https://maps.google.com/?q=${useLat.toFixed(6)},${useLng.toFixed(6)}`;
     } else {
-        locationText = '\nGPS: Could not get location — check tracker';
+        locationText = '\nGPS: Could not get location â€” check tracker';
     }
 
     const coordSource = gpsSource !== 'none'
@@ -448,7 +448,7 @@ function sendSMSFallback(type, driverName) {
     ].join('\n');
 
     const msg = encodeURIComponent(msgText);
-    // Opens native SMS app — works on 2G, even very weak signal
+    // Opens native SMS app â€” works on 2G, even very weak signal
     window.location.href = `sms:${ADMIN_PHONE}?body=${msg}`;
 }
 
@@ -476,20 +476,20 @@ async function send(type, e) {
                 return;
             }
         } catch(err) {
-            // Fetch failed — connection too slow or no signal
+            // Fetch failed â€” connection too slow or no signal
             console.warn('Send failed:', err.message);
         }
     }
 
     // -- OFFLINE / SLOW SIGNAL PATH -----------------------------------------
-    // 1. Save to offline queue — will retry automatically every 15s
+    // 1. Save to offline queue â€” will retry automatically every 15s
     queueAdd(payload);
     updateQueueBadge();
 
     // 2. Show queued feedback
     showFlash(type, true);
 
-    // 3. For SOS and Danger — also open SMS immediately as backup
+    // 3. For SOS and Danger â€” also open SMS immediately as backup
     if (type === 'sos' || type === 'danger') {
         // Short delay so the flash is visible first
         setTimeout(() => {
@@ -504,7 +504,7 @@ function confirmSOS(e) { if (e) ripple(e.currentTarget, e); document.getElementB
 function cancelSOS()    { document.getElementById('sosOverlay').classList.remove('show'); }
 function fireSOS()      {
     document.getElementById('sosOverlay').classList.remove('show');
-    document.body.style.background = '#8B0000';
+    document.body.style.background = '#FDECEA';
     setTimeout(() => document.body.style.background = '', 300);
     send('sos', null);
 }

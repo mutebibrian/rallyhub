@@ -1,16 +1,35 @@
 <?php
-session_start();
+require_once __DIR__ . '/fia_auth.php'; // starts the session, gives fia_db() and the shared login helpers
 $USERS=['admin'=>['password'=>'waltsrally2026','role'=>'admin','name'=>'Administrator'],'organiser'=>['password'=>'organiser2026','role'=>'organiser','name'=>'Event Organiser'],'marshal'=>['password'=>'marshal2026','role'=>'marshal','name'=>'TC Marshal']];
-if(isset($_GET['logout'])){session_destroy();header('Location: login.php');exit;}
-if(!empty($_SESSION['logged_in'])){header('Location: index.php');exit;}
+if(isset($_GET['logout'])){ $_SESSION=[]; session_destroy(); setcookie('fia_remember','',time()-3600,'/','',false,true); header('Location: login.php'); exit; }
+$redirect = rh_safe_redirect($_GET['redirect'] ?? $_POST['redirect'] ?? '');
+if(!empty($_SESSION['logged_in'])){header('Location: '.$redirect);exit;}
 $error='';$username='';
-if($_SERVER['REQUEST_METHOD']==='POST'){$username=trim($_POST['username']??'');$password=$_POST['password']??'';if(isset($USERS[$username])&&$USERS[$username]['password']===$password){$_SESSION['logged_in']=true;$_SESSION['username']=$username;$_SESSION['role']=$USERS[$username]['role'];$_SESSION['name']=$USERS[$username]['name'];header('Location: index.php');exit;}else{$error='Incorrect username or password.';}}
+if($_SERVER['REQUEST_METHOD']==='POST' && !isset($_POST['fia_action'])){
+    $username=trim($_POST['username']??''); $password=$_POST['password']??'';
+    $ok=false;
+    // 1) Built-in accounts (admin / organiser / marshal)
+    if(isset($USERS[$username]) && hash_equals($USERS[$username]['password'], $password)){
+        rh_login_main($username, $USERS[$username]['role'], $USERS[$username]['name']);
+        $ok=true;
+    }
+    // 2) Race Control accounts (fia_users: COC, admin, viewer...)
+    if(!$ok){
+        try{
+            $st=fia_db()->prepare("SELECT id, username, full_name, role FROM fia_users WHERE username=? AND password_hash=? AND active=1");
+            $st->execute([$username, md5($password)]);
+            if($u=$st->fetch(PDO::FETCH_ASSOC)){ rh_login_fia($u); $ok=true; }
+        }catch(Throwable $e){ /* fia_users missing: only built-in accounts work */ }
+    }
+    if($ok){ header('Location: '.$redirect); exit; }
+    $error='Incorrect username or password.';
+}
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Rally Hub - Sign In</title>
+<title>Rally Hub - Sign In</title><link rel="icon" type="image/png" href="favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 <style>
@@ -66,8 +85,7 @@ body::after{content:'';position:fixed;top:50%;left:50%;transform:translate(-50%,
 <div class="card">
 <div class="card-inner">
 <div class="brand">
-<div class="brand-icon">&#x1F3C1;</div>
-<div class="brand-name">Rally Hub</div>
+<img src="uploads/rallyhublogo.png" alt="Rally Hub" style="height:72px;width:auto;display:block;margin:0 auto 6px;">
 <div class="brand-sub">Uganda National Rally Championship</div>
 </div>
 <div class="live-indicator">
@@ -75,7 +93,7 @@ body::after{content:'';position:fixed;top:50%;left:50%;transform:translate(-50%,
 <span class="live-text">Tracking System Online</span>
 </div>
 <div class="divider"><div class="divider-line"></div><div class="divider-text">Sign In</div><div class="divider-line"></div></div>
-<?php if($_GET['reason']??''==='timeout'): ?>
+<?php if(($_GET['reason']??'')==='timeout'): ?>
 <div class="error-box" style="background:rgba(217,131,30,0.1);border-color:rgba(217,131,30,0.4);color:#D9831E;">
 <i class="fas fa-clock"></i> Session expired after 30 minutes of inactivity. Please log in again.
 </div>
@@ -84,6 +102,7 @@ body::after{content:'';position:fixed;top:50%;left:50%;transform:translate(-50%,
 <div class="error-box"><i class="fas fa-circle-exclamation"></i><?=htmlspecialchars($error)?></div>
 <?php endif; ?>
 <form method="POST">
+<input type="hidden" name="redirect" value="<?=htmlspecialchars($redirect)?>">
 <div class="form-group">
 <label class="form-label">Username</label>
 <div class="input-wrap">

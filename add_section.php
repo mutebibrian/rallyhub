@@ -1,6 +1,6 @@
 <?php
 session_start();
-if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role'],['admin','organiser'])){header('Location: login.php');exit;}
+if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 
@@ -136,7 +136,7 @@ function fv($s,$k,$d=''){return htmlspecialchars($s[$k]??$d);}
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0">
-<title><?=$isEdit?'Edit Stage':'Add Rally Stage'?> - Rally Hub</title>
+<title><?=$isEdit?'Edit Stage':'Add Rally Stage'?> - Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css"/>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -168,11 +168,13 @@ body{background:linear-gradient(135deg,#667eea,#764ba2);min-height:100vh;padding
 .kml-upload-box label{font-weight:600;color:#3a5a9b;margin-bottom:6px;display:block}
 .edit-badge{background:#ff6b00;color:white;padding:2px 10px;border-radius:20px;font-size:12px;margin-left:8px}
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/rh-light.css">
 </head>
 <body>
 <nav class="navbar navbar-expand-lg">
 <div class="container-fluid">
-<a class="navbar-brand" href="index.php"><i class="fas fa-flag-checkered"></i> RALLY HUB</a>
+<a class="navbar-brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"><span class="navbar-toggler-icon"></span></button>
 <div class="collapse navbar-collapse" id="navbarNav">
 <div class="navbar-nav ms-auto">

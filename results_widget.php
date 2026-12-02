@@ -30,7 +30,7 @@ if ($eventId) {
         JOIN rally_sections s ON s.id = st.section_id
         WHERE (s.event_id=? OR st.event_id=?)
           AND st.status IN ('completed','notional')
-        GROUP BY d.id
+        GROUP BY d.id, d.driver_name, d.car_number, d.team_name
         ORDER BY total_secs ASC
         LIMIT 10
     ");
@@ -39,13 +39,18 @@ if ($eventId) {
 
     // Stage fastest times
     $fastest = $pdo->prepare("
-        SELECT s.section_name, s.section_code, d.driver_name,
+        SELECT s.section_name, s.section_code,
+               (SELECT d.driver_name
+                  FROM section_times st2
+                  JOIN devices d ON d.id = st2.device_id
+                 WHERE st2.section_id = s.id AND st2.status = 'completed'
+                 ORDER BY st2.total_seconds ASC
+                 LIMIT 1) AS driver_name,
                MIN(st.total_seconds) as best_secs
         FROM section_times st
         JOIN rally_sections s ON s.id = st.section_id
-        JOIN devices d ON d.id = st.device_id
         WHERE s.event_id=? AND st.status='completed'
-        GROUP BY s.id
+        GROUP BY s.id, s.section_name, s.section_code
         ORDER BY s.section_name
     ");
     $fastest->execute([$eventId]);
@@ -64,7 +69,7 @@ if (!$defined): ?>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Results — Rally Hub</title>
+    <title>Results — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <style>
@@ -83,7 +88,7 @@ if (!$defined): ?>
 </head>
 <body>
 <nav class="topbar">
-    <a class="topbar-brand" href="index.php"><i class="fas fa-flag-checkered"></i> RALLY HUB</a>
+    <a class="topbar-brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
     <div class="topbar-nav">
         <a href="index.php">Dashboard</a>
         <a href="events.php">Events</a>
