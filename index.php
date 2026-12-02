@@ -484,9 +484,13 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'leader') {
     header('Content-Type: application/json');
     header('Cache-Control: no-cache');
     try {
-        $er  = $pdo->query("SELECT event_id FROM section_times WHERE event_id IS NOT NULL ORDER BY id DESC LIMIT 1");
-        $ev  = $er->fetch(PDO::FETCH_ASSOC);
-        $eid = $ev ? intval($ev['event_id']) : 0;
+        // Event chosen in the dashboard's event selector; otherwise the latest event with times.
+        $eid = intval($_GET['event_id'] ?? 0);
+        if (!$eid) {
+            $er  = $pdo->query("SELECT event_id FROM section_times WHERE event_id IS NOT NULL ORDER BY id DESC LIMIT 1");
+            $ev  = $er->fetch(PDO::FETCH_ASSOC);
+            $eid = $ev ? intval($ev['event_id']) : 0;
+        }
 
         // overall leader
         $stmt = $pdo->prepare("
@@ -519,12 +523,17 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'leader') {
         // overall classification across that event's stages up to it.
         $last_stage = null; $stage_results = []; $overall = [];
         try {
-            $ls = $pdo->query("
+            // marshal-app stages that belong to this event (linked stage, or same event name)
+            $inEvent = "(s.rally_section_id IN (SELECT id FROM rally_sections WHERE event_id = :e1)
+                         OR s.event_name = (SELECT event_name FROM rally_events WHERE id = :e2))";
+            $lsq = $pdo->prepare("
                 SELECT s.id, s.section_code, s.section_name, s.event_name, MAX(f.ff_time) AS last_ff
                 FROM rhl_ff_times f JOIN rhl_sections s ON s.id = f.section_id
-                WHERE f.status <> 'cancelled'
+                WHERE f.status <> 'cancelled' AND $inEvent
                 GROUP BY s.id ORDER BY last_ff DESC LIMIT 1
-            ")->fetch(PDO::FETCH_ASSOC);
+            ");
+            $lsq->execute(['e1' => $eid, 'e2' => $eid]);
+            $ls = $lsq->fetch(PDO::FETCH_ASSOC);
             if ($ls) {
                 $last_stage = ['code' => $ls['section_code'], 'name' => $ls['section_name'], 'event' => $ls['event_name']];
                 // name / nationality per car number (cars table first, then the tracker device)
@@ -552,12 +561,12 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'leader') {
                         SELECT f.car_number, SUM(f.elapsed_seconds) AS total_time, COUNT(*) AS stages
                         FROM rhl_ff_times f JOIN rhl_sections s ON s.id = f.section_id
                         WHERE f.status <> 'cancelled' AND f.is_dnf = 0 AND f.elapsed_seconds > 0
-                          AND (s.event_name <=> ?)
+                          AND $inEvent
                         GROUP BY f.car_number
                     ) g
                     ORDER BY g.stages DESC, g.total_time ASC
                 ");
-                $ov->execute([$ls['event_name']]);
+                $ov->execute(['e1' => $eid, 'e2' => $eid]);
                 $overall = $ov->fetchAll(PDO::FETCH_ASSOC);
                 foreach ($stage_results as &$r) { $r['elapsed_seconds'] = (float)$r['elapsed_seconds']; $r['is_dnf'] = (int)$r['is_dnf']; } unset($r);
                 foreach ($overall as &$r) { $r['total_time'] = (float)$r['total_time']; $r['stages'] = (int)$r['stages']; } unset($r);
@@ -568,6 +577,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'leader') {
             'success'       => true,
             'leaders'       => $leaders,
             'in_progress'   => $in_progress,
+            'event_id'      => $eid,
             'last_stage'    => $last_stage,
             'stage_results' => $stage_results,
             'overall'       => $overall,
@@ -2718,7 +2728,9 @@ updateClock();
 let lbData = null;
 
 function refreshLeaderBar() {
-    fetch('index.php?ajax=leader', {cache:'no-store'})
+    const sel = document.getElementById('eventSelector');
+    const eid = sel && sel.value ? sel.value : '';
+    fetch('index.php?ajax=leader' + (eid ? '&event_id=' + encodeURIComponent(eid) : ''), {cache:'no-store'})
         .then(r=>r.json())
         .then(d=>{
             if (!d.success) return;
@@ -2772,8 +2784,8 @@ function renderLeaderBar() {
 // which views have data right now: last stage result, overall, cars on stage
 function lbModes() {
     const m = [];
-    if (lbData.last_stage && lbData.stage_results && lbData.stage_results.length) m.push('stage');
     if ((lbData.overall && lbData.overall.length) || (lbData.leaders && lbData.leaders.length)) m.push('overall');
+    if (lbData.last_stage && lbData.stage_results && lbData.stage_results.length) m.push('stage');
     if (lbData.in_progress && lbData.in_progress.length) m.push('live');
     return m;
 }
@@ -2805,9 +2817,11 @@ function lbTicker(content, html) {
     }
 }
 
-// refresh data every 15s; switch view (stage result → overall → on stage) every 20s
+// refresh data every 15s; switch view (overall → last stage result → on stage) every 20s
 let lbModeIdx = 0;
 setInterval(refreshLeaderBar, 15000);
+// switching event in the dashboard selector reloads the bar for that event (overall first)
+document.addEventListener('change', e => { if (e.target && e.target.id === 'eventSelector') { lbModeIdx = 0; lbData = null; document.getElementById('lbContent').innerHTML = '<span class="lb-loading">Loading results…</span>'; refreshLeaderBar(); } });
 setInterval(() => { if (lbData) { lbModeIdx++; renderLeaderBar(); } }, 20000);
 setTimeout(refreshLeaderBar, 1500);
 
