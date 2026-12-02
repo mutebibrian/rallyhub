@@ -300,42 +300,45 @@ if (!$print_mode) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rally Hub — Results Admin</title><link rel="icon" type="image/png" href="favicon.png">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* --- SHARED --------------------------------------------------------------- */
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Segoe UI',sans-serif;background:#f4f6f9;color:#1a1a2e;min-height:100vh}
+body{font-family:'Barlow','Segoe UI',sans-serif;background:#F0EDE6;color:#1A1D23;min-height:100vh}
 
 /* --- ADMIN STYLES ---------------------------------------------------------- */
-header{background:#1a3a6b;padding:14px 24px;display:flex;align-items:center;justify-content:space-between}
-header h1{font-size:18px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#fff}
+header{background:#fff;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(0,0,0,.08);box-shadow:0 1px 8px rgba(0,0,0,.05);position:sticky;top:0;z-index:50}
+header h1{font-family:'Barlow Condensed',sans-serif;font-size:19px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#111318;display:flex;align-items:center;gap:14px}
+header h1 img{height:32px;width:auto}
 header .hbtns{display:flex;gap:12px;align-items:center}
-header a{color:#aac4ff;font-size:13px;text-decoration:none}
+header a{color:#6B7280;font-family:'Barlow Condensed',sans-serif;font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:13px;text-decoration:none}
+header a:hover{color:#D9831E}
 .container{max-width:1150px;margin:0 auto;padding:20px 16px}
 .tabs{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap}
-.tab{padding:8px 18px;border-radius:6px;border:1px solid #d0d7de;background:#fff;color:#57606a;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.5px}
-.tab.active{background:#1a3a6b;color:#fff;border-color:#1a3a6b}
+.tab{padding:8px 18px;border-radius:8px;border:1px solid rgba(0,0,0,.10);background:#fff;color:#4B5563;font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.5px}
+.tab.active{background:#D9831E;color:#fff;border-color:#D9831E}
 .tab.print-tab{background:#dafbe1;color:#116329;border-color:#82cfaa}
 .tab.print-tab.active{background:#116329;color:#fff;border-color:#116329}
 .msg{padding:10px 16px;border-radius:6px;margin-bottom:16px;font-size:14px;font-weight:600}
 .msg.ok{background:#dafbe1;color:#116329;border:1px solid #82cfaa}
 .msg.err{background:#ffebe9;color:#82071e;border:1px solid #ff8182}
-.card{background:#fff;border:1px solid #d0d7de;border-radius:8px;overflow:hidden;margin-bottom:24px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
-.card-head{background:#1a3a6b;padding:12px 16px;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#cdd8f0;display:flex;justify-content:space-between;align-items:center}
-.card-head span{color:#fff}
+.card{background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:12px;overflow:hidden;margin-bottom:24px;box-shadow:0 1px 8px rgba(0,0,0,.04)}
+.card-head{background:#fff;border-top:3px solid #D9831E;border-bottom:1px solid rgba(0,0,0,.08);padding:12px 16px;font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#6B7280;display:flex;justify-content:space-between;align-items:center}
+.card-head span{color:#111318}
 table.admin-tbl{width:100%;border-collapse:collapse;font-size:13px}
-table.admin-tbl th{background:#f6f8fa;padding:8px 12px;text-align:left;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:#57606a;border-bottom:1px solid #d0d7de}
+table.admin-tbl th{background:#F7F4EF;font-family:'Barlow Condensed',sans-serif;padding:8px 12px;text-align:left;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:#57606a;border-bottom:1px solid #d0d7de}
 table.admin-tbl td{padding:9px 12px;border-bottom:1px solid #eaeef2;color:#1a1a2e}
 table.admin-tbl tr:last-child td{border-bottom:none}
-table.admin-tbl tr:hover td{background:#f0f4ff}
+table.admin-tbl tr:hover td{background:#FEF3E2}
 .pos{font-weight:800;color:#c77800;width:36px}
-.car{font-weight:700;color:#1a3a6b}
+.car{font-weight:700;color:#111318}
 .time{font-family:monospace;color:#116329;font-weight:600}
 .gap{font-family:monospace;color:#57606a;font-size:12px}
 .pen{color:#c0392b;font-family:monospace;font-weight:600}
 .dnf{color:#8b949e;font-style:italic}
 .stages{font-size:11px;color:#57606a}
 .edit-btn{background:#fff;border:1px solid #d0d7de;border-radius:4px;color:#57606a;padding:3px 10px;cursor:pointer;font-size:11px}
-.edit-btn:hover{border-color:#1a3a6b;color:#1a3a6b}
+.edit-btn:hover{border-color:#D9831E;color:#D9831E}
 .modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:100;align-items:center;justify-content:center}
 .modal-bg.open{display:flex}
 .modal{background:#fff;border:1px solid #d0d7de;border-radius:10px;padding:24px;width:380px;max-width:95vw;box-shadow:0 8px 24px rgba(0,0,0,.15)}
@@ -343,10 +346,10 @@ table.admin-tbl tr:hover td{background:#f0f4ff}
 .form-group{margin-bottom:14px}
 .form-group label{display:block;font-size:12px;color:#57606a;margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px}
 .form-group input,.form-group select,.form-group textarea{width:100%;background:#f6f8fa;border:1px solid #d0d7de;border-radius:5px;color:#1a1a2e;padding:8px 10px;font-size:13px}
-.form-group input:focus,.form-group select:focus{outline:none;border-color:#1a3a6b;background:#fff}
+.form-group input:focus,.form-group select:focus{outline:none;border-color:#D9831E;background:#fff;box-shadow:0 0 0 3px #FEF3E2}
 .btn-row{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
-.btn{padding:8px 18px;border-radius:5px;border:none;cursor:pointer;font-size:13px;font-weight:600}
-.btn-save{background:#1a3a6b;color:#fff}.btn-save:hover{background:#2451a3}
+.btn{padding:8px 18px;border-radius:8px;font-family:'Barlow Condensed',sans-serif;letter-spacing:.05em;text-transform:uppercase;border:none;cursor:pointer;font-size:13px;font-weight:600}
+.btn-save{background:#D9831E;color:#fff}.btn-save:hover{background:#b8691a}
 .btn-cancel{background:#f6f8fa;color:#57606a;border:1px solid #d0d7de}.btn-cancel:hover{background:#eaeef2}
 .print-btn{background:#dafbe1;color:#116329;border:1px solid #82cfaa;border-radius:5px;padding:6px 14px;font-size:12px;cursor:pointer;font-weight:600}
 
@@ -419,7 +422,7 @@ table.rtbl tbody tr.pdnf td{color:#888;font-style:italic}
      -------------------------------------------------------- -->
 
 <header>
-  <h1>🏁 Rally Hub — Official Results</h1>
+  <h1><a href="index.php" style="display:flex"><img src="uploads/rallyhublogo.png" alt="Rally Hub"></a>Official Results</h1>
   <div class="hbtns">
     <a href="admin_results.php">← Back to Admin</a>
     <a href="?logout=1">Logout</a>
@@ -541,7 +544,7 @@ table.rtbl tbody tr.pdnf td{color:#888;font-style:italic}
      -------------------------------------------------------- -->
 
 <header>
-  <h1>🏁 Rally Hub — Results &amp; Penalties</h1>
+  <h1><a href="index.php" style="display:flex"><img src="uploads/rallyhublogo.png" alt="Rally Hub"></a>Results &amp; Penalties</h1>
   <div class="hbtns">
     <a href="?section=print" style="background:#116329;color:#fff;padding:7px 14px;border-radius:5px;font-weight:700;font-size:13px;text-decoration:none">🖨️ Print Results</a>
     <a href="?logout=1">Logout</a>
@@ -673,15 +676,16 @@ document.getElementById('modal').addEventListener('click',function(e){if(e.targe
 function showLogin($err=false){?>
 <!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rally Hub Admin</title><link rel="icon" type="image/png" href="favicon.png">
-<style>body{background:#0d1117;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:'Segoe UI',sans-serif}
-.box{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:36px 32px;width:340px}
-h2{color:#fff;font-size:20px;margin-bottom:4px}p{color:#8b949e;font-size:13px;margin-bottom:24px}
-input{width:100%;background:#0d1117;border:1px solid #30363d;border-radius:5px;color:#e6edf3;padding:10px 12px;font-size:14px;margin-bottom:14px}
-button{width:100%;background:#1a3a6b;color:#fff;border:none;border-radius:5px;padding:11px;font-size:14px;font-weight:700;cursor:pointer}
-.err{color:#f85149;font-size:13px;margin-bottom:12px}
+<style>body{background:#F0EDE6;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:'Barlow','Segoe UI',sans-serif}
+.box{background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;padding:36px 32px;width:340px;box-shadow:0 10px 30px rgba(0,0,0,.08);text-align:center}
+.box img{height:56px;width:auto;margin-bottom:8px}
+h2{color:#111318;font-size:20px;margin-bottom:4px}p{color:#6B7280;font-size:13px;margin-bottom:24px}
+input{width:100%;background:#fff;border:1px solid rgba(0,0,0,.15);border-radius:8px;color:#1A1D23;padding:10px 12px;font-size:14px;margin-bottom:14px;box-sizing:border-box}
+button{width:100%;background:#D9831E;color:#fff;border:none;border-radius:8px;padding:11px;font-size:14px;font-weight:700;cursor:pointer;text-transform:uppercase;letter-spacing:.05em}
+.err{color:#D7263D;font-size:13px;margin-bottom:12px}
 </style></head><body>
 <div class="box">
-  <h2>🏁 Rally Hub</h2>
+  <img src="uploads/rallyhublogo.png" alt="Rally Hub">
   <p>Results &amp; Penalty Admin</p>
   <?php if($err):?><div class="err">⚠️ Incorrect password</div><?php endif;?>
   <form method="POST">
