@@ -618,6 +618,7 @@ function parsePacket($raw, $devId, $pdo) {
         $din1    = 0;  // Digital Input 1 � SOS/panic button
         $din2    = 0;  // Digital Input 2 � overtake button
         $crashIO = 0;  // Crash detection flag
+        $ignV = null; $movV = null;
 
         if ($isExtended) {
             // Codec 8 Extended: 2-byte IDs, 2-byte counts, extra NX (variable length) group
@@ -632,10 +633,12 @@ function parsePacket($raw, $devId, $pdo) {
                 if ($ioId === 1)   $din1    = $ioVal;
                 if ($ioId === 2)   $din2    = $ioVal;
                 if ($ioId === 247) $crashIO = $ioVal;
+                if ($ioId === 239) $ignV    = $ioVal;   // ignition
+                if ($ioId === 240) $movV    = $ioVal;   // movement
             }
 
             $n2 = u16be($raw, $o); $o += 2;
-            $axX=$axY=$axZ=$batV=$hdopV=$pdopV=null;
+            $axX=$axY=$axZ=$batV=$hdopV=$pdopV=$extV=null;
             for ($j = 0; $j < $n2; $j++) {
                 $ioId  = u16be($raw, $o); $o += 2;
                 $ioVal = u16be($raw, $o); $o += 2;
@@ -644,12 +647,12 @@ function parsePacket($raw, $devId, $pdo) {
                 if ($ioId===18) $axY=$ioS;
                 if ($ioId===19) $axZ=$ioS;
                 if ($ioId===67) $batV=$ioVal;
-                if ($ioId===71) $hdopV=$ioVal;
-                if ($ioId===69) $pdopV=$ioVal;
+                if ($ioId===66)  $extV=$ioVal;          // external (car) voltage, mV
+                if ($ioId===182) $hdopV=$ioVal / 10;    // GNSS HDOP (Teltonika sends x10)
+                if ($ioId===181) $pdopV=$ioVal / 10;    // GNSS PDOP (x10)
                 logMsg("    IO2 id=$ioId val=$ioVal", 'DEBUG');
             }
 
-            $extV=null;
             $n4 = u16be($raw, $o); $o += 2;
             for ($j = 0; $j < $n4; $j++) {
                 $ioId  = u16be($raw, $o); $o += 2;
@@ -688,10 +691,12 @@ function parsePacket($raw, $devId, $pdo) {
                 if ($ioId === 1)   $din1    = $ioVal;
                 if ($ioId === 2)   $din2    = $ioVal;
                 if ($ioId === 247) $crashIO = $ioVal;
+                if ($ioId === 239) $ignV    = $ioVal;   // ignition
+                if ($ioId === 240) $movV    = $ioVal;   // movement
             }
 
             $n2 = ord($raw[$o]); $o++;
-            $axX=$axY=$axZ=$batV=$hdopV=$pdopV=null;
+            $axX=$axY=$axZ=$batV=$hdopV=$pdopV=$extV=null;
             for ($j = 0; $j < $n2; $j++) {
                 $ioId  = ord($raw[$o]); $o++;
                 $ioVal = u16be($raw, $o); $o += 2;
@@ -700,12 +705,12 @@ function parsePacket($raw, $devId, $pdo) {
                 if ($ioId===18) $axY=$ioS;
                 if ($ioId===19) $axZ=$ioS;
                 if ($ioId===67) $batV=$ioVal;
-                if ($ioId===71) $hdopV=$ioVal;
-                if ($ioId===69) $pdopV=$ioVal;
+                if ($ioId===66)  $extV=$ioVal;          // external (car) voltage, mV
+                if ($ioId===182) $hdopV=$ioVal / 10;    // GNSS HDOP (Teltonika sends x10)
+                if ($ioId===181) $pdopV=$ioVal / 10;    // GNSS PDOP (x10)
                 logMsg("    IO2 id=$ioId val=$ioVal", 'DEBUG');
             }
 
-            $extV=null;
             $n4 = ord($raw[$o]); $o++;
             for ($j = 0; $j < $n4; $j++) {
                 $ioId  = ord($raw[$o]); $o++;
@@ -743,8 +748,8 @@ function parsePacket($raw, $devId, $pdo) {
             'battery_voltage'  => $batV ?? null,
             'gnss_hdop'        => $hdopV ?? null,
             'gnss_pdop'        => $pdopV ?? null,
-            'ignition'         => $din1,
-            'movement'         => ($speed > 0) ? 1 : 0,
+            'ignition'         => $ignV,                                  // IO 239 (was wrongly the SOS input DIN1)
+            'movement'         => $movV ?? (($speed > 0) ? 1 : 0),        // IO 240
         ];
 
         if (saveGPSData($devId, $record, $pdo)) {
