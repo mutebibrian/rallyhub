@@ -4,6 +4,6 @@
 // Alternatively set the MANDRILL_API_KEY environment variable (it takes precedence).
 return [
     'mandrill_api_key' => 'md-REPLACE_ME',
-    'from_email'       => 'info@waltsrally.team',
+    'from_email'       => 'info@rally-hub.app',
     'from_name'        => 'Droidcon Uganda',
 ];

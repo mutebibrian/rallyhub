@@ -15,7 +15,7 @@ function rallyhub_mail_config(): array
 
     $cfg = [
         'mandrill_api_key' => '',
-        'from_email'       => 'info@waltsrally.team',
+        'from_email'       => 'info@rally-hub.app',
         'from_name'        => 'Droidcon Uganda',
     ];
     $file = __DIR__ . '/config/mail.php';
