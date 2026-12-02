@@ -53,14 +53,22 @@ define('RAW_LOG_FILE', '/var/www/html/teltonika_raw.log');
 // period" (Teltonika Configurator -> Data Acquisition).
 define('IDLE_TIMEOUT_SEC', 120);
 
+// A new connection must send its IMEI within this many seconds (frees the
+// worker quickly if something connects and says nothing, e.g. a port scan).
+define('HANDSHAKE_TIMEOUT_SEC', 20);
+
+// Most simultaneous tracker connections (one worker process each).
+define('MAX_CLIENTS', 300);
+
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/rh_db.php';
 
 // -------------------------------------------------------
 // LOGGING
 // -------------------------------------------------------
 function logMsg($msg, $type = 'INFO') {
     $line = "[" . date('Y-m-d H:i:s') . "] [$type] $msg" . PHP_EOL;
-    file_put_contents(LOG_FILE, $line, FILE_APPEND);
+    file_put_contents(LOG_FILE, $line, FILE_APPEND | LOCK_EX);
     echo $line;
 }
 
@@ -68,7 +76,7 @@ function logRaw($label, $bytes) {
     $hex = strtoupper(bin2hex($bytes));
     $formatted = implode(' ', str_split($hex, 2));
     $line = "[" . date('H:i:s') . "] $label (" . strlen($bytes) . " bytes): $formatted" . PHP_EOL;
-    file_put_contents(RAW_LOG_FILE, $line, FILE_APPEND);
+    file_put_contents(RAW_LOG_FILE, $line, FILE_APPEND | LOCK_EX);
 }
 
 // -------------------------------------------------------
@@ -784,6 +792,7 @@ function handleClient($sock, $addr, $pdo) {
     if (!$devId) { @socket_write($sock, chr(0x00)); return; }
 
     @socket_write($sock, chr(0x01)); // Accept
+    socket_set_option($sock, SOL_SOCKET, SO_RCVTIMEO, ['sec' => IDLE_TIMEOUT_SEC, 'usec' => 0]);
     logMsg("Accepted IMEI=$imei devId=$devId � keeping connection open for further packets", 'INFO');
 
     // -- Read AVL packets in a loop until the device disconnects or goes
@@ -849,7 +858,7 @@ function handleClient($sock, $addr, $pdo) {
 // -------------------------------------------------------
 function runServer($pdo) {
     logMsg("+---------------------------------------+", 'INFO');
-    logMsg("  Teltonika FMB920 Server - Fix v5        ", 'INFO');
+    logMsg("  Teltonika FMB920 Server - Fix v6 (multi)", 'INFO');
     logMsg("  " . TCP_HOST . ":" . TCP_PORT, 'INFO');
     logMsg("+---------------------------------------+", 'INFO');
     logMsg("Raw hex log: " . RAW_LOG_FILE, 'INFO');
@@ -859,29 +868,73 @@ function runServer($pdo) {
 
     socket_set_option($srv, SOL_SOCKET, SO_REUSEADDR, 1);
     socket_bind($srv, TCP_HOST, TCP_PORT) or die("socket_bind failed\n");
-    socket_listen($srv, 10)               or die("socket_listen failed\n");
+    socket_listen($srv, 128)              or die("socket_listen failed\n");
 
-    logMsg("Listening for connections...", 'INFO');
-    logMsg("NOTE: this server handles ONE device connection at a time. If you " .
-           "ever run more than one tracker simultaneously, this loop needs to " .
-           "move to socket_select()-based multiplexing or forked workers.", 'INFO');
+    // Every tracker connection is served by its own worker process, so all
+    // cars are handled at the same time (FIA 2.2.4: 4 s end-to-end latency).
+    // Before this, one open connection made every other tracker wait.
+    $canFork = function_exists('pcntl_fork') && function_exists('pcntl_waitpid');
+    if ($canFork) {
+        logMsg("Listening - one worker process per tracker connection (max " . MAX_CLIENTS . ")", 'INFO');
+        // The main process keeps no database connection: a worker exiting would
+        // otherwise close the connection it shares with us. Workers open their own.
+        $pdo = null; $GLOBALS['pdo'] = null;
+    } else {
+        logMsg("WARNING: PHP pcntl extension not available - handling ONE connection at a time. " .
+               "Install/enable pcntl for the php CLI so all trackers are served at once.", 'ERROR');
+    }
 
+    $children = [];
     while (true) {
+        if ($canFork) {
+            while (($pid = pcntl_waitpid(-1, $status, WNOHANG)) > 0) unset($children[$pid]);
+        }
+        // Wait up to 1 s for a new connection (lets us reap finished workers regularly)
+        $r = [$srv]; $w = null; $e = null;
+        if (@socket_select($r, $w, $e, 1) < 1) continue;
         $cli = @socket_accept($srv);
-        if ($cli !== false) {
-            // Bound how long we'll block waiting for data on this one
-            // connection, so a dead/idle device can't starve everyone else.
-            socket_set_option($cli, SOL_SOCKET, SO_RCVTIMEO, ['sec' => IDLE_TIMEOUT_SEC, 'usec' => 0]);
-            socket_getpeername($cli, $ip, $port);
-            try {
-                handleClient($cli, "$ip:$port", $pdo);
-            } catch (Throwable $e) {
-                logMsg("Exception: " . $e->getMessage() . " @ " . $e->getFile() . ":" . $e->getLine(), 'ERROR');
-            }
+        if ($cli === false) continue;
+        socket_getpeername($cli, $ip, $port);
+        socket_set_option($cli, SOL_SOCKET, SO_RCVTIMEO, ['sec' => HANDSHAKE_TIMEOUT_SEC, 'usec' => 0]);
+
+        if (!$canFork) {
+            try { handleClient($cli, "$ip:$port", $pdo); }
+            catch (Throwable $ex) { logMsg("Exception: " . $ex->getMessage() . " @ " . $ex->getFile() . ":" . $ex->getLine(), 'ERROR'); }
+            socket_close($cli);
+            continue;
+        }
+
+        if (count($children) >= MAX_CLIENTS) {
+            logMsg("Too many connections (" . count($children) . "), refusing $ip:$port", 'WARNING');
+            socket_close($cli);
+            continue;
+        }
+
+        $pid = pcntl_fork();
+        if ($pid === -1) {                       // fork failed: serve inline rather than drop it
+            logMsg("fork failed - handling $ip:$port inline", 'ERROR');
+            try { handleClient($cli, "$ip:$port", rh_tracker_pdo()); }
+            catch (Throwable $ex) { logMsg("Exception: " . $ex->getMessage(), 'ERROR'); }
+            socket_close($cli);
+        } elseif ($pid === 0) {                  // worker: serve this one tracker, then exit
+            socket_close($srv);
+            try { handleClient($cli, "$ip:$port", rh_tracker_pdo()); }
+            catch (Throwable $ex) { logMsg("Exception: " . $ex->getMessage() . " @ " . $ex->getFile() . ":" . $ex->getLine(), 'ERROR'); }
+            socket_close($cli);
+            exit(0);
+        } else {                                 // main process: keep listening
+            $children[$pid] = time();
             socket_close($cli);
         }
-        usleep(10000);
     }
+}
+
+// Database connection for one worker (same settings as config/database.php).
+function rh_tracker_pdo(): PDO {
+    return rh_new_pdo([
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES   => false,
+    ]);
 }
 
 // Check bcmath is available (needed for timestamp)
