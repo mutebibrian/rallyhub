@@ -720,6 +720,24 @@ function fiaPopulateSelects() {
     if (msgDev) msgDev.innerHTML = '<option value="">Select car…</option>' + devOpts;
 }
 
+// ── Current event + its stages ────────────────────────────────
+function fiaCurrentEventId() {
+    const sel = document.getElementById('eventSelector');
+    if (sel && sel.value) return parseInt(sel.value, 10) || 0;
+    if (typeof currentEventId !== 'undefined' && currentEventId) return parseInt(currentEventId, 10) || 0;
+    if (typeof window.selectedEventId !== 'undefined') return parseInt(window.selectedEventId, 10) || 0;
+    return 0;
+}
+
+function fiaLoadSections() {
+    FIA.eventId = fiaCurrentEventId();
+    if (!FIA.eventId) { FIA.sections = []; fiaPopulateSelects(); return; }
+    fetch('api_sections.php?event_id=' + encodeURIComponent(FIA.eventId), { credentials: 'same-origin' })
+        .then(r => r.json())
+        .then(d => { FIA.sections = Array.isArray(d) ? d : []; fiaPopulateSelects(); })
+        .catch(err => console.error('FIA: could not load stages', err));
+}
+
 // ── Refresh All ────────────────────────────────────────────────
 function fiaRefreshAll() {
     fiaLoadSafetyStatus();
@@ -731,19 +749,11 @@ function fiaRefreshAll() {
 
 // ── Bootstrap ─────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
-    // Try to read event ID from existing app globals
-    if (typeof currentEventId !== 'undefined') FIA.eventId = currentEventId;
-    else if (typeof window.selectedEventId !== 'undefined') FIA.eventId = window.selectedEventId;
-
-    // Load sections from existing app if available
-    if (typeof window.rallySections !== 'undefined') {
-        FIA.sections = window.rallySections;
-    } else {
-        // Fetch from existing endpoint
-        fetch('?ajax=sections', { credentials: 'same-origin' })
-            .then(r => r.json()).then(d => { if (Array.isArray(d)) FIA.sections = d; fiaPopulateSelects(); })
-            .catch(() => {});
-    }
+    // Load the stages for the event chosen in the dashboard's event selector,
+    // and reload them whenever that selection changes.
+    fiaLoadSections();
+    const evSel = document.getElementById('eventSelector');
+    if (evSel) evSel.addEventListener('change', () => { fiaLoadSections(); fiaRefreshAll(); });
 
     // Auto-poll every 15 seconds
     FIA.pollTimer = setInterval(() => {
