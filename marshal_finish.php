@@ -139,9 +139,10 @@ $total       = count($cars);
 <title>Flying Finish Marshal — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#F4F6F9;--card:#FFF;--border:#DDE1EA;--text:#1A1D23;
+  --bg:#F0EDE6;--card:#FFF;--border:rgba(0,0,0,.10);--text:#1A1D23;
   --sub:#6B7280;--accent:#D9831E;--green:#1E7A45;--red:#C0392B;
   --blue:#2563EB;--blue-bg:#EBF1FD;--blue-bdr:#BDD3FE;
   --green-bg:#EAF7EF;--green-bdr:#1E7A45;
@@ -159,12 +160,13 @@ $total       = count($cars);
   color-scheme:dark;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding-bottom:80px;transition:background .2s,color .2s}
+body{font-family:'Barlow',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding-bottom:80px;transition:background .2s,color .2s}
 
 /* Header */
 .hdr{background:var(--hdr);border-bottom:3px solid var(--accent);padding:12px 16px;position:sticky;top:0;z-index:20;box-shadow:0 2px 8px rgba(0,0,0,.06)}
 .hdr-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.hdr-top h1{font-size:1.05rem;font-weight:700}
+.hdr-top h1{font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;display:flex;align-items:center;gap:10px}
+.hdr-top h1 img{height:28px;width:auto}
 .theme-btn{background:none;border:1.5px solid var(--border);border-radius:20px;padding:4px 10px;font-size:.78rem;font-weight:600;cursor:pointer;color:var(--sub);white-space:nowrap}
 .stage-row{display:flex;align-items:center;gap:8px}
 .stage-row label{font-size:.7rem;color:var(--sub);text-transform:uppercase;letter-spacing:.06em;font-weight:600;white-space:nowrap}
@@ -280,8 +282,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 <body>
 <div class="hdr">
   <div class="hdr-top">
-    <h1>🏁 Flying Finish Marshal</h1>
-    <a href="cars.php" style="background:#1E9E5A;color:#fff;border:none;padding:7px 14px;border-radius:8px;font-size:.8rem;font-weight:800;text-decoration:none;margin-right:8px;">⊕ Cars</a><button class="theme-btn" onclick="toggleTheme()" id="themeBtn">🌙 Dark</button>
+    <h1><img src="uploads/rallyhublogo.png" alt="Rally Hub">Flying Finish Marshal</h1>
+    <a href="cars.php" style="background:#1E9E5A;color:#fff;border:none;padding:7px 14px;border-radius:8px;font-size:.8rem;font-weight:800;text-decoration:none;margin-right:8px;">⊕ Cars</a>
   </div>
   <div class="stage-row">
     <label>Stage</label>
@@ -656,7 +658,8 @@ function toggleTheme(){
   document.getElementById('themeBtn').textContent=dark?'🌙 Dark':'☀️ Light';
   try{localStorage.setItem('mtheme',dark?'light':'dark');}catch(e){}
 }
-try{const t=localStorage.getItem('mtheme');if(t){document.documentElement.setAttribute('data-theme',t);document.getElementById('themeBtn').textContent=t==='dark'?'☀️ Light':'🌙 Dark';}}catch(e){}
+// Always light theme; clear any earlier dark-mode choice.
+try{localStorage.removeItem('mtheme');}catch(e){}
 </script>
 </body>
 </html>
