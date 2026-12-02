@@ -87,7 +87,7 @@ function fmtMins($m) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Devices — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
+    <title>Devices â€” Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -343,7 +343,7 @@ function fmtMins($m) {
                     <div class="device-avatar <?= $isOnline ? '' : 'offline' ?>"><?= $initial ?></div>
                     <div>
                         <div class="device-driver"><?= htmlspecialchars($d['driver_name']) ?></div>
-                        <div class="device-vehicle"><?= htmlspecialchars($d['vehicle_name'] ?: '—') ?></div>
+                        <div class="device-vehicle"><?= htmlspecialchars($d['vehicle_name'] ?: 'â€”') ?></div>
                     </div>
                     <span class="online-badge <?= $isOnline ? 'online' : 'offline' ?>">
                         <span class="online-dot"></span>

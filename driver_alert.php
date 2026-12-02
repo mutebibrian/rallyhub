@@ -1,6 +1,6 @@
 <?php
 /**
- * driver_alert.php � Rally Hub
+ * driver_alert.php — Rally Hub
  * Receives alert POSTs from driver_panel.php and writes them to the alerts table.
  * Called by the driver's phone browser, not by the GPS tracker.
  */
@@ -50,7 +50,7 @@ $recent = $pdo->prepare("
 ");
 $recent->execute([$deviceId, $type]);
 if ($recent->fetch()) {
-    echo json_encode(['success' => true, 'note' => 'Rate limited � already sent recently']);
+    echo json_encode(['success' => true, 'note' => 'Rate limited — already sent recently']);
     exit;
 }
 
@@ -66,13 +66,13 @@ try {
 }
 
 if ($type === 'sos') {
-    $msg = "?? SOS from $who$car � driver panel button pressed";
+    $msg = "🆘 SOS from $who$car — driver panel button pressed";
 } elseif ($type === 'danger') {
-    $msg = "?? DANGER reported by $who$car � hazard ahead";
+    $msg = "⚠️ DANGER reported by $who$car — hazard ahead";
 } elseif ($type === 'ok') {
-    $msg = "? OK / ALL CLEAR from $who$car";
+    $msg = "✅ OK / ALL CLEAR from $who$car";
 } else {
-    $msg = "? OVERTAKE REQUEST � $who$car";
+    $msg = "⏩ OVERTAKE REQUEST — $who$car";
 }
 
 // Ensure 'overtake' is in the enum (self-healing, same pattern as SOS)

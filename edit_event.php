@@ -248,9 +248,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                                     <i class="fas fa-info-circle text-primary"></i>
                                 </span>
                                 <select name="status" class="form-select border-start-0">
-                                    <option value="upcoming" <?= ($event['status'] == 'upcoming') ? 'selected' : '' ?>>?? Upcoming</option>
-                                    <option value="active" <?= ($event['status'] == 'active') ? 'selected' : '' ?>>?? Active</option>
-                                    <option value="completed" <?= ($event['status'] == 'completed') ? 'selected' : '' ?>>?? Completed</option>
+                                    <option value="upcoming" <?= ($event['status'] == 'upcoming') ? 'selected' : '' ?>>📅 Upcoming</option>
+                                    <option value="active" <?= ($event['status'] == 'active') ? 'selected' : '' ?>>🟢 Active</option>
+                                    <option value="completed" <?= ($event['status'] == 'completed') ? 'selected' : '' ?>>🏁 Completed</option>
                                 </select>
                             </div>
                         </div>
@@ -281,7 +281,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 function deleteEvent(id) {
-    if (confirm('?? WARNING: This will permanently delete this event and ALL associated sections and times!\n\nThis action cannot be undone.\n\nAre you absolutely sure?')) {
+    if (confirm('⚠️ WARNING: This will permanently delete this event and ALL associated sections and times!\n\nThis action cannot be undone.\n\nAre you absolutely sure?')) {
         window.location.href = 'events.php?delete=' + id;
     }
 }

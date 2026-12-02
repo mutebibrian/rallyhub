@@ -422,8 +422,8 @@ $defaultLng = $section['start_lng'] ?? 32.6488;
                             <h6><i class="fas fa-flag text-success"></i> START ZONE</h6>
                             
                             <div class="method-selector" id="startMethodSelector">
-                                <div class="method-btn active" onclick="setStartMethod('map')">?? Pin on Map</div>
-                                <div class="method-btn" onclick="setStartMethod('manual')">?? Manual Entry</div>
+                                <div class="method-btn active" onclick="setStartMethod('map')">📍 Pin on Map</div>
+                                <div class="method-btn" onclick="setStartMethod('manual')">⌨️ Manual Entry</div>
                             </div>
                             
                             <div id="startMapMode">
@@ -459,8 +459,8 @@ $defaultLng = $section['start_lng'] ?? 32.6488;
                             <h6><i class="fas fa-flag-checkered text-danger"></i> FINISH ZONE</h6>
                             
                             <div class="method-selector" id="finishMethodSelector">
-                                <div class="method-btn active" onclick="setFinishMethod('map')">?? Pin on Map</div>
-                                <div class="method-btn" onclick="setFinishMethod('manual')">?? Manual Entry</div>
+                                <div class="method-btn active" onclick="setFinishMethod('map')">📍 Pin on Map</div>
+                                <div class="method-btn" onclick="setFinishMethod('manual')">⌨️ Manual Entry</div>
                             </div>
                             
                             <div id="finishMapMode">
@@ -654,7 +654,7 @@ function initMap() {
     const endLng = <?= $section['end_lng'] ?? $defaultLng ?>;
     
     map = L.map('map').setView([startLat, startLng], 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '� OpenStreetMap' }).addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
     
     map.on('click', function(e) {
         if (isDrawingRoute) addRoutePoint(e.latlng);
@@ -750,11 +750,11 @@ function setFinishMethod(method) {
 }
 
 function setStartMode() {
-    document.getElementById('instructionText').innerHTML = '?? Click and drag the START marker to move it';
+    document.getElementById('instructionText').innerHTML = '🟢 Click and drag the START marker to move it';
 }
 
 function setFinishMode() {
-    document.getElementById('instructionText').innerHTML = '?? Click and drag the FINISH marker to move it';
+    document.getElementById('instructionText').innerHTML = '🏁 Click and drag the FINISH marker to move it';
 }
 
 function toggleDrawMode() {
@@ -763,18 +763,18 @@ function toggleDrawMode() {
         return;
     }
     isDrawingRoute = true;
-    document.getElementById('instructionText').innerHTML = '?? Click along the road to trace the actual route. Click "Finish Route" when done.';
+    document.getElementById('instructionText').innerHTML = '✏️ Click along the road to trace the actual route. Click "Finish Route" when done.';
 }
 
 function addRoutePoint(latlng) {
     routePoints.push(latlng);
     updateRouteDisplay();
-    document.getElementById('instructionText').innerHTML = `?? Route point ${routePoints.length} added. Continue clicking.`;
+    document.getElementById('instructionText').innerHTML = `📍 Route point ${routePoints.length} added. Continue clicking.`;
 }
 
 function finishDrawing() {
     isDrawingRoute = false;
-    document.getElementById('instructionText').innerHTML = '? Route drawing complete. Save the changes when ready.';
+    document.getElementById('instructionText').innerHTML = '✅ Route drawing complete. Save the changes when ready.';
     alert(`Route saved with ${routePoints.length} points!`);
 }
 
@@ -863,7 +863,7 @@ function clearRoute() {
 }
 
 function deleteSection(id) {
-    if (confirm('?? WARNING: This will permanently delete this section and ALL associated times!\n\nThis action cannot be undone.\n\nAre you absolutely sure?')) {
+    if (confirm('⚠️ WARNING: This will permanently delete this section and ALL associated times!\n\nThis action cannot be undone.\n\nAre you absolutely sure?')) {
         window.location.href = 'sections.php?delete=' + id;
     }
 }

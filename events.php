@@ -76,7 +76,7 @@ $statusColors = ['upcoming'=>'amber','active'=>'green','completed'=>'mist','canc
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Events — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
+    <title>Events â€” Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -252,7 +252,7 @@ $statusColors = ['upcoming'=>'amber','active'=>'green','completed'=>'mist','canc
                         <label class="form-label-hub">Description / Notes</label>
                         <input type="text" name="description" class="form-control-hub"
                             value="<?= htmlspecialchars($editing['description'] ?? '') ?>"
-                            placeholder="Route info, special notes…">
+                            placeholder="Route info, special notesâ€¦">
                     </div>
                 </div>
                 <div class="d-flex gap-3 align-items-center mt-4">
@@ -282,7 +282,7 @@ $statusColors = ['upcoming'=>'amber','active'=>'green','completed'=>'mist','canc
             <?php foreach ($events as $ev):
                 $sc     = $statusColors[$ev['status']] ?? 'mist';
                 $sl     = $statusLabels[$ev['status']] ?? ucfirst($ev['status']);
-                $dateStr = $ev['event_date'] ? date('d M Y', strtotime($ev['event_date'])) : '—';
+                $dateStr = $ev['event_date'] ? date('d M Y', strtotime($ev['event_date'])) : 'â€”';
             ?>
             <div class="event-card">
                 <div class="event-card-top <?= $sc ?>"></div>
@@ -294,7 +294,7 @@ $statusColors = ['upcoming'=>'amber','active'=>'green','completed'=>'mist','canc
                         <div class="event-meta-row"><i class="fas fa-map-marker-alt"></i><?= htmlspecialchars($ev['location']) ?></div>
                         <?php endif; ?>
                         <?php if ($ev['description']): ?>
-                        <div class="event-meta-row"><i class="fas fa-info-circle"></i><?= htmlspecialchars(mb_strimwidth($ev['description'],0,60,'…')) ?></div>
+                        <div class="event-meta-row"><i class="fas fa-info-circle"></i><?= htmlspecialchars(mb_strimwidth($ev['description'],0,60,'â€¦')) ?></div>
                         <?php endif; ?>
                         <div class="event-meta-row" style="margin-top:2px;">
                             <span class="status-pill status-<?= $sc ?>"><?= $sl ?></span>
@@ -306,7 +306,7 @@ $statusColors = ['upcoming'=>'amber','active'=>'green','completed'=>'mist','canc
                             <div class="event-stat-lbl">Stages</div>
                         </div>
                         <div class="event-stat">
-                            <div class="event-stat-val"><?= $dateStr !== '—' ? date('Y', strtotime($ev['event_date'])) : '—' ?></div>
+                            <div class="event-stat-val"><?= $dateStr !== 'â€”' ? date('Y', strtotime($ev['event_date'])) : 'â€”' ?></div>
                             <div class="event-stat-lbl">Year</div>
                         </div>
                         <div class="event-stat">

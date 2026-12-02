@@ -47,7 +47,7 @@ if($sections){
         $results[$sid][$did]=$r;
     }
 
-    // -- 2. MANUAL backup — only fills gaps where auto has no entry ----------
+    // -- 2. MANUAL backup â€” only fills gaps where auto has no entry ----------
     $manRes=$pdo->prepare("
         SELECT r.*, r.time_seconds, r.penalty_seconds, r.status,
                d.driver_name, d.co_driver, d.car_number, d.class,
@@ -65,7 +65,7 @@ if($sections){
         }
     }
 
-    // -- 3. RallyHub Live marshal times (rhl_ff_times) — fills remaining gaps --
+    // -- 3. RallyHub Live marshal times (rhl_ff_times) â€” fills remaining gaps --
     $rhlRes=$pdo->prepare("
         SELECT rs.id                AS section_id,
                d.id                AS device_id,
@@ -240,7 +240,7 @@ if($selSection && $selSec){
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>
 :root{
-  /* brand — unchanged */
+  /* brand â€” unchanged */
   --green:#78BE20;
   --green-ink:#4a7a00;      /* accessible green for text-on-white */
   --green-soft:#eef7df;     /* row hover tint */

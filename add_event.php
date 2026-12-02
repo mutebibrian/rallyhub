@@ -1,7 +1,7 @@
 <?php
 session_start();
 if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
-// TEMPORARY DEBUG — remove these two lines once "can't add event" is solved.
+// TEMPORARY DEBUG â€” remove these two lines once "can't add event" is solved.
 // They turn any hidden PHP error into visible text instead of a blank page.
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         try {
             // FIX: your rally_events table didn't have a description column,
             // even though this form (and the INSERT below) has always
-            // expected one — that's exactly what threw "Unknown column
+            // expected one â€” that's exactly what threw "Unknown column
             // 'description'". Same self-healing pattern already used in
             // add_section.php for route_waypoints: check, then add it if
             // it's missing, so this can't silently break again.
