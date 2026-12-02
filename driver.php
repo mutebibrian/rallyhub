@@ -177,6 +177,10 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
         ");
         $alerts = $alertsStmt->fetchAll(PDO::FETCH_ASSOC);
 
+        require_once __DIR__ . '/rh_vehicle_state.php';
+        $st = rh_vehicle_states($pdo, array_column($vehicles, 'speed', 'id'));
+        foreach ($vehicles as &$vv) { $vv['state'] = $st[$vv['id']] ?? 'transport_stopped'; }
+        unset($vv);
         echo json_encode([
             'success' => true,
             'vehicles' => $vehicles,
@@ -905,8 +909,8 @@ function formatTime(seconds) {
 // ============================================================
 // CAR ICON — top-down rally car (assets/rally-car-icon.js), turns with the heading
 // ============================================================
-function createCarIcon(carNumber, angle) {
-    return rallyCarMapIcon(carNumber || '', angle || 0);
+function createCarIcon(carNumber, angle, state) {
+    return rallyCarMapIcon(carNumber || '', angle || 0, rallyCarStateColour(state));   // FIA table 2-6 colours
 }
 
 // No Google Directions API needed — OSRM is free, needs no key,
@@ -1053,10 +1057,10 @@ function displaySections(sections) {
 }
 
 
-function updateCarMarker(lat, lng, speed, carNum, angle) {
+function updateCarMarker(lat, lng, speed, carNum, angle, state) {
     if (!map) return;
     const newPos = { lat: parseFloat(lat), lng: parseFloat(lng) };
-    const icon = createCarIcon(carNum, angle);
+    const icon = createCarIcon(carNum, angle, state);
     
     if (carMarker) {
         carMarker.setPosition(newPos);
@@ -1165,7 +1169,7 @@ function fetchAndUpdate() {
                 const v = vehicles[0];
                 let lat = parseFloat(v.latitude), lng = parseFloat(v.longitude), speed = parseFloat(v.speed) || 0;
                 if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
-                    updateCarMarker(lat, lng, speed, v.car_number, parseFloat(v.angle) || 0);
+                    updateCarMarker(lat, lng, speed, v.car_number, parseFloat(v.angle) || 0, v.state);
                     if (firstLoad && map) { map.setCenter({ lat: lat, lng: lng }); map.setZoom(14); firstLoad = false; }
                 }
             } else {

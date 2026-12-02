@@ -1676,6 +1676,7 @@ try {
             </div>
             <div style="position:relative;">
                 <div id="map"></div>
+                <div id="vehicleLegend" title="Vehicle icon colours (FIA table 2-6)" style="position:absolute;left:10px;bottom:10px;z-index:5;display:flex;flex-wrap:wrap;gap:6px 12px;max-width:calc(100% - 20px);background:rgba(255,255,255,.95);border:1px solid rgba(0,0,0,.1);border-radius:8px;padding:6px 10px;font:600 11px Barlow,system-ui,sans-serif;color:#1A1D23;box-shadow:0 2px 8px rgba(0,0,0,.12)"></div>
 
                 <div class="speed-badge">
                     <i class="fas fa-tachometer-alt"></i>
@@ -1910,8 +1911,9 @@ function formatTime(seconds) {
 // ============================================================
 // CAR ICON — top-down rally car (assets/rally-car-icon.js), turns with the heading
 // ============================================================
-function createCarIcon(carNumber, driverName, angle) {
-    return rallyCarMapIcon(carNumber, angle || 0);
+// Colour = vehicle state per FIA table 2-6 (white/grey transport, black/yellow stage, green OK, red SOS)
+function createCarIcon(carNumber, driverName, angle, state) {
+    return rallyCarMapIcon(carNumber, angle || 0, rallyCarStateColour(state));
 }
 
 function getCarLabel(carNumber) {
@@ -2080,12 +2082,12 @@ function animateMarker(marker, fromPos, toPos, duration) {
     requestAnimationFrame(step);
 }
 
-function updateCarMarker(devId, lat, lng, speed, carNum, driverNm, angle) {
+function updateCarMarker(devId, lat, lng, speed, carNum, driverNm, angle, state) {
     if (!map) return;
     const newPos = { lat: parseFloat(lat), lng: parseFloat(lng) };
     carNum = carNum || '44';
     driverNm = driverNm || 'Driver';
-    const icon = createCarIcon(carNum, driverNm, angle || 0);
+    const icon = createCarIcon(carNum, driverNm, angle || 0, state);
 
     if (carMarkers[devId]) {
         const fromPos = carMarkerPositions[devId] || newPos;
@@ -2193,7 +2195,7 @@ function fetchAndUpdate() {
                     let carNum = v.car_number || (idx === 0 ? '44' : String(45+idx));
                     let driverNm = v.driver_name || 'Driver';
                     if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
-                        updateCarMarker(devId, lat, lng, speed, carNum, driverNm, parseFloat(v.angle)||0);
+                        updateCarMarker(devId, lat, lng, speed, carNum, driverNm, parseFloat(v.angle)||0, v.state);
                         if (firstLoad && idx === 0 && map) { map.setCenter({ lat: lat, lng: lng }); map.setZoom(14); firstLoad = false; }
                     }
                 });
@@ -2264,6 +2266,7 @@ function initMap() {
 }
 
 $(document).ready(function() {
+    if (window.rallyCarLegend) rallyCarLegend(document.getElementById('vehicleLegend'));
     let _currentStageId = null;
     // Seed with the PHP-rendered event id so first load is correct
     if (!currentEventId) currentEventId = $('#eventSelector').val() || '';

@@ -11,4 +11,8 @@ foreach($rows as $r){
     $r['last_seen_human']=$sec<60?$sec.'s ago':floor($sec/60).'m ago';
     if($sec<=120){$r['status']='online';$vehicles[]=$r;}else{$r['status']='offline';$offline[]=$r;}
 }
+require_once __DIR__ . '/rh_vehicle_state.php';
+$st = rh_vehicle_states($pdo, array_column($vehicles, 'speed', 'device_id'));
+foreach ($vehicles as &$v) $v['state'] = $st[$v['device_id']] ?? 'transport_stopped';
+unset($v);
 echo json_encode(['success'=>true,'vehicles'=>$vehicles,'offline'=>$offline,'alerts'=>[],'sections'=>[],'stats'=>['online_vehicles'=>count($vehicles),'completed_sections'=>0,'fastest_time'=>null]]);
