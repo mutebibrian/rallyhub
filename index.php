@@ -2,7 +2,7 @@
 require_once __DIR__ . '/fia_auth.php';
 $_fia_is_ajax = isset($_GET['ajax']) || isset($_GET['event_id']);
 if (!fia_logged_in() && !$_fia_is_ajax) {
-    echo '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rally Control</title></head><body style="margin:0;background:#1a1a2e">';
+    echo '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rally Hub</title></head><body style="margin:0;background:#1a1a2e">';
     echo fia_login_form();
     echo '</body></html>';
     exit;

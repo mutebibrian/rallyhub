@@ -9,3 +9,4 @@ vendor/
 *.save
 config/database.php
 config/database.php.bak*
+config/mail.php

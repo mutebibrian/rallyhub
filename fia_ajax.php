@@ -26,11 +26,13 @@
  */
 
 require_once __DIR__ . '/fia_auth.php';
+require_once __DIR__ . '/race_control_schema.php';
 
 header('Content-Type: application/json');
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 $pdo    = fia_db();
+rc_ensure_red_flags($pdo);
 
 function json_ok($data = []) { echo json_encode(['ok' => true] + $data); exit; }
 function json_err($msg)       { echo json_encode(['ok' => false, 'error' => $msg]); exit; }
@@ -101,20 +103,40 @@ require_session();
 
 // GET safety status of all devices
 if ($action === 'get_safety_status') {
-    $event_id = (int)($_GET['event_id'] ?? 0);
-    $stmt = $pdo->prepare("
-        SELECT d.id, d.device_name, d.car_number, d.driver_name,
-               d.safety_status, d.safety_updated_at, d.vehicle_mode,
-               g.timestamp AS last_seen, g.latitude AS last_lat, g.longitude AS last_lon,
-               g.speed_kph AS last_speed,
-               TIMESTAMPDIFF(SECOND, g.timestamp, NOW()) AS seconds_silent
-        FROM devices d
-        LEFT JOIN gps_data g ON g.device_id = d.id
-            AND g.id = (SELECT MAX(g2.id) FROM gps_data g2 WHERE g2.device_id = d.id)
-        ORDER BY d.car_number
-    ");
-    $stmt->execute();
-    $vehicles = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    // Build the query from the columns that actually exist: installs differ
+    // (e.g. gps_data has `speed`/`created_at`, not `speed_kph`/`timestamp`).
+    $cols = function (string $table) use ($pdo): array {
+        $st = $pdo->prepare("SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?");
+        $st->execute([$table]);
+        return $st->fetchAll(PDO::FETCH_COLUMN);
+    };
+    $dc = $cols('devices');
+    $gc = $cols('gps_data');
+    $pick = fn(array $have, array $opts) => current(array_intersect($opts, $have)) ?: null;
+
+    $sel = ['d.id', 'd.car_number'];
+    foreach (['driver_name', 'safety_status', 'safety_updated_at', 'vehicle_mode'] as $c) {
+        $sel[] = in_array($c, $dc, true) ? "d.`$c`" : "NULL AS `$c`";
+    }
+    $name = $pick($dc, ['device_name', 'vehicle_name', 'name']);
+    $sel[] = $name ? "d.`$name` AS device_name" : "NULL AS device_name";
+
+    $join = '';
+    if ($gc) {
+        $ts  = $pick($gc, ['timestamp', 'created_at', 'recorded_at']);
+        $spd = $pick($gc, ['speed_kph', 'speed']);
+        $sel[] = $ts  ? "g.`$ts` AS last_seen" : "NULL AS last_seen";
+        $sel[] = "g.latitude AS last_lat";
+        $sel[] = "g.longitude AS last_lon";
+        $sel[] = $spd ? "g.`$spd` AS last_speed" : "NULL AS last_speed";
+        $sel[] = $ts  ? "TIMESTAMPDIFF(SECOND, g.`$ts`, NOW()) AS seconds_silent" : "NULL AS seconds_silent";
+        $join = "LEFT JOIN gps_data g ON g.device_id = d.id
+                 AND g.id = (SELECT MAX(g2.id) FROM gps_data g2 WHERE g2.device_id = d.id)";
+    }
+    $sql = "SELECT " . implode(', ', $sel) . " FROM devices d $join
+            ORDER BY CAST(d.car_number AS UNSIGNED), d.car_number";
+    $vehicles = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
     json_ok(['vehicles' => $vehicles]);
 }
 
@@ -149,24 +171,41 @@ if ($action === 'issue_red_flag') {
 
     if (!$event_id || !$section_id) json_err('event_id and section_id required');
 
-    // Insert red flag
-    $stmt = $pdo->prepare("INSERT INTO red_flags (event_id, section_id, distance_km, issued_by) VALUES (?,?,?,?)");
-    $stmt->execute([$event_id, $section_id, $distance_km, $user_id]);
+    $sec = $pdo->prepare("SELECT section_name FROM rally_sections WHERE id=?");
+    $sec->execute([$section_id]);
+    $section_name = $sec->fetchColumn();
+    if ($section_name === false) json_err('Unknown section');
+
+    // Insert red flag (shared table: also shows on the Red Flags page)
+    $stmt = $pdo->prepare("INSERT INTO red_flags
+        (car_number, stage_name, incident_time, location, description, severity, status, reported_by,
+         event_id, section_id, distance_km, issued_by, issued_at)
+        VALUES ('ALL', ?, NOW(), ?, 'Stage red flag issued from Race Control', 'red', 'active', ?,
+                ?, ?, ?, ?, NOW())");
+    $stmt->execute([$section_name, sprintf('%.1f km', $distance_km), fia_user()['full_name'] ?? 'Race Control',
+                    $event_id, $section_id, $distance_km, $user_id]);
     $flag_id = $pdo->lastInsertId();
 
-    // Find vehicles currently on this stage — create ack records
-    $vehicles = $pdo->query("SELECT id FROM devices WHERE status='active'")->fetchAll(PDO::FETCH_COLUMN);
+    // Notify the cars currently running this stage; if none are known, notify every active car.
+    $onStage = $pdo->prepare("SELECT DISTINCT device_id FROM active_section_runs WHERE section_id=? AND status='in_progress'");
+    try { $onStage->execute([$section_id]); $vehicles = $onStage->fetchAll(PDO::FETCH_COLUMN); }
+    catch (PDOException $e) { $vehicles = []; }
+    $target = 'stage';
+    if (!$vehicles) {
+        $vehicles = $pdo->query("SELECT id FROM devices WHERE status='active'")->fetchAll(PDO::FETCH_COLUMN);
+        $target = 'all_active';
+    }
     $ins = $pdo->prepare("INSERT IGNORE INTO red_flag_acks (red_flag_id, device_id) VALUES (?,?)");
     foreach ($vehicles as $vid) $ins->execute([$flag_id, $vid]);
 
-    json_ok(['red_flag_id' => $flag_id, 'vehicles_notified' => count($vehicles)]);
+    json_ok(['red_flag_id' => $flag_id, 'vehicles_notified' => count($vehicles), 'target' => $target]);
 }
 
 if ($action === 'cancel_red_flag') {
     require_coc();
     $flag_id = (int)($_POST['red_flag_id'] ?? 0);
     $user_id = fia_user()['id'];
-    $pdo->prepare("UPDATE red_flags SET active=0, deactivated_by=?, deactivated_at=NOW() WHERE id=? AND active=1")
+    $pdo->prepare("UPDATE red_flags SET status='cleared', cleared_at=NOW(), deactivated_by=?, deactivated_at=NOW() WHERE id=? AND status='active'")
         ->execute([$user_id, $flag_id]);
     json_ok(['red_flag_id' => $flag_id]);
 }
@@ -174,13 +213,19 @@ if ($action === 'cancel_red_flag') {
 if ($action === 'get_red_flags') {
     $event_id = (int)($_GET['event_id'] ?? 0);
     $stmt = $pdo->prepare("
-        SELECT rf.*, u.full_name AS issued_by_name,
-               s.section_name, s.section_code
+        SELECT rf.*,
+               (rf.status = 'active') AS active,
+               COALESCE(rf.issued_at, rf.incident_time) AS issued_at,
+               COALESCE(u.full_name, rf.reported_by, '') AS issued_by_name,
+               COALESCE(s.section_name,
+                        CONCAT('Car #', rf.car_number, ' – ', rf.stage_name)) AS section_name,
+               s.section_code
         FROM red_flags rf
-        JOIN fia_users u ON u.id = rf.issued_by
-        JOIN rally_sections s ON s.id = rf.section_id
+        LEFT JOIN fia_users u ON u.id = rf.issued_by
+        LEFT JOIN rally_sections s ON s.id = rf.section_id
         WHERE rf.event_id = ?
-        ORDER BY rf.issued_at DESC
+           OR (rf.event_id IS NULL AND rf.status = 'active')  -- incidents logged on the Red Flags page
+        ORDER BY COALESCE(rf.issued_at, rf.incident_time) DESC
     ");
     $stmt->execute([$event_id]);
     $flags = $stmt->fetchAll(PDO::FETCH_ASSOC);

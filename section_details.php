@@ -15,7 +15,7 @@ $stmt2->execute([$id]);$times=$stmt2->fetchAll(PDO::FETCH_ASSOC);
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title><?=htmlspecialchars($sec["section_name"])?> - Walts Rally</title>
+<title><?=htmlspecialchars($sec["section_name"])?> - Rally Hub</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css"/>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -40,7 +40,7 @@ body{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh
 <body>
 <nav class="navbar navbar-expand-lg">
 <div class="container-fluid">
-<a class="navbar-brand" href="index.php"><i class="fas fa-flag-checkered"></i> WALTS RALLY TEAM</a>
+<a class="navbar-brand" href="index.php"><i class="fas fa-flag-checkered"></i> RALLY HUB</a>
 <div class="navbar-nav ms-auto">
 <a class="nav-link" href="index.php">Dashboard</a>
 <a class="nav-link active" href="sections.php">Sections</a>

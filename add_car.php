@@ -76,7 +76,7 @@ $classes = ['RC1','RC2','RC3','RC4','RC5','NAT1','NAT2','NAT3','Club1','Club2'];
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= $editing ? 'Edit' : 'Add' ?> Car — Walts Rally Team</title>
+    <title><?= $editing ? 'Edit' : 'Add' ?> Car — Rally Hub</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
@@ -112,7 +112,7 @@ $classes = ['RC1','RC2','RC3','RC4','RC5','NAT1','NAT2','NAT3','Club1','Club2'];
 </head>
 <body>
 <nav class="main-nav">
-    <div class="logo"><i class="fas fa-flag-checkered"></i> WALTS RALLY</div>
+    <div class="logo"><i class="fas fa-flag-checkered"></i> RALLY HUB</div>
     <div class="nav-links">
         <a href="index.php">Dashboard</a>
         <a href="cars.php" class="active">Cars/Crews</a>

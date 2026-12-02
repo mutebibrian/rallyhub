@@ -492,6 +492,7 @@ function fiaLoadSafetyStatus() {
     fiaAjax({ action: 'get_safety_status', event_id: FIA.eventId }, data => {
         if (!data.ok) return;
         FIA.devices = data.vehicles || [];
+        fiaPopulateSelects();   // keep the Messages car list in sync
 
         const list = document.getElementById('fiaVehicleList');
         if (!FIA.devices.length) { list.innerHTML = '<div class="fia-info">No vehicles found.</div>'; return; }
@@ -563,7 +564,7 @@ function fiaLoadRedFlags() {
         const activeFlags = flags.filter(f => f.active == 1);
 
         if (activeFlags.length) {
-            rfBannerText.textContent = activeFlags.map(f => `${f.section_name} (${parseFloat(f.distance_km).toFixed(1)} km)`).join(', ');
+            rfBannerText.textContent = activeFlags.map(f => f.distance_km != null ? `${f.section_name} (${parseFloat(f.distance_km).toFixed(1)} km)` : f.section_name).join(', ');
             rfBanner.hidden = false;
         } else {
             rfBanner.hidden = true;
@@ -582,7 +583,7 @@ function fiaLoadRedFlags() {
                 `<button class="fia-btn fia-btn-sm" style="background:#555;margin-top:6px" onclick="fiaCancelRedFlag(${f.id})">Cancel Flag</button>` : '';
 
             return `<div class="fia-redflag-card ${f.active==1?'':'cancelled'}">
-                <div class="fia-redflag-title">🚩 ${f.section_name} — ${parseFloat(f.distance_km).toFixed(1)} km</div>
+                <div class="fia-redflag-title">🚩 ${f.section_name}${f.distance_km != null ? ' — ' + parseFloat(f.distance_km).toFixed(1) + ' km' : ''}</div>
                 <div class="fia-redflag-meta">
                     By: ${f.issued_by_name} at ${fiaFormatTime(f.issued_at)}
                     ${f.active!=1 ? ' — <em>Cancelled</em>' : ''}
@@ -720,6 +721,24 @@ function fiaPopulateSelects() {
     if (msgDev) msgDev.innerHTML = '<option value="">Select car…</option>' + devOpts;
 }
 
+// ── Current event + its stages ────────────────────────────────
+function fiaCurrentEventId() {
+    const sel = document.getElementById('eventSelector');
+    if (sel && sel.value) return parseInt(sel.value, 10) || 0;
+    if (typeof currentEventId !== 'undefined' && currentEventId) return parseInt(currentEventId, 10) || 0;
+    if (typeof window.selectedEventId !== 'undefined') return parseInt(window.selectedEventId, 10) || 0;
+    return 0;
+}
+
+function fiaLoadSections() {
+    FIA.eventId = fiaCurrentEventId();
+    if (!FIA.eventId) { FIA.sections = []; fiaPopulateSelects(); return; }
+    fetch('api_sections.php?event_id=' + encodeURIComponent(FIA.eventId), { credentials: 'same-origin' })
+        .then(r => r.json())
+        .then(d => { FIA.sections = Array.isArray(d) ? d : []; fiaPopulateSelects(); })
+        .catch(err => console.error('FIA: could not load stages', err));
+}
+
 // ── Refresh All ────────────────────────────────────────────────
 function fiaRefreshAll() {
     fiaLoadSafetyStatus();
@@ -731,19 +750,11 @@ function fiaRefreshAll() {
 
 // ── Bootstrap ─────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
-    // Try to read event ID from existing app globals
-    if (typeof currentEventId !== 'undefined') FIA.eventId = currentEventId;
-    else if (typeof window.selectedEventId !== 'undefined') FIA.eventId = window.selectedEventId;
-
-    // Load sections from existing app if available
-    if (typeof window.rallySections !== 'undefined') {
-        FIA.sections = window.rallySections;
-    } else {
-        // Fetch from existing endpoint
-        fetch('?ajax=sections', { credentials: 'same-origin' })
-            .then(r => r.json()).then(d => { if (Array.isArray(d)) FIA.sections = d; fiaPopulateSelects(); })
-            .catch(() => {});
-    }
+    // Load the stages for the event chosen in the dashboard's event selector,
+    // and reload them whenever that selection changes.
+    fiaLoadSections();
+    const evSel = document.getElementById('eventSelector');
+    if (evSel) evSel.addEventListener('change', () => { fiaLoadSections(); fiaRefreshAll(); });
 
     // Auto-poll every 15 seconds
     FIA.pollTimer = setInterval(() => {

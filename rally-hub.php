@@ -1056,16 +1056,16 @@ if (!is_array($stages) || empty($stages)) {
         <p><em>"When that car flies past at 180 km/h, 2 meters from your feet… you'll understand why we love this sport."</em></p>
         <p style="margin-top: 1rem;"><strong>🏁 BE PATIENT. BE PREPARED. BE RESPECTFUL. HAVE FUN! 🏁</strong></p>
         <p style="font-size:0.7rem; margin-top:0.5rem;">
-        #WaltsRallyTeam
+        #RallyHub
         <?php
         if ($selected_rally_key == 'greater_masaka_2026') {
             echo '#GreaterMasakaRally';
         } elseif ($selected_rally_key == 'kcb_soroti_2026') {
             echo '#SorotiRally #KCBNationalRallyChampionship';
         } elseif ($is_rwenzori) {
-            echo '#RwenzoriRally #KCB5 #NRC5 #WaltsRallyTeam';
+            echo '#RwenzoriRally #KCB5 #NRC5 #RallyHub';
         } elseif ($selected_rally_key == 'kcb_gulu_2026') {
-            echo '#GuluRally #KCBNRC6 #NRC6 #WaltsRallyTeam';
+            echo '#GuluRally #KCBNRC6 #NRC6 #RallyHub';
         } else {
             echo '#PearlOfAfricaRally';
         }
@@ -1083,7 +1083,7 @@ if (!is_array($stages) || empty($stages)) {
 </div>
 
 <footer>
-    <p>© <?php echo date('Y'); ?> Walts Rally Team | All Rights Reserved | Install this app on your home screen for better experience</p>
+    <p>© <?php echo date('Y'); ?> Rally Hub | All Rights Reserved | Install this app on your home screen for better experience</p>
 </footer>
 
     <button class="notif-btn" id="notifToggle" title="Enable stage reminders">

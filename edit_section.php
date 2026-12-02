@@ -150,7 +150,7 @@ $defaultLng = $section['start_lng'] ?? 32.6488;
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-    <title>Edit Section - Walts Rally Team</title>
+    <title>Edit Section - Rally Hub</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -333,7 +333,7 @@ $defaultLng = $section['start_lng'] ?? 32.6488;
 
 <nav class="navbar navbar-expand-lg">
     <div class="container-fluid">
-        <a class="navbar-brand" href="index.php"><i class="fas fa-flag-checkered"></i> WALTS RALLY TEAM</a>
+        <a class="navbar-brand" href="index.php"><i class="fas fa-flag-checkered"></i> RALLY HUB</a>
         <div class="navbar-nav ms-auto">
             <a class="nav-link" href="index.php">Dashboard</a>
             <a class="nav-link active" href="sections.php">Sections</a>
@@ -864,7 +864,7 @@ function clearRoute() {
 
 function deleteSection(id) {
     if (confirm('?? WARNING: This will permanently delete this section and ALL associated times!\n\nThis action cannot be undone.\n\nAre you absolutely sure?')) {
-        window.location.href = 'delete_section.php?id=' + id;
+        window.location.href = 'sections.php?delete=' + id;
     }
 }
 
