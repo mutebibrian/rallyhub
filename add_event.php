@@ -212,6 +212,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             .btn-primary, .btn-secondary { width: 100%; margin-bottom: 10px; }
         }
     </style>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/rh-light.css">
 </head>
 <body>
 

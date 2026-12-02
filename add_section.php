@@ -168,6 +168,8 @@ body{background:linear-gradient(135deg,#667eea,#764ba2);min-height:100vh;padding
 .kml-upload-box label{font-weight:600;color:#3a5a9b;margin-bottom:6px;display:block}
 .edit-badge{background:#ff6b00;color:white;padding:2px 10px;border-radius:20px;font-size:12px;margin-left:8px}
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/rh-light.css">
 </head>
 <body>
 <nav class="navbar navbar-expand-lg">

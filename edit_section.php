@@ -328,6 +328,8 @@ $defaultLng = $section['start_lng'] ?? 32.6488;
         }
         @media (max-width: 768px) { #map { height: 350px; } }
     </style>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/rh-light.css">
 </head>
 <body>
 

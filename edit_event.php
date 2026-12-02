@@ -166,6 +166,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             .btn-back { margin-bottom: 15px; display: inline-block; }
         }
     </style>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/rh-light.css">
 </head>
 <body>
 
