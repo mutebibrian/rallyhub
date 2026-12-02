@@ -604,36 +604,38 @@ if (isset($_GET['api'])) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>RallyHub Live</title><link rel="icon" type="image/png" href="favicon.png">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root {
-  --bg:       #0d0d0d;
-  --bg2:      #1a1a1a;
-  --bg3:      #242424;
-  --border:   #333;
-  --fg:       #f0f0f0;
-  --fg2:      #aaa;
-  --gold:     #c9a84c;
-  --green:    #22c55e;
-  --amber:    #f59e0b;
-  --red:      #ef4444;
-  --blue:     #3b82f6;
+  --bg:       #F0EDE6;
+  --bg2:      #FFFFFF;
+  --bg3:      #F7F4EF;
+  --border:   rgba(0,0,0,.10);
+  --fg:       #1A1D23;
+  --fg2:      #6B7280;
+  --gold:     #D9831E;
+  --green:    #1E9E5A;
+  --amber:    #E08A00;
+  --red:      #D7263D;
+  --blue:     #1E88E5;
   --radius:   10px;
-  color-scheme: dark;
+  color-scheme: light;
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;min-height:100vh;
+body{background:var(--bg);color:var(--fg);font-family:'Barlow',system-ui,sans-serif;min-height:100vh;
      padding-bottom:env(safe-area-inset-bottom,0px);overscroll-behavior:none}
 #app{max-width:600px;margin:0 auto;padding:0 0 60px}
 
 /* ── NAV ── */
-.nav{position:sticky;top:0;z-index:50;background:var(--bg2);border-bottom:1px solid var(--border);
+.nav{position:sticky;top:0;z-index:50;background:var(--bg2);border-bottom:1px solid var(--border);box-shadow:0 1px 8px rgba(0,0,0,.05);
      padding:12px 16px;display:flex;align-items:center;gap:10px}
-.nav-logo{font-size:1.1rem;font-weight:700;color:var(--gold);letter-spacing:1px}
+.nav-logo{display:flex;align-items:center}
+.nav-logo img{height:30px;width:auto;display:block}
 .nav-role{margin-left:auto;font-size:.75rem;color:var(--fg2);background:var(--bg3);
           padding:3px 10px;border-radius:20px}
 .nav-logout{background:none;border:1px solid var(--border);color:var(--fg2);
@@ -649,10 +651,10 @@ body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;min-h
 .pub-stage-name{font-size:.8rem;color:var(--fg);flex:1;line-height:1.2}
 .pub-stage-dist{font-size:.75rem;color:var(--fg2);white-space:nowrap}
 .pub-stage-status{font-size:.65rem;font-weight:700;padding:2px 7px;border-radius:4px;white-space:nowrap}
-.pub-s-open{background:rgba(0,200,100,.15);color:#0c6}
-.pub-s-red_flag{background:rgba(220,50,50,.2);color:var(--red)}
-.pub-s-closed{background:rgba(120,120,120,.15);color:var(--fg2)}
-.pub-s-completed{background:rgba(255,180,0,.15);color:var(--gold)}
+.pub-s-open{background:#E8F5EE;color:var(--green)}
+.pub-s-red_flag{background:#FDECEA;color:var(--red)}
+.pub-s-closed{background:#F3F4F6;color:var(--fg2)}
+.pub-s-completed{background:#FEF3E2;color:var(--gold)}
 
 /* ── LOGIN ── */
 #login-screen{padding:40px 20px;display:flex;flex-direction:column;align-items:center;gap:24px;min-height:100vh}
@@ -662,8 +664,8 @@ body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;min-h
 .tab-row{display:flex;gap:0;background:var(--bg3);border-radius:var(--radius);padding:3px;width:100%;max-width:340px}
 .tab-btn{flex:1;padding:9px;border:none;background:transparent;color:var(--fg2);border-radius:7px;
          font-size:.9rem;cursor:pointer;transition:.15s}
-.tab-btn.active{background:var(--gold);color:#000;font-weight:700}
-.login-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);
+.tab-btn.active{background:var(--gold);color:#fff;font-weight:700}
+.login-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 1px 8px rgba(0,0,0,.05);
             padding:24px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:14px}
 .login-card h2{font-size:1rem;color:var(--gold);font-weight:600}
 .form-group{display:flex;flex-direction:column;gap:5px}
@@ -673,14 +675,14 @@ body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;min-h
 .form-group input:focus,.form-group select:focus{border-color:var(--gold)}
 .btn{padding:12px 20px;border:none;border-radius:var(--radius);font-size:1rem;font-weight:600;
      cursor:pointer;width:100%;transition:.15s}
-.btn-gold{background:var(--gold);color:#000}
-.btn-gold:hover{background:#d4b056}
+.btn-gold{background:var(--gold);color:#fff}
+.btn-gold:hover{background:#b8691a}
 .btn-red{background:var(--red);color:#fff}
-.btn-red:hover{background:#dc2626}
-.btn-green{background:var(--green);color:#000}
-.btn-green:hover{background:#16a34a}
+.btn-red:hover{background:#b91c2e}
+.btn-green{background:var(--green);color:#fff}
+.btn-green:hover{background:#178a4d}
 .btn-blue{background:var(--blue);color:#fff}
-.btn-blue:hover{background:#2563eb}
+.btn-blue:hover{background:#1565C0}
 .btn-outline{background:transparent;border:1px solid var(--border);color:var(--fg)}
 .btn-outline:hover{border-color:var(--fg2)}
 .btn-sm{padding:7px 14px;font-size:.85rem}
@@ -722,12 +724,12 @@ body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;min-h
                 letter-spacing:.5px;padding:7px 8px;text-align:left;border-bottom:1px solid var(--border)}
 .times-table td{padding:8px;border-bottom:1px solid var(--border)}
 .times-table tr:last-child td{border:none}
-.times-table tr.jump{background:rgba(239,68,68,.12)}
-.times-table tr.dnf{background:rgba(245,158,11,.08)}
+.times-table tr.jump{background:#FDECEA}
+.times-table tr.dnf{background:#FFF8E1}
 .badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:.7rem;font-weight:700}
 .badge-jump{background:var(--red);color:#fff}
-.badge-dnf{background:var(--amber);color:#000}
-.badge-ok{background:var(--green);color:#000}
+.badge-dnf{background:var(--amber);color:#fff}
+.badge-ok{background:var(--green);color:#fff}
 
 /* ── SECTION STATUS BUTTONS ── */
 .status-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -738,12 +740,12 @@ body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;min-h
 .status-sec .ss-name{font-size:.75rem;color:var(--fg2);margin-top:2px}
 .status-sec .ss-badge{margin-top:6px;display:inline-block;padding:2px 10px;
                        border-radius:20px;font-size:.7rem;font-weight:700}
-.ss-open{background:rgba(34,197,94,.15);color:var(--green);border-color:rgba(34,197,94,.3)!important}
-.ss-red_flag{background:rgba(245,158,11,.15);color:var(--amber);border-color:rgba(245,158,11,.3)!important}
-.ss-closed{background:rgba(239,68,68,.15);color:var(--red);border-color:rgba(239,68,68,.3)!important}
-.ss-completed{background:rgba(59,130,246,.15);color:var(--blue);border-color:rgba(59,130,246,.3)!important}
-.status-badge-open{background:var(--green);color:#000}
-.status-badge-red_flag{background:var(--amber);color:#000}
+.ss-open{background:#E8F5EE;color:var(--green);border-color:#b7e2c8!important}
+.ss-red_flag{background:#FFF8E1;color:#B7791F;border-color:#F2C94C!important}
+.ss-closed{background:#FDECEA;color:var(--red);border-color:#f5c2c0!important}
+.ss-completed{background:#E3F2FD;color:var(--blue);border-color:#BBDEFB!important}
+.status-badge-open{background:var(--green);color:#fff}
+.status-badge-red_flag{background:var(--amber);color:#fff}
 .status-badge-closed{background:var(--red);color:#fff}
 .status-badge-completed{background:var(--blue);color:#fff}
 
@@ -762,7 +764,7 @@ body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;min-h
 .empty-state{text-align:center;padding:30px;color:var(--fg2);font-size:.85rem}
 
 /* ── FLASH OVERLAY ── */
-#flash-overlay{display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.92);
+#flash-overlay{display:none;position:fixed;inset:0;z-index:999;background:rgba(240,237,230,.97);
                flex-direction:column;align-items:center;justify-content:center;gap:16px}
 #flash-overlay.show{display:flex;animation:flashIn .3s ease}
 @keyframes flashIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
@@ -772,15 +774,15 @@ body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;min-h
             color:var(--fg);letter-spacing:2px;line-height:1}
 .flash-ms{font-size:2rem;color:var(--fg2)}
 .flash-status{font-size:1rem;padding:6px 20px;border-radius:20px;font-weight:700}
-.flash-status.ok{background:var(--green);color:#000}
+.flash-status.ok{background:var(--green);color:#fff}
 .flash-status.jump{background:var(--red);color:#fff}
-.flash-status.dnf{background:var(--amber);color:#000}
+.flash-status.dnf{background:var(--amber);color:#fff}
 
 /* ── ADMIN PANEL ── */
 .admin-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
 .admin-tab{padding:7px 14px;border-radius:7px;border:1px solid var(--border);background:transparent;
            color:var(--fg2);font-size:.82rem;cursor:pointer}
-.admin-tab.active{background:var(--gold);color:#000;border-color:var(--gold);font-weight:700}
+.admin-tab.active{background:var(--gold);color:#fff;border-color:var(--gold);font-weight:700}
 .pins-table{width:100%;border-collapse:collapse;font-size:.82rem}
 .pins-table th{background:var(--bg3);color:var(--fg2);padding:7px 8px;text-align:left;
                border-bottom:1px solid var(--border);font-size:.7rem;letter-spacing:.5px;text-transform:uppercase}
@@ -808,7 +810,7 @@ textarea:focus{border-color:var(--gold)}
               padding:3px;margin:12px 16px 0}
 .mtab{flex:1;padding:8px;border:none;background:transparent;color:var(--fg2);
       border-radius:7px;font-size:.82rem;cursor:pointer;text-align:center}
-.mtab.active{background:var(--gold);color:#000;font-weight:700}
+.mtab.active{background:var(--gold);color:#fff;font-weight:700}
 .section-wrap.hidden,.card.hidden,#panel-driver-results.hidden,
 #panel-comms.hidden,#panel-sections.hidden,#admin-manage.hidden{display:none!important}
 .sep{height:1px;background:var(--border);margin:12px 0}
@@ -825,7 +827,7 @@ textarea:focus{border-color:var(--gold)}
   <!-- ── LOGIN ── -->
   <div id="login-screen">
     <div class="login-logo">
-      <h1>RALLYHUB</h1>
+      <img src="uploads/rallyhublogo.png" alt="Rally Hub" style="height:72px;width:auto">
       <p>Marshal & Driver Live Portal</p>
     </div>
 
@@ -877,7 +879,7 @@ textarea:focus{border-color:var(--gold)}
 
     <!-- Nav -->
     <div class="nav">
-      <span class="nav-logo">🏁 RALLYHUB</span>
+      <span class="nav-logo"><img src="uploads/rallyhublogo.png" alt="Rally Hub"></span>
       <span class="nav-role" id="nav-role-label"></span>
       <button class="nav-logout" onclick="logout()">Logout</button>
     </div>
@@ -1160,10 +1162,10 @@ textarea:focus{border-color:var(--gold)}
     <!-- ══ DRIVER VIEW ══ -->
     <div id="view-driver" style="display:none">
       <div class="section-wrap" id="driver-info-card">
-        <div class="card" style="background:linear-gradient(135deg,#1a1a1a,#242424);border-color:var(--gold)">
+        <div class="card" style="background:linear-gradient(135deg,#FFFFFF,#FEF3E2);border-color:var(--gold)">
           <div style="display:flex;align-items:center;gap:14px">
             <div style="width:56px;height:56px;border-radius:50%;background:var(--gold);display:flex;
-                        align-items:center;justify-content:center;font-size:1.3rem;font-weight:900;color:#000"
+                        align-items:center;justify-content:center;font-size:1.3rem;font-weight:900;color:#fff"
                  id="d-car-badge">1</div>
             <div>
               <div style="font-size:1.1rem;font-weight:700" id="d-driver-name">Driver Name</div>
