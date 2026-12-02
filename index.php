@@ -1418,6 +1418,7 @@ try {
 
         [hidden]{display:none!important}</style>
 
+<script src="assets/rally-car-icon.js"></script>
 </head>
 <body>
 
@@ -1810,33 +1811,10 @@ function formatTime(seconds) {
 }
 
 // ============================================================
-// CUSTOM CAR ICON - USING YOUR icon.png FILE
+// CAR ICON — top-down rally car (assets/rally-car-icon.js), turns with the heading
 // ============================================================
 function createCarIcon(carNumber, driverName, angle) {
-    angle = angle || 0;
-    const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='70' height='70' viewBox='0 0 70 70'>" +
-        "<g transform='rotate(" + angle + ",35,35)'>" +
-        // Car body
-        "<rect x='22' y='28' width='26' height='32' rx='5' ry='5' fill='%23D9831E' stroke='white' stroke-width='2'/>" +
-        // Windscreen
-        "<rect x='25' y='22' width='20' height='12' rx='3' ry='3' fill='%23D9831E' stroke='white' stroke-width='1.5'/>" +
-        // Wheels
-        "<rect x='16' y='30' width='7' height='10' rx='2' fill='%23333' stroke='white' stroke-width='1'/>" +
-        "<rect x='47' y='30' width='7' height='10' rx='2' fill='%23333' stroke='white' stroke-width='1'/>" +
-        "<rect x='16' y='44' width='7' height='10' rx='2' fill='%23333' stroke='white' stroke-width='1'/>" +
-        "<rect x='47' y='44' width='7' height='10' rx='2' fill='%23333' stroke='white' stroke-width='1'/>" +
-        // Direction arrow on roof
-        "<polygon points='35,2 45,22 35,16 25,22' fill='%2322c55e' stroke='white' stroke-width='1.5'/>" +
-        // Car number
-        "<text x='35' y='48' text-anchor='middle' font-size='9' font-weight='bold' fill='white'>" + carNumber + "</text>" +
-        "</g></svg>";
-    return {
-        url: 'data:image/svg+xml,' + svg,
-        scaledSize: new google.maps.Size(60, 60),
-        anchor: new google.maps.Point(30, 30),
-        origin: new google.maps.Point(0, 0),
-        labelOrigin: new google.maps.Point(30, 68)
-    };
+    return rallyCarMapIcon(carNumber, angle || 0);
 }
 
 function getCarLabel(carNumber) {
@@ -2019,7 +1997,6 @@ function updateCarMarker(devId, lat, lng, speed, carNum, driverNm, angle) {
     } else {
         carMarkers[devId] = new google.maps.Marker({
             position: newPos, map: map, icon: icon,
-            label: getCarLabel(carNum),
             title: driverNm + ' - Car #' + carNum, zIndex: 100,
             animation: google.maps.Animation.DROP
         });
