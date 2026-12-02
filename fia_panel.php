@@ -492,6 +492,7 @@ function fiaLoadSafetyStatus() {
     fiaAjax({ action: 'get_safety_status', event_id: FIA.eventId }, data => {
         if (!data.ok) return;
         FIA.devices = data.vehicles || [];
+        fiaPopulateSelects();   // keep the Messages car list in sync
 
         const list = document.getElementById('fiaVehicleList');
         if (!FIA.devices.length) { list.innerHTML = '<div class="fia-info">No vehicles found.</div>'; return; }
