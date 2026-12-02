@@ -53,7 +53,7 @@ function haversine($lat1,$lon1,$lat2,$lon2){
 }
 
 // Try to get event name; fall back gracefully if table structure differs
-$eventName = 'Walts Rally';
+$eventName = 'Rally Hub';
 try {
     $eventQ = $pdo->prepare("SELECT event_name FROM rally_events WHERE id=? LIMIT 1");
     $eventQ->execute([$eventId]);
@@ -68,14 +68,14 @@ try {
             $eventQ2 = $pdo->prepare("SELECT * FROM `$tbl` WHERE id=? LIMIT 1");
             $eventQ2->execute([$eventId]);
             $ev = $eventQ2->fetch(PDO::FETCH_ASSOC);
-            if ($ev) $eventName = $ev['event_name'] ?? $ev['name'] ?? 'Walts Rally';
+            if ($ev) $eventName = $ev['event_name'] ?? $ev['name'] ?? 'Rally Hub';
         }
     } catch (Exception $e2) {}
 }
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
-<title><?=htmlspecialchars($eventName)?> – Live Tracking</title>
+<title><?=htmlspecialchars($eventName)?> – Live Tracking — Rally Hub</title>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#0F1117">

@@ -2,7 +2,7 @@
 date_default_timezone_set('Africa/Kampala');
 /**
  * RallyHub Live — Marshal & Driver Portal
- * Walts Rally Team | rallyhub.ink
+ * Rally Hub | rallyhub.ink
  * Deploy to /var/www/html/rally_hub_live.php
  */
 session_start();

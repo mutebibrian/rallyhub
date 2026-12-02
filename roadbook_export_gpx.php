@@ -23,7 +23,7 @@ echo '<?xml version="1.0" encoding="UTF-8"?>'."\n";
   <metadata>
     <name><?=htmlspecialchars($section['event_name'].' - '.$section['section_name'])?></name>
     <desc><?=htmlspecialchars($section['section_code'].' '.$section['distance_km'].'km')?></desc>
-    <author><name>Rally Hub</name><link href="https://tracking.waltsrally.team"><text>Walts Rally Team</text></link></author>
+    <author><name>Rally Hub</name><link href="https://tracking.waltsrally.team"><text>Rally Hub</text></link></author>
     <time><?=$now?></time>
     <or:event><or:name><?=htmlspecialchars($section['event_name'])?></or:name><or:date><?=$eventDate?></or:date><or:location><?=htmlspecialchars($section['location'])?></or:location></or:event>
     <or:stage><or:name><?=htmlspecialchars($section['section_name'])?></or:name><or:code><?=htmlspecialchars($section['section_code'])?></or:code><or:distance unit="km"><?=$section['distance_km']?></or:distance><or:surface><?=htmlspecialchars($section['surface']??'gravel')?></or:surface></or:stage>

@@ -295,7 +295,7 @@ function fmtMins($m) {
                         <label class="form-label-hub">Team Name</label>
                         <input type="text" name="team_name" class="form-control-hub"
                             value="<?= htmlspecialchars($editing['team_name'] ?? '') ?>"
-                            placeholder="e.g. Walts Rally Team">
+                            placeholder="e.g. Rally Hub">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label-hub">Status</label>

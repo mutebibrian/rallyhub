@@ -1,5 +1,5 @@
 <?php
-// index.php — Walts Rally Team - PROFESSIONAL UI v2
+// index.php — Rally Hub - PROFESSIONAL UI v2
 require_once 'config/database.php';
 session_start();
 
@@ -101,7 +101,7 @@ try {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>WALTS RALLY — Command Centre</title>
+<title>RALLY HUB — Command Centre</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Barlow:wght@300;400;500;600&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -1103,7 +1103,7 @@ html, body {
   <div class="brand">
     <div class="brand-mark"><i class="fas fa-flag-checkered"></i></div>
     <div>
-      <div class="brand-name">Walts Rally</div>
+      <div class="brand-name">Rally Hub</div>
       <div class="brand-tag">Command Centre</div>
     </div>
   </div>
@@ -1391,7 +1391,7 @@ html, body {
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>
 // ----------------------------------------------------
-// WALTS RALLY — COMMAND CENTRE JS
+// RALLY HUB — COMMAND CENTRE JS
 // ----------------------------------------------------
 
 const POLL_INTERVAL = 5000;

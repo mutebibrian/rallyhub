@@ -178,7 +178,7 @@ if ($useOSRM && count($smoothed) >= 2) {
              . "&radiuses={$radiuses}&access_token=pk.eyJ1Ijoid2FuZ2licmlhbiIsImEiOiJjbXVoMzR1bzIwbXd5MnpwZjEyeXY2MXAxIn0.TOkvSusn9yfQ6aImJxkn2Q";
 
     $ctx = stream_context_create(['http' => ['timeout' => 10, 'method' => 'GET',
-        'header' => "User-Agent: WaltsRallyHub/1.0\r\n"]]);
+        'header' => "User-Agent: RallyHub/1.0\r\n"]]);
     $response = @file_get_contents($osrmUrl, false, $ctx);
 
     if ($response) {
@@ -420,7 +420,7 @@ function queryOverpass($lat, $lng, $radius = 30) {
     $q = "[out:json][timeout:5];(way(around:{$radius},{$lat},{$lng})[\"highway\"];);out body;>;out skel qt;";
     $url = "https://overpass-api.de/api/interpreter?data=" . urlencode($q);
     $ctx = stream_context_create(['http' => ['timeout' => 5, 'method' => 'GET',
-        'header' => "User-Agent: WaltsRallyHub/1.0\r\n"]]);
+        'header' => "User-Agent: RallyHub/1.0\r\n"]]);
     $res = @file_get_contents($url, false, $ctx);
     return $res ? json_decode($res, true) : null;
 }
