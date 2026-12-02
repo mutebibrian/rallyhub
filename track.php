@@ -440,14 +440,14 @@ function updateTracking(d){
     carMarker=new google.maps.Marker({
       map,position:pos,zIndex:20,
       title:'#'+d.car_number,
-      icon:rallyCarMapIcon(d.car_number, 0, markerColor, 72)
+      icon:rallyCarMapIcon(d.car_number, 0, markerColor, 100)
     });
   } else {
     // turn the car to face where it's heading
     const brg = carLastPos ? rallyCarBearing(carLastPos.lat, carLastPos.lng, pos.lat, pos.lng) : null;
     if (brg !== null && Math.abs(brg - carHeading) > 3) {
       carHeading = brg;
-      carMarker.setIcon(rallyCarMapIcon(d.car_number, brg, markerColor, 72));
+      carMarker.setIcon(rallyCarMapIcon(d.car_number, brg, markerColor, 100));
     }
     carLastPos = pos;
     carMarker.setPosition(pos);
