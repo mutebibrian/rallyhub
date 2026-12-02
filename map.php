@@ -118,17 +118,20 @@ $stagesQ = $pdo->prepare("SELECT id,section_name,section_code FROM rally_section
 $stagesQ->execute([$eventId]);
 $stages = $stagesQ->fetchAll(PDO::FETCH_ASSOC);
 ?><!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <title>Live Tracker — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <style>
-:root{--bg:#0F1117;--card:#1A1D23;--border:#2A2D35;--text:#E8EAF0;--sub:#8B8FA8;--accent:#D9831E;--green:#1E9E5A;color-scheme:dark}
+:root{--bg:#F0EDE6;--card:#FFFFFF;--border:rgba(0,0,0,.10);--text:#1A1D23;--sub:#6B7280;--accent:#D9831E;--green:#1E9E5A;color-scheme:light}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,sans-serif;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
-#topbar{display:flex;align-items:center;gap:8px;padding:10px 12px;background:rgba(15,17,23,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);z-index:10;flex-shrink:0}
-#topbar h1{font-size:15px;font-weight:700;color:var(--accent);flex:1}
+body{background:var(--bg);color:var(--text);font-family:'Barlow',-apple-system,BlinkMacSystemFont,sans-serif;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+#topbar{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#fff;border-bottom:1px solid var(--border);box-shadow:0 1px 8px rgba(0,0,0,.05);z-index:10;flex-shrink:0}
+#topbar h1{font-family:'Barlow Condensed',sans-serif;font-size:17px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#111318;flex:1;display:flex;align-items:center;gap:12px}
+#topbar h1 img{height:30px;width:auto}
+#topbar a.back{color:var(--sub);text-decoration:none;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:13px;letter-spacing:.06em;text-transform:uppercase;padding:6px 10px;border-radius:6px}
+#topbar a.back:hover{background:#FEF3E2;color:var(--accent)}
 #stageSelect{background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 8px;font-size:13px}
 #mapWrap{flex:1;position:relative;overflow:hidden}
 #map{width:100%;height:100%}
@@ -139,20 +142,20 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
   display:flex;flex-direction:column;align-items:center;
   pointer-events:none;z-index:5;
 }
-#speedo-canvas{width:180px;height:180px;filter:drop-shadow(0 4px 20px rgba(0,0,0,.8))}
-#speedo-label{margin-top:4px;background:rgba(0,0,0,.75);border-radius:6px;padding:3px 14px;font-size:12px;font-weight:700;letter-spacing:2px;color:#fff;text-align:center}
-#speedo-coords{margin-top:4px;background:rgba(0,0,0,.7);border-radius:5px;padding:2px 10px;font-size:10px;color:#aaa;text-align:center;letter-spacing:.5px}
+#speedo-canvas{width:180px;height:180px;filter:drop-shadow(0 4px 14px rgba(0,0,0,.35))}
+#speedo-label{margin-top:4px;background:rgba(255,255,255,.95);border-radius:6px;padding:3px 14px;font-size:12px;font-weight:700;letter-spacing:2px;color:#111318;text-align:center;box-shadow:0 1px 6px rgba(0,0,0,.2)}
+#speedo-coords{margin-top:4px;background:rgba(255,255,255,.92);border-radius:5px;padding:2px 10px;font-size:10px;color:#4B5563;text-align:center;letter-spacing:.5px}
 
 /* ── Car list panel ── */
 #carPanel{
   position:absolute;right:8px;top:8px;width:160px;
-  background:rgba(15,17,23,.9);border:1px solid var(--border);border-radius:10px;
-  overflow:hidden;z-index:5;backdrop-filter:blur(6px);
+  background:rgba(255,255,255,.96);border:1px solid var(--border);border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.15);
+  overflow:hidden;z-index:5;
 }
 #carPanel h3{font-size:11px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:1px;padding:8px 10px 6px;border-bottom:1px solid var(--border)}
 #carList{max-height:220px;overflow-y:auto}
-.car-item{display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.04);transition:background .15s}
-.car-item:hover,.car-item.active{background:rgba(217,131,30,.15)}
+.car-item{display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer;border-bottom:1px solid rgba(0,0,0,.05);transition:background .15s}
+.car-item:hover,.car-item.active{background:#FEF3E2}
 .car-num{background:var(--accent);color:#fff;border-radius:4px;font-size:11px;font-weight:800;padding:2px 5px;min-width:24px;text-align:center}
 .car-info{flex:1;overflow:hidden}
 .car-name{font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -161,24 +164,26 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
 /* ── Bottom info bar ── */
 #infoBar{
   position:absolute;bottom:0;left:0;right:0;
-  background:rgba(15,17,23,.92);border-top:1px solid var(--border);
+  background:rgba(255,255,255,.96);border-top:1px solid var(--border);box-shadow:0 -2px 10px rgba(0,0,0,.08);
   display:flex;justify-content:space-around;padding:8px 4px;z-index:5;
 }
 .info-stat{text-align:center}
 .info-stat .val{font-size:16px;font-weight:800;color:var(--accent)}
 .info-stat .lbl{font-size:9px;color:var(--sub);text-transform:uppercase;letter-spacing:.5px}
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 </head>
 <body>
 
 <div id="topbar">
-  <h1>🏁 Live Tracker</h1>
+  <h1><img src="uploads/rallyhublogo.png" alt="Rally Hub">Live Tracker</h1>
   <select id="stageSelect">
     <option value="">All stages</option>
     <?php foreach($stages as $s): ?>
     <option value="<?=(int)$s['id']?>"><?=htmlspecialchars($s['section_code'].' – '.$s['section_name'])?></option>
     <?php endforeach; ?>
   </select>
+  <a class="back" href="index.php">Dashboard</a>
 </div>
 
 <div id="mapWrap">
@@ -218,9 +223,9 @@ function drawSpeedo(speed) {
   // Outer ring
   ctx.beginPath(); ctx.arc(CX,CY,R,0,Math.PI*2);
   const bg = ctx.createRadialGradient(CX,CY,60,CX,CY,R);
-  bg.addColorStop(0,'#1a1a1a'); bg.addColorStop(1,'#0a0a0a');
+  bg.addColorStop(0,'#ffffff'); bg.addColorStop(1,'#eceae4');
   ctx.fillStyle=bg; ctx.fill();
-  ctx.strokeStyle='#333'; ctx.lineWidth=3; ctx.stroke();
+  ctx.strokeStyle='#D9831E'; ctx.lineWidth=3; ctx.stroke();
 
   // Tick marks  (0-280 km/h; arc from 225° to 315° = 270° sweep)
   const startAngle = 135 * Math.PI/180;
@@ -233,38 +238,38 @@ function drawSpeedo(speed) {
     ctx.beginPath();
     ctx.moveTo(CX+Math.cos(ang)*inner, CY+Math.sin(ang)*inner);
     ctx.lineTo(CX+Math.cos(ang)*(R-6), CY+Math.sin(ang)*(R-6));
-    ctx.strokeStyle = major ? '#ffffff' : '#555';
+    ctx.strokeStyle = major ? '#111318' : '#9CA3AF';
     ctx.lineWidth = major ? 2.5 : 1;
     ctx.stroke();
     if (major) {
       const tr = R-42;
       ctx.font='bold 18px -apple-system,sans-serif';
-      ctx.fillStyle='#ccc'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillStyle='#374151'; ctx.textAlign='center'; ctx.textBaseline='middle';
       ctx.fillText(s, CX+Math.cos(ang)*tr, CY+Math.sin(ang)*tr);
     }
   }
 
   // "Speed" label
   ctx.font='bold 16px -apple-system,sans-serif';
-  ctx.fillStyle='#666'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillStyle='#6B7280'; ctx.textAlign='center'; ctx.textBaseline='middle';
   ctx.fillText('Speed', CX, CY-30);
 
   // Digital readout
   ctx.font='bold 68px -apple-system,sans-serif';
-  ctx.fillStyle='#4DAAFF'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillStyle='#D9831E'; ctx.textAlign='center'; ctx.textBaseline='middle';
   ctx.fillText(Math.round(speed||0), CX, CY+20);
 
   // Needle
   const spd = Math.min(speed||0, maxSpeed);
   const needleAng = startAngle + (spd/maxSpeed)*sweep;
   ctx.save();
-  ctx.shadowColor='rgba(255,80,80,.8)'; ctx.shadowBlur=8;
+  ctx.shadowColor='rgba(215,38,61,.35)'; ctx.shadowBlur=6;
   ctx.beginPath();
   ctx.moveTo(CX+Math.cos(needleAng+0.06)*22, CY+Math.sin(needleAng+0.06)*22);
   ctx.lineTo(CX+Math.cos(needleAng)*(R-12), CY+Math.sin(needleAng)*(R-12));
   ctx.lineTo(CX+Math.cos(needleAng-0.06)*22, CY+Math.sin(needleAng-0.06)*22);
   ctx.closePath();
-  ctx.fillStyle='#ff4444'; ctx.fill();
+  ctx.fillStyle='#D7263D'; ctx.fill();
   ctx.restore();
 
   // Center cap
@@ -278,7 +283,7 @@ drawSpeedo(0);
 // ── Google Maps & live data ──────────────────────────────────────────────────
 let map, markers={}, infoWindows={}, selectedId=null, animFrames={};
 let routePolyline=null, tcMarkers=[], currentSectionId=null;
-const carColors=['#FF4444','#FF8800','#FFD700','#00CC66','#00AAFF','#AA44FF','#FF44AA','#44FFCC'];
+const carColors=['#E53935','#F57C00','#C99A00','#1E9E5A','#1E88E5','#8E24AA','#D81B60','#00897B'];
 
 function initMap(){
   map = new google.maps.Map(document.getElementById('map'),{

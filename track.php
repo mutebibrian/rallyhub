@@ -82,11 +82,11 @@ try {
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
-  --bg:#0F1117;--card:#1A1D23;--border:#2A2D35;--text:#E8EAF0;
-  --sub:#8B8FA8;--accent:#D9831E;--green:#1E9E5A;
-  color-scheme:dark
+  --bg:#F0EDE6;--card:#FFFFFF;--border:rgba(0,0,0,.10);--text:#1A1D23;
+  --sub:#6B7280;--accent:#D9831E;--green:#1E9E5A;
+  color-scheme:light
 }
-html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow:hidden}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Barlow',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow:hidden}
 
 /* ── Screens ── */
 #screen-select,#screen-track{position:fixed;inset:0;display:flex;flex-direction:column}
@@ -94,12 +94,13 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 
 /* ── Select screen ── */
 #select-header{
-  background:rgba(15,17,23,.97);
+  background:#fff;box-shadow:0 1px 8px rgba(0,0,0,.05);
   padding:env(safe-area-inset-top,14px) 16px 14px;
   border-bottom:1px solid var(--border);
   flex-shrink:0
 }
-#select-header h1{font-size:20px;font-weight:800;color:var(--accent);letter-spacing:-.3px}
+#select-header h1{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;color:#111318;letter-spacing:.04em;text-transform:uppercase;display:flex;align-items:center;gap:12px}
+#select-header h1 img{height:34px;width:auto}
 #select-header p{font-size:13px;color:var(--sub);margin-top:3px}
 #driver-grid{
   flex:1;overflow-y:auto;
@@ -110,7 +111,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
   align-content:start
 }
 .driver-card{
-  background:var(--card);border:1px solid var(--border);border-radius:14px;
+  background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:0 1px 6px rgba(0,0,0,.04);
   padding:16px 12px 14px;cursor:pointer;
   display:flex;flex-direction:column;align-items:center;gap:6px;
   transition:transform .12s,border-color .12s,box-shadow .12s;
@@ -121,7 +122,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 .driver-num{
   width:52px;height:52px;border-radius:12px;
   background:var(--accent);color:#fff;
-  font-size:22px;font-weight:900;
+  font-family:'Barlow Condensed',sans-serif;font-size:24px;font-weight:900;
   display:flex;align-items:center;justify-content:center
 }
 .driver-name{font-size:13px;font-weight:700;text-align:center;color:var(--text)}
@@ -132,7 +133,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 /* ── Track screen ── */
 #track-header{
   position:absolute;top:0;left:0;right:0;
-  background:rgba(15,17,23,.92);backdrop-filter:blur(10px);
+  background:rgba(255,255,255,.97);box-shadow:0 1px 8px rgba(0,0,0,.08);
   padding:env(safe-area-inset-top,10px) 12px 10px;
   display:flex;align-items:center;gap:10px;
   border-bottom:1px solid var(--border);z-index:20
@@ -157,7 +158,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 /* ── Speed card (bottom) ── */
 #speed-card{
   position:absolute;bottom:env(safe-area-inset-bottom,0px);left:0;right:0;
-  background:rgba(15,17,23,.94);backdrop-filter:blur(10px);
+  background:rgba(255,255,255,.97);box-shadow:0 -2px 10px rgba(0,0,0,.08);
   border-top:1px solid var(--border);
   display:flex;align-items:center;gap:0;
   z-index:20;flex-shrink:0
@@ -168,7 +169,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 .stat{display:flex;flex-direction:column;gap:2px}
 .stat .val{font-size:22px;font-weight:900;color:var(--accent);line-height:1}
 .stat .lbl{font-size:9px;color:var(--sub);text-transform:uppercase;letter-spacing:.5px}
-#stat-speed .val{color:#4DAAFF;font-size:28px}
+#stat-speed .val{color:#111318;font-size:28px}
 #loc-info{padding:8px 12px 10px;display:flex;flex-direction:column;gap:4px;border-left:1px solid var(--border)}
 #loc-info .loc-row{font-size:10px;color:var(--sub)}
 #loc-info .loc-row span{color:var(--text);font-weight:600}
@@ -177,13 +178,14 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 @keyframes pulse{0%{transform:scale(1);opacity:1}70%{transform:scale(2.5);opacity:0}100%{transform:scale(1);opacity:0}}
 .car-pulse{animation:pulse 1.5s ease-out infinite}
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
 
 <!-- Driver selection screen -->
 <div id="screen-select">
   <div id="select-header">
-    <h1>🏁 <?=htmlspecialchars($eventName)?></h1>
+    <h1><img src="uploads/rallyhublogo.png" alt="Rally Hub"><?=htmlspecialchars($eventName)?></h1>
     <p>Select a driver to track live</p>
   </div>
   <div id="driver-grid">
@@ -240,17 +242,17 @@ function drawSpeedo(speed){
   ctx.clearRect(0,0,220,220);
   // BG
   const bg=ctx.createRadialGradient(CX,CY,30,CX,CY,R);
-  bg.addColorStop(0,'#1e1e1e');bg.addColorStop(1,'#0a0a0a');
+  bg.addColorStop(0,'#ffffff');bg.addColorStop(1,'#eceae4');
   ctx.beginPath();ctx.arc(CX,CY,R,0,Math.PI*2);ctx.fillStyle=bg;ctx.fill();
-  ctx.strokeStyle='#2a2a2a';ctx.lineWidth=2;ctx.stroke();
+  ctx.strokeStyle='#E4DED3';ctx.lineWidth=2;ctx.stroke();
 
   // Arc track
   ctx.beginPath();ctx.arc(CX,CY,R-8,startAng,startAng+sweep);
-  ctx.strokeStyle='#222';ctx.lineWidth=6;ctx.stroke();
+  ctx.strokeStyle='#ECE7DE';ctx.lineWidth=6;ctx.stroke();
   if(speed>0){
     const pct=Math.min(speed,MAX)/MAX;
     const grad=ctx.createLinearGradient(0,CY,220,CY);
-    grad.addColorStop(0,'#1a6fff');grad.addColorStop(1,'#4DAAFF');
+    grad.addColorStop(0,'#F0A443');grad.addColorStop(1,'#D9831E');
     ctx.beginPath();ctx.arc(CX,CY,R-8,startAng,startAng+sweep*pct);
     ctx.strokeStyle=grad;ctx.lineWidth=6;ctx.lineCap='round';ctx.stroke();
   }
@@ -262,7 +264,7 @@ function drawSpeedo(speed){
     ctx.beginPath();
     ctx.moveTo(CX+Math.cos(a)*r1,CY+Math.sin(a)*r1);
     ctx.lineTo(CX+Math.cos(a)*(R-8),CY+Math.sin(a)*(R-8));
-    ctx.strokeStyle=major?'#888':'#444';ctx.lineWidth=major?2:1;ctx.stroke();
+    ctx.strokeStyle=major?'#374151':'#9CA3AF';ctx.lineWidth=major?2:1;ctx.stroke();
     if(major&&s>0&&s<MAX){
       ctx.font='bold 11px -apple-system,sans-serif';
       ctx.fillStyle='#666';ctx.textAlign='center';ctx.textBaseline='middle';
@@ -273,20 +275,20 @@ function drawSpeedo(speed){
   // Needle
   const spd=Math.min(speed||0,MAX);
   const na=startAng+(spd/MAX)*sweep;
-  ctx.save();ctx.shadowColor='rgba(77,170,255,.6)';ctx.shadowBlur=6;
+  ctx.save();ctx.shadowColor='rgba(217,131,30,.4)';ctx.shadowBlur=4;
   ctx.beginPath();
   ctx.moveTo(CX+Math.cos(na+.08)*15,CY+Math.sin(na+.08)*15);
   ctx.lineTo(CX+Math.cos(na)*(R-14),CY+Math.sin(na)*(R-14));
   ctx.lineTo(CX+Math.cos(na-.08)*15,CY+Math.sin(na-.08)*15);
-  ctx.closePath();ctx.fillStyle='#4DAAFF';ctx.fill();ctx.restore();
+  ctx.closePath();ctx.fillStyle='#D7263D';ctx.fill();ctx.restore();
 
   // Digital
   ctx.font='bold 36px -apple-system,sans-serif';
-  ctx.fillStyle='#4DAAFF';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='#111318';ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.fillText(Math.round(speed||0),CX,CY+8);
 
   // Center cap
-  ctx.beginPath();ctx.arc(CX,CY,8,0,Math.PI*2);ctx.fillStyle='#444';ctx.fill();
+  ctx.beginPath();ctx.arc(CX,CY,8,0,Math.PI*2);ctx.fillStyle='#6B7280';ctx.fill();
 }
 drawSpeedo(0);
 
@@ -305,7 +307,7 @@ function animateSpeedo(t){
 
 // ── State ────────────────────────────────────────────────────────────────────
 let map, carMarker=null, routeLine=null, selectedDeviceId=null, allPositions=[];
-const carColors=['#FF4444','#FF8800','#FFD700','#00CC66','#00AAFF','#AA44FF','#FF44AA','#44FFCC'];
+const carColors=['#E53935','#F57C00','#C99A00','#1E9E5A','#1E88E5','#8E24AA','#D81B60','#00897B'];
 
 // ── Drivers list ─────────────────────────────────────────────────────────────
 function loadDrivers(){
