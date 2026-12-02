@@ -30,7 +30,7 @@ if ($eventId) {
         JOIN rally_sections s ON s.id = st.section_id
         WHERE (s.event_id=? OR st.event_id=?)
           AND st.status IN ('completed','notional')
-        GROUP BY d.id
+        GROUP BY d.id, d.driver_name, d.car_number, d.team_name
         ORDER BY total_secs ASC
         LIMIT 10
     ");
@@ -39,13 +39,18 @@ if ($eventId) {
 
     // Stage fastest times
     $fastest = $pdo->prepare("
-        SELECT s.section_name, s.section_code, d.driver_name,
+        SELECT s.section_name, s.section_code,
+               (SELECT d.driver_name
+                  FROM section_times st2
+                  JOIN devices d ON d.id = st2.device_id
+                 WHERE st2.section_id = s.id AND st2.status = 'completed'
+                 ORDER BY st2.total_seconds ASC
+                 LIMIT 1) AS driver_name,
                MIN(st.total_seconds) as best_secs
         FROM section_times st
         JOIN rally_sections s ON s.id = st.section_id
-        JOIN devices d ON d.id = st.device_id
         WHERE s.event_id=? AND st.status='completed'
-        GROUP BY s.id
+        GROUP BY s.id, s.section_name, s.section_code
         ORDER BY s.section_name
     ");
     $fastest->execute([$eventId]);

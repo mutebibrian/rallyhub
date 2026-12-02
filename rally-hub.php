@@ -1,6 +1,12 @@
 <?php
 // rally-hub.php - Professional Rally Hub with Modern UI
 require_once 'config/database.php';
+// This page uses mysqli ($conn); config/database.php only creates $pdo.
+if (!isset($conn) && defined('DB_HOST')) {
+    mysqli_report(MYSQLI_REPORT_OFF);
+    $conn = @mysqli_connect(DB_HOST, DB_USER, DB_PASS, DB_NAME);
+    if ($conn) mysqli_set_charset($conn, defined('DB_CHARSET') ? DB_CHARSET : 'utf8mb4');
+}
 
 $vapid_config = @include 'config/vapid.php';
 $vapid_public_key = is_array($vapid_config) ? $vapid_config['public'] : '';

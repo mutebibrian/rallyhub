@@ -225,7 +225,7 @@ $classes = ['RC1','RC2','RC3','RC4','RC5','NAT1','NAT2','NAT3','Club1','Club2'];
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Car Logo / Image</label>
-                        <?php if ($car['car_image']): ?><div style="margin-bottom:8px"><img src="uploads/cars/<?= htmlspecialchars($car['car_image']) ?>" style="height:48px;border-radius:6px;border:1px solid #ccc;"></div><?php endif; ?>
+                        <?php if (!empty($car['car_image'])): ?><div style="margin-bottom:8px"><img src="uploads/cars/<?= htmlspecialchars($car['car_image']) ?>" style="height:48px;border-radius:6px;border:1px solid #ccc;"></div><?php endif; ?>
                         <input type="file" name="car_image" class="form-control" accept="image/*">
                         <small style="color:var(--mist);font-size:.72rem">JPG, PNG, SVG, WebP — replaces existing logo</small>
                     </div>
