@@ -84,11 +84,11 @@ $cars   = $db->query("SELECT car_number, driver_name FROM cars ORDER BY CAST(car
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root {
-    --bg: #f4f4f4;
+    --bg: #F0EDE6;
     --surface: #ffffff;
-    --surface2: #f0f0f0;
-    --border: #ddd;
-    --gold: #9a7700;
+    --surface2: #F7F4EF;
+    --border: rgba(0,0,0,.10);
+    --gold: #D9831E;
     --amber: #b86000;
     --red: #c62828;
     --red-dim: #fdecea;
@@ -104,10 +104,10 @@ $cars   = $db->query("SELECT car_number, driver_name FROM cars ORDER BY CAST(car
 body { background: var(--bg); color: var(--fg); font-family: 'Barlow Condensed', sans-serif; min-height: 100vh; }
 
 /* NAV */
-.nav { display: flex; align-items: center; gap: 0; background: #fff; border-bottom: 2px solid var(--gold); padding: 0 16px; height: 52px; overflow-x: auto; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.nav { display: flex; align-items: center; gap: 0; background: #fff; border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(0,0,0,.05); padding: 0 16px; height: 52px; overflow-x: auto; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
 .nav-brand { font-size: 1.3rem; font-weight: 800; color: var(--gold); letter-spacing: 1px; white-space: nowrap; margin-right: 20px; }
 .nav a { color: var(--fg2); text-decoration: none; font-size: 0.9rem; font-weight: 600; padding: 6px 12px; border-radius: 4px; white-space: nowrap; transition: color .2s; }
-.nav a:hover, .nav a.active { color: var(--fg); background: rgba(201,162,39,.15); }
+.nav a:hover, .nav a.active { color: var(--fg); background: #FEF3E2; color: var(--gold); }
 .nav a.red-link { color: var(--red); }
 
 /* PAGE */

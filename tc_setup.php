@@ -182,30 +182,31 @@ $tab=$_GET['tab']??'tcs';
 <title>TC Setup — <?=htmlspecialchars($events[array_search($eventId,array_column($events,'id'))]['event_name']??'Event')?> — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--p:#1565C0;--s:#003087;--red:#dc2626;--green:#166534;--amber:#92400e;--bd:#ddd;--bg:#f4f4f4;}
+:root{--p:#D9831E;--s:#111318;--red:#D7263D;--green:#1E9E5A;--amber:#92400e;--bd:rgba(0,0,0,.10);--bg:#F0EDE6;}
 *{box-sizing:border-box;margin:0;padding:0;}
-body{background:var(--bg);font-family:Barlow,sans-serif;font-size:14px;color:#111;}
-.top{background:var(--s);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
-.top h1{font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:1.3rem;}
-.top select{padding:6px 10px;border-radius:4px;border:1px solid #fff;background:#fff;color:var(--s);font-size:0.85rem;font-weight:700;}
+body{background:var(--bg);font-family:Barlow,sans-serif;font-size:14px;color:#1A1D23;}
+.top{background:#fff;color:var(--s);padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--bd);box-shadow:0 1px 8px rgba(0,0,0,.05);}
+.top h1{font-family:"Barlow Condensed",sans-serif;font-weight:900;font-size:1.3rem;text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;gap:12px;}
+.top h1 img{height:32px;width:auto;}
+.top select{padding:7px 10px;border-radius:8px;border:1px solid var(--bd);background:#fff;color:var(--s);font-size:0.85rem;font-weight:700;}
 .tabs{background:#fff;border-bottom:2px solid var(--bd);display:flex;overflow-x:auto;}
 .tab{padding:10px 18px;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:0.8rem;text-transform:uppercase;color:#666;text-decoration:none;border-bottom:3px solid transparent;white-space:nowrap;margin-bottom:-2px;}
 .tab.act{color:var(--p);border-bottom-color:var(--p);}
 .wrap{max-width:900px;margin:16px auto;padding:0 12px;}
-.card{background:#fff;border:1px solid var(--bd);border-radius:6px;margin-bottom:16px;}
-.ch{background:#e8eef8;padding:10px 14px;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.85rem;text-transform:uppercase;color:var(--s);border-radius:6px 6px 0 0;display:flex;justify-content:space-between;align-items:center;}
+.card{background:#fff;border:1px solid var(--bd);border-radius:12px;margin-bottom:16px;box-shadow:0 1px 8px rgba(0,0,0,.04);overflow:hidden;}
+.ch{background:#fff;border-top:3px solid var(--p);border-bottom:1px solid var(--bd);padding:10px 14px;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.85rem;text-transform:uppercase;color:var(--s);display:flex;justify-content:space-between;align-items:center;}
 .cb{padding:14px;}
 .form-row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;}
 .fg{display:flex;flex-direction:column;gap:4px;}
 .fg label{font-size:0.7rem;font-weight:700;text-transform:uppercase;color:#666;}
-.fg input,.fg select{padding:6px 10px;border:1px solid var(--bd);border-radius:4px;font-size:0.85rem;min-width:120px;}
-.btn{padding:7px 16px;border:none;border-radius:4px;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.8rem;text-transform:uppercase;cursor:pointer;white-space:nowrap;}
+.fg input,.fg select{padding:8px 10px;border:1px solid rgba(0,0,0,.15);border-radius:8px;font-size:0.85rem;min-width:120px;}
+.btn{padding:8px 16px;border:none;border-radius:8px;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.8rem;text-transform:uppercase;cursor:pointer;white-space:nowrap;}
 .btn-p{background:var(--p);color:#fff;}
 .btn-r{background:var(--red);color:#fff;}
-.btn-g{background:#166534;color:#fff;}
+.btn-g{background:var(--green);color:#fff;}
 .btn-sm{padding:4px 10px;font-size:0.72rem;}
 table.tbl{width:100%;border-collapse:collapse;}
-.tbl th{background:#f0f4fb;padding:7px 10px;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.68rem;text-transform:uppercase;color:var(--s);border-bottom:2px solid var(--bd);text-align:left;}
+.tbl th{background:#F7F4EF;padding:7px 10px;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.68rem;text-transform:uppercase;color:#6B7280;border-bottom:1px solid var(--bd);text-align:left;}
 .tbl td{padding:7px 10px;border-bottom:1px solid #f0f0f0;vertical-align:middle;}
 .tbl tr:last-child td{border-bottom:none;}
 .badge{display:inline-block;padding:2px 7px;border-radius:3px;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:0.65rem;text-transform:uppercase;}
@@ -222,7 +223,7 @@ table.tbl{width:100%;border-collapse:collapse;}
 </head>
 <body>
 <div class="top">
-  <h1>⏱ TC Setup</h1>
+  <h1><a href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub"></a>TC Setup</h1>
   <form method="get" style="display:flex;gap:8px;align-items:center">
     <select name="event_id" onchange="this.form.submit()">
       <?php foreach($events as $e):?><option value="<?=$e['id']?>" <?=$e['id']==$eventId?'selected':''?>><?=htmlspecialchars($e['event_name'])?></option><?php endforeach;?>
@@ -230,8 +231,8 @@ table.tbl{width:100%;border-collapse:collapse;}
     <input type="hidden" name="tab" value="<?=htmlspecialchars($tab)?>">
   </form>
   <div class="links">
-    <a href="tc_live.php?event_id=<?=$eventId?>" style="color:#fff;font-size:0.8rem;font-weight:700;text-decoration:none;background:rgba(255,255,255,0.15);padding:5px 10px;border-radius:4px;">📱 Marshal Live</a>
-    <a href="results_public.php?event_id=<?=$eventId?>" style="color:#fff;font-size:0.8rem;font-weight:700;text-decoration:none;background:rgba(255,255,255,0.15);padding:5px 10px;border-radius:4px;">🏁 Results</a>
+    <a href="tc_live.php?event_id=<?=$eventId?>" style="color:#4B5563;font-size:0.8rem;font-weight:700;text-decoration:none;background:#F7F4EF;border:1px solid rgba(0,0,0,.10);padding:5px 10px;border-radius:4px;">📱 Marshal Live</a>
+    <a href="results_public.php?event_id=<?=$eventId?>" style="color:#4B5563;font-size:0.8rem;font-weight:700;text-decoration:none;background:#F7F4EF;border:1px solid rgba(0,0,0,.10);padding:5px 10px;border-radius:4px;">🏁 Results</a>
   </div>
 </div>
 
