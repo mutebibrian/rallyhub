@@ -45,6 +45,40 @@ if ($eventId && !empty($stages)) {
     foreach ($rows as $r) $allTimes[$r['device_id']][$r['section_id']] = $r;
 }
 
+// ── Marshal app finish times (rhl_ff_times), matched by stage + car number ──
+$marshalTimes = [];
+if ($eventId && !empty($stages)) {
+    try {
+        $sids = implode(',', array_map('intval', array_column($stages, 'id')));
+        $byCar = [];
+        foreach ($drivers as $d) if ($d['car_number'] !== null && $d['car_number'] !== '') $byCar[(string)$d['car_number']] = $d['id'];
+        $rows = $pdo->query("
+            SELECT s.rally_section_id AS section_id, f.car_number, f.elapsed_seconds, f.is_dnf, f.ff_time
+            FROM rhl_ff_times f JOIN rhl_sections s ON s.id = f.section_id
+            WHERE s.rally_section_id IN ($sids) AND f.status <> 'cancelled'
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) {
+            $did = $byCar[(string)$r['car_number']] ?? null;
+            if ($did) $marshalTimes[$did][$r['section_id']] = $r;
+        }
+    } catch (PDOException $e) { $marshalTimes = []; }   // marshal app tables not present
+}
+
+// Official stage result for a car: marshal time if recorded, otherwise the tracker time.
+// Returns null (no time), ['dnf'=>true,...] or ['secs'=>float,'src'=>'marshal'|'gps','notional'=>bool,'pen'=>int]
+function officialTime($did, $sid) {
+    global $allTimes, $marshalTimes;
+    $t = $allTimes[$did][$sid] ?? null;
+    $m = $marshalTimes[$did][$sid] ?? null;
+    $pen = $t ? (int)$t['penalty_seconds'] : 0;
+    if ($m && (int)$m['is_dnf'] === 1) return ['dnf' => true, 'src' => 'marshal'];
+    if ($m && (float)$m['elapsed_seconds'] > 0) return ['secs' => (float)$m['elapsed_seconds'], 'src' => 'marshal', 'notional' => false, 'pen' => $pen];
+    if ($t && $t['status'] === 'dnf') return ['dnf' => true, 'src' => 'gps'];
+    if ($t && in_array($t['status'], ['completed','notional']) && $t['total_seconds'] > 0)
+        return ['secs' => (float)$t['total_seconds'], 'src' => 'gps', 'notional' => $t['status'] === 'notional', 'pen' => $pen];
+    return null;
+}
+
 // ── TC check-ins ──────────────────────────────────────────────────────────
 $allCheckins = [];
 if ($eventId && !empty($tcs)) {
@@ -60,10 +94,10 @@ foreach ($drivers as $d) {
     $did = $d['id'];
     $stageSecs = $roadPen = $stagePen = $stagesRun = 0;
     foreach ($stages as $st) {
-        $t = $allTimes[$did][$st['id']] ?? null;
-        if ($t && in_array($t['status'], ['completed','notional'])) {
-            $stageSecs += intval($t['total_seconds']);
-            $stagePen  += intval($t['penalty_seconds']);
+        $o = officialTime($did, $st['id']);
+        if ($o && empty($o['dnf'])) {
+            $stageSecs += $o['secs'];
+            $stagePen  += $o['pen'];
             $stagesRun++;
         }
     }
@@ -110,8 +144,8 @@ $stageRank = [];
 foreach ($stages as $st) {
     $list = [];
     foreach ($drivers as $d) {
-        $t = $allTimes[$d['id']][$st['id']] ?? null;
-        if ($t && in_array($t['status'], ['completed','notional']) && $t['total_seconds'] > 0) $list[$d['id']] = (float)$t['total_seconds'];
+        $o = officialTime($d['id'], $st['id']);
+        if ($o && empty($o['dnf'])) $list[$d['id']] = $o['secs'];
     }
     asort($list); $r = 0;
     foreach ($list as $did => $_) $stageRank[$st['id']][$did] = ++$r;
@@ -136,6 +170,7 @@ function fmtT($s) {
 }
 function fmtGapT($s,$l) { if (!$s||!$l) return ''; $d=$s-$l; if($d<=0) return 'Leader'; return '+'.fmtT($d); }
 function h($s) { return htmlspecialchars((string)$s); }
+function fmtTenths($s) { if (!$s || $s <= 0) return '--'; $m = floor($s / 60); return sprintf('%d:%04.1f', $m, $s - $m * 60); }
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -242,6 +277,11 @@ td.fast{background:var(--green-lt)!important}
 td.fast .t{color:var(--green)}
 td.notional .t{color:var(--blue)}
 .none{color:#C2C6CC;font-family:var(--mono)}
+.src{display:flex;flex-direction:column;align-items:center;gap:1px;margin-top:5px;padding-top:4px;border-top:1px dashed var(--line);font-family:var(--mono);font-size:.68rem;color:#9CA3AF}
+.src span{white-space:nowrap}
+.src span.on{color:var(--heading);font-weight:700}
+.src i{width:12px;text-align:center;color:inherit;opacity:.8}
+.src .warn{color:#B45309;background:#FEF3C7;border-radius:10px;padding:0 6px;font-weight:700}
 .live-run{font-family:var(--mono);font-weight:700;color:var(--amber)}
 .live-run::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amber);margin-right:6px;vertical-align:middle;animation:blink 1s infinite}
 .empty{text-align:center;padding:70px 20px;color:var(--mist)}
@@ -339,6 +379,9 @@ td.notional .t{color:var(--blue)}
       <span class="key"><b style="background:var(--blue)"></b> Notional time</span>
       <span class="key"><b style="background:var(--red)"></b> Penalty / DNF</span>
       <span class="key"><b style="background:var(--amber)"></b> On stage now</span>
+      <span class="key"><i class="fas fa-satellite-dish" style="color:var(--mist)"></i> Tracker (GPS)</span>
+      <span class="key"><i class="fas fa-flag-checkered" style="color:var(--mist)"></i> Marshal app</span>
+      <span class="key" style="color:var(--heading)"><b style="background:var(--heading)"></b> Bold = time used</span>
       <span class="refresh" id="refresh"><?= $isLive ? 'Updating…' : 'Updated ' . date('H:i') ?></span>
     </div>
     <div class="scroll">
@@ -401,23 +444,34 @@ td.notional .t{color:var(--blue)}
             <?php else: ?><span class="chip ok">Clean</span><?php endif; ?>
           </td>
           <?php foreach ($stages as $st):
-              $t = $allTimes[$did][$st['id']] ?? null;
+              $t  = $allTimes[$did][$st['id']] ?? null;
+              $m  = $marshalTimes[$did][$st['id']] ?? null;
+              $o  = officialTime($did, $st['id']);
               $rk = $stageRank[$st['id']][$did] ?? null;
-              $fast = $t && $t['status'] === 'completed' && $rk === 1;
-              $cls = $fast ? 'fast' : ($t && $t['status'] === 'notional' ? 'notional' : '');
+              $gpsSecs = ($t && in_array($t['status'], ['completed','notional']) && $t['total_seconds'] > 0) ? (float)$t['total_seconds'] : null;
+              $mSecs   = ($m && !(int)$m['is_dnf'] && (float)$m['elapsed_seconds'] > 0) ? (float)$m['elapsed_seconds'] : null;
+              $diff    = ($gpsSecs !== null && $mSecs !== null) ? $gpsSecs - $mSecs : null;
+              $cls = ($o && empty($o['dnf']) && $rk === 1) ? 'fast' : (($o && !empty($o['notional'])) ? 'notional' : '');
           ?>
           <td class="<?= $cls ?>">
-            <?php if (!$t || !in_array($t['status'], ['completed','notional','dnf'])): ?>
+            <?php if (!$o): ?>
               <span class="none" data-live="<?= (int)$did ?>_<?= (int)$st['id'] ?>">—</span>
-            <?php elseif ($t['status'] === 'dnf'): ?>
+            <?php elseif (!empty($o['dnf'])): ?>
               <span class="chip dnf">DNF</span>
             <?php else: ?>
-              <div class="t"><?= fmtT($t['total_seconds']) ?></div>
+              <div class="t"><?= fmtT($o['secs']) ?></div>
               <div class="sub">
                 <?php if ($rk): ?><span class="chip rk <?= $rk === 1 ? 'r1' : '' ?>">P<?= $rk ?></span><?php endif; ?>
-                <?php if ($t['status'] === 'notional'): ?> <span class="chip not">notional</span><?php endif; ?>
-                <?php if ($t['penalty_seconds'] > 0): ?> <span class="chip pen">+<?= (int)$t['penalty_seconds'] ?>s</span><?php endif; ?>
+                <?php if (!empty($o['notional'])): ?> <span class="chip not">notional</span><?php endif; ?>
+                <?php if ($o['pen'] > 0): ?> <span class="chip pen">+<?= (int)$o['pen'] ?>s</span><?php endif; ?>
               </div>
+            <?php endif; ?>
+            <?php if ($gpsSecs !== null || $mSecs !== null || ($m && (int)$m['is_dnf'])): ?>
+            <div class="src">
+              <span class="<?= $o && $o['src'] === 'gps' ? 'on' : '' ?>" title="Tracker (GPS) time"><i class="fas fa-satellite-dish"></i> <?= $gpsSecs !== null ? fmtT($gpsSecs) : ($t && $t['status'] === 'dnf' ? 'DNF' : '—') ?></span>
+              <span class="<?= $o && $o['src'] === 'marshal' ? 'on' : '' ?>" title="Marshal app time"><i class="fas fa-flag-checkered"></i> <?= $mSecs !== null ? fmtTenths($mSecs) : ($m && (int)$m['is_dnf'] ? 'DNF' : '—') ?></span>
+              <?php if ($diff !== null && abs($diff) > 2): ?><span class="warn" title="Tracker and marshal times differ">Δ <?= ($diff > 0 ? '+' : '−') . number_format(abs($diff), 1) ?>s</span><?php endif; ?>
+            </div>
             <?php endif; ?>
           </td>
           <?php endforeach; ?>
