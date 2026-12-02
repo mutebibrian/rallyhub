@@ -254,7 +254,7 @@ if($selSection && $selSec){
 }
 *{box-sizing:border-box;margin:0;padding:0;}
 html{-webkit-text-size-adjust:100%;}
-body{background:#f4f4f4;color:#1a1a1a;font-family:'Barlow',sans-serif;font-size:14px;
+body{background:#F0EDE6;color:#1a1a1a;font-family:'Barlow',sans-serif;font-size:14px;
      line-height:1.35;min-height:100vh;-webkit-font-smoothing:antialiased;}
 a{color:inherit;}
 :where(a,button):focus-visible{outline:2px solid var(--green-ink);outline-offset:2px;border-radius:2px;}
