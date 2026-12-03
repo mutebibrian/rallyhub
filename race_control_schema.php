@@ -59,3 +59,41 @@ function rc_ensure_red_flags(PDO $pdo): void
         }
     }
 }
+
+/**
+ * Close stage runs left "in_progress" for longer than any stage takes (a car that
+ * never reached the finish zone, a test run, a retired car). Without this the car
+ * counts as "on stage" for ever: stopped-on-stage alerts every few minutes, a
+ * yellow map icon, and red flags for a stage it is no longer on.
+ * Marks them 'abandoned' (added to the status ENUM if the column is an ENUM).
+ * Returns the number of runs closed.
+ */
+function rc_close_stale_runs(PDO $pdo, int $hours = 3): int {
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM active_section_runs LIKE 'status'")->fetch(PDO::FETCH_ASSOC);
+        if (!$col) return 0;
+        if (stripos($col['Type'], 'enum(') === 0 && stripos($col['Type'], "'abandoned'") === false) {
+            $type = substr($col['Type'], 0, -1) . ",'abandoned')";
+            $null = $col['Null'] === 'YES' ? 'NULL' : 'NOT NULL';
+            $def  = $col['Default'] !== null ? ' DEFAULT ' . $pdo->quote($col['Default']) : '';
+            $pdo->exec("ALTER TABLE active_section_runs MODIFY status $type $null$def");
+        }
+        $st = $pdo->prepare("UPDATE active_section_runs SET status = 'abandoned'
+                             WHERE status IN ('in_progress', 'pending_launch')
+                               AND COALESCE(start_time, created_at) < NOW() - INTERVAL ? HOUR");
+        $st->execute([$hours]);
+        return $st->rowCount();
+    } catch (Throwable $e) {
+        // Older table without created_at: fall back to start_time only
+        try {
+            $st = $pdo->prepare("UPDATE active_section_runs SET status = 'abandoned'
+                                 WHERE status IN ('in_progress', 'pending_launch')
+                                   AND start_time < NOW() - INTERVAL ? HOUR");
+            $st->execute([$hours]);
+            return $st->rowCount();
+        } catch (Throwable $e2) {
+            error_log('[rc_close_stale_runs] ' . $e2->getMessage());
+            return 0;
+        }
+    }
+}

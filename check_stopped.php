@@ -1,6 +1,10 @@
 <?php
 require_once __DIR__ . '/rh_guard.php'; rh_cli_or_local();   // cron / maintenance only
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/race_control_schema.php';
+// Runs still "in progress" after 3 hours are stale (car never reached the finish
+// zone); close them so a parked car is not reported as stopped on stage for ever.
+if (($n = rc_close_stale_runs($pdo, 3)) > 0) error_log("[check_stopped] closed $n stale stage run(s)");
 $runs = $pdo->query("
     SELECT asr.device_id, asr.section_id, d.driver_name, d.vehicle_name, d.car_number
     FROM active_section_runs asr
