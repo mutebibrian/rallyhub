@@ -387,6 +387,7 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 .dnf-head,.snf-head{background:#1a3a6b;padding:9px 14px;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;letter-spacing:1.2px;text-transform:uppercase;color:#fff;}
 
 /* -- Refresh badge -- */
+@media(max-width:700px){.ov-panel{display:none}}   /* phones: overall is on the "Result All SS" tab */
 .refresh-badge{position:fixed;bottom:14px;right:14px;background:#fff;border:1px solid var(--grey3);border-radius:999px;padding:7px 14px;font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);display:flex;align-items:center;gap:7px;z-index:9999;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.12);}
 .refresh-dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 1.4s ease-in-out infinite;}
 
@@ -513,7 +514,7 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
 </div>
 <?php endif;?>
 </div>
-<div class="rp">
+<div class="rp ov-panel">
 <div class="ph"><div class="pt">Overall after <?=htmlspecialchars($selSec["section_code"]??"SS")?></div></div>
 <?php if(empty($oRows)):?><div class="nr">No standings yet</div>
 <?php else:?>
@@ -566,25 +567,34 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
 
 <div class="refresh-badge" id="rbadge">
   <div class="refresh-dot"></div>
-  <span id="rcnt">Refreshing in 15s</span>
+  <span id="rcnt">Live &middot; updates every 4s</span>
 </div>
 <script>
 (function(){
-  var t=15, el=document.getElementById('rcnt'), timer=null;
+  var timer=null;
   setInterval(function(){document.querySelectorAll('.snf-on[data-start]').forEach(function(el){var e=Math.max(0,Math.floor((Date.now()-(+el.dataset.start))/1000)),x=el.querySelector('.snf-el');if(x)x.textContent=Math.floor(e/60)+':'+String(e%60).padStart(2,'0');});},1000);
-  function tick(){
-    t--;
-    el.textContent='Refreshing in '+t+'s';
-    if(t<=0) location.reload();
+  // Every 4 s: fetch the page in the background and swap in the result panels,
+  // so the page does not flash or jump back to the top.
+  var busy=false;
+  function refresh(){
+    if(busy) return; busy=true;
+    fetch(location.href,{cache:'no-store'}).then(function(r){ if(!r.ok) throw r; return r.text(); }).then(function(h){
+      var d=new DOMParser().parseFromString(h,'text/html');
+      var nw=d.querySelectorAll('.ro .rp'), old=document.querySelectorAll('.ro .rp');
+      if(nw.length!==old.length){ location.reload(); return; }
+      old.forEach(function(o,i){ if(o.innerHTML!==nw[i].innerHTML) o.innerHTML=nw[i].innerHTML; });
+      var c=document.getElementById('rcnt'); if(c) c.textContent='Live \u00b7 updated '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    }).catch(function(){
+      var c=document.getElementById('rcnt'); if(c) c.textContent='Connection lost \u00b7 retrying';
+    }).then(function(){ busy=false; });
   }
+  function tick(){ refresh(); }
   function start(){
-    stop(); t=15;
-    el.textContent='Refreshing in '+t+'s';
-    timer=setInterval(tick,1000);
+    stop();
+    timer=setInterval(tick,4000);
   }
-  function stop(){ if(timer){clearInterval(timer);timer=null;} }
   document.addEventListener('visibilitychange',function(){
-    document.hidden ? stop() : start();
+    if(document.hidden) stop(); else { refresh(); start(); }
   });
   start();
 })();
