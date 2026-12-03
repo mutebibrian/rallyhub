@@ -138,14 +138,22 @@ function readTimestamp($data, $off) {
 // CRC-16/IBM (Teltonika)
 // -------------------------------------------------------
 function crc16($data) {
+    // CRC-16/IBM as Teltonika specifies it: reflected, polynomial 0xA001, initial value 0.
     $crc = 0;
-    for ($i = 0; $i < strlen($data); $i++) {
-        $crc ^= ord($data[$i]) << 8;
+    $n = strlen($data);
+    for ($i = 0; $i < $n; $i++) {
+        $crc ^= ord($data[$i]);
         for ($j = 0; $j < 8; $j++) {
-            $crc = ($crc & 0x8000) ? (($crc << 1) ^ 0x8005) & 0xFFFF : ($crc << 1) & 0xFFFF;
+            $crc = ($crc & 1) ? (($crc >> 1) ^ 0xA001) : ($crc >> 1);
         }
     }
-    return $crc;
+    return $crc & 0xFFFF;
+}
+
+/** Codec 12 command packet (e.g. "setdigout 1" switches output 1 on). */
+function codec12Packet(string $cmd): string {
+    $body = "\x0C\x01\x05" . pack('N', strlen($cmd)) . $cmd . "\x01";
+    return "\x00\x00\x00\x00" . pack('N', strlen($body)) . $body . pack('N', crc16($body));
 }
 
 // -------------------------------------------------------
@@ -840,18 +848,7 @@ function handleClient($sock, $addr, $pdo) {
             $cmd = trim(file_get_contents($cmdFile));
             unlink($cmdFile);
             if ($cmd !== '') {
-                $cmdBytes = $cmd;
-                $cmdLen   = strlen($cmdBytes);
-                $codecData = pack('C',0x0C).pack('C',0x01).pack('C',0x05).pack('n',$cmdLen).$cmdBytes.pack('C',0x01);
-                $crc = 0;
-                for ($ci = 0; $ci < strlen($codecData); $ci++) {
-                    $crc ^= ord($codecData[$ci]) << 8;
-                    for ($cj = 0; $cj < 8; $cj++) {
-                        $crc = ($crc & 0x8000) ? (($crc << 1) ^ 0x8005) : ($crc << 1);
-                        $crc &= 0xFFFF;
-                    }
-                }
-                $pkt = "    ".pack('N',strlen($codecData)).$codecData.pack('N',$crc);
+                $pkt = codec12Packet($cmd);
                 @socket_write($sock, $pkt);
                 logMsg("GPRS CMD sent to device $devId: $cmd", 'INFO');
             }
