@@ -998,6 +998,12 @@ try {
         .alert-banner .alert-dismiss { background: none; border: none; color: var(--mist); cursor: pointer; padding: 0 2px; font-size: 0.9rem; }
         .alert-banner .alert-dismiss:hover { color: var(--text); }
         @keyframes slideIn { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+        /* "Vibration" for SOS, impact and car stopped on stage: the card shakes until acknowledged */
+        @keyframes rhShake { 0%,100%{transform:translateX(0)} 15%{transform:translateX(-7px)} 30%{transform:translateX(6px)} 45%{transform:translateX(-5px)} 60%{transform:translateX(4px)} 75%{transform:translateX(-2px)} }
+        .alert-banner.rh-vibrate { animation: rhShake .55s ease-in-out infinite; }
+        .alert-banner.rh-vibrate.type-section_stopped { border-left-color: #F2C200; background: #FFFBEA; }
+        .alert-banner.rh-vibrate.type-section_stopped .alert-icon { color: #B58F00; }
+        body.rh-screen-shake { animation: rhShake .45s ease-in-out 2; }
 
         /* -- MISC ------------------------------------------- */
         @keyframes pulse {
@@ -1855,12 +1861,13 @@ function sendBrowserNotif(type, who, message) {
 }
 
 function flashScreen(type) {
-    const colors = { sos:'rgba(198,40,40,0.88)', danger:'rgba(245,127,23,0.82)', impact:'rgba(109,40,217,0.88)' };
+    const colors = { sos:'rgba(198,40,40,0.88)', danger:'rgba(245,127,23,0.82)', impact:'rgba(109,40,217,0.88)', section_stopped:'rgba(242,194,0,0.90)' };
+    const textCol = type === 'section_stopped' ? '#111318' : '#fff';
     if (!colors[type]) return;
     const el = document.createElement('div');
     el.style.cssText = `position:fixed;inset:0;background:${colors[type]};z-index:9999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;animation:flashFade 2.5s forwards;pointer-events:none;`;
-    const flashTxt = { sos: ['🆘', 'SOS ALERT'], danger: ['⚠️', 'DANGER'], impact: ['💥', 'IMPACT DETECTED'] }[type] || ['⚠️', 'ALERT'];
-    el.innerHTML = '<div style="font-size:5rem;">' + flashTxt[0] + '</div><div style="font-family:Barlow Condensed,sans-serif;font-size:2.5rem;font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:0.1em;">' + flashTxt[1] + '</div>';
+    const flashTxt = { sos: ['🆘', 'SOS ALERT'], danger: ['⚠️', 'DANGER'], impact: ['💥', 'IMPACT DETECTED'], section_stopped: ['⚠️', 'CAR STOPPED ON STAGE'] }[type] || ['⚠️', 'ALERT'];
+    el.innerHTML = '<div style="font-size:5rem;">' + flashTxt[0] + '</div><div style="font-family:Barlow Condensed,sans-serif;font-size:2.5rem;font-weight:900;color:' + textCol + ';text-transform:uppercase;letter-spacing:0.1em;">' + flashTxt[1] + '</div>';
     if (!document.getElementById('flashKF')) {
         const s = document.createElement('style'); s.id = 'flashKF';
         s.textContent = '@keyframes flashFade{0%{opacity:1}70%{opacity:1}100%{opacity:0}}';
@@ -1872,6 +1879,7 @@ function flashScreen(type) {
 
 function dismissAlert(id) {
     $(`#alert-${id}`).remove();
+    stopAlertPulse(id);
     $.get('index.php?ajax=ack&id=' + id);
 }
 
@@ -1898,7 +1906,50 @@ function renderNewAlerts(alerts) {
         playAlertTone(a.alert_type);
         sendBrowserNotif(a.alert_type, who, a.alert_value);
         if (a.alert_type === 'sos' || a.alert_type === 'danger' || a.alert_type === 'impact' || a.alert_type === 'section_stopped') flashScreen(a.alert_type);
+        if (VIBRATE_TYPES[a.alert_type]) vibrateAlert(a, el);
     });
+}
+
+// ── Vibration: SOS, impact and car stopped on stage ──────────────────────
+// The alert card shakes until acknowledged, the screen shakes, phones/tablets
+// vibrate (Android; iPhones/iPads don't allow it) and a pulsing ring marks the
+// car on the map until the alert is acknowledged.
+const VIBRATE_TYPES = {
+    sos:             { colour: '#D7263D', pattern: [500, 150, 500, 150, 900] },
+    impact:          { colour: '#6D28D9', pattern: [700, 200, 700] },
+    section_stopped: { colour: '#F2C200', pattern: [300, 150, 300, 150, 300] },
+};
+const alertPulses = {};
+
+function vibrateAlert(a, el) {
+    const v = VIBRATE_TYPES[a.alert_type];
+    if (el && el.addClass) el.addClass('rh-vibrate');
+    document.body.classList.remove('rh-screen-shake');
+    void document.body.offsetWidth;                 // restart the animation
+    document.body.classList.add('rh-screen-shake');
+    setTimeout(() => document.body.classList.remove('rh-screen-shake'), 1000);
+    try { if (navigator.vibrate) navigator.vibrate(v.pattern); } catch (e) {}
+    startAlertPulse(a.id, parseFloat(a.latitude), parseFloat(a.longitude), v.colour);
+}
+
+function startAlertPulse(id, lat, lng, colour) {
+    if (!map || isNaN(lat) || isNaN(lng) || alertPulses[id]) return;
+    const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'>" +
+        "<circle cx='60' cy='60' r='14' fill='" + colour + "' fill-opacity='0.35' stroke='" + colour + "' stroke-width='3'>" +
+        "<animate attributeName='r' values='14;56' dur='1.2s' repeatCount='indefinite'/>" +
+        "<animate attributeName='opacity' values='1;0' dur='1.2s' repeatCount='indefinite'/></circle>" +
+        "<circle cx='60' cy='60' r='14' fill='none' stroke='" + colour + "' stroke-width='3'>" +
+        "<animate attributeName='r' values='14;56' dur='1.2s' begin='0.6s' repeatCount='indefinite'/>" +
+        "<animate attributeName='opacity' values='1;0' dur='1.2s' begin='0.6s' repeatCount='indefinite'/></circle></svg>";
+    alertPulses[id] = new google.maps.Marker({
+        position: { lat: lat, lng: lng }, map: map, clickable: false, optimized: false, zIndex: 50,
+        icon: { url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
+                scaledSize: new google.maps.Size(120, 120), anchor: new google.maps.Point(60, 60) }
+    });
+}
+
+function stopAlertPulse(id) {
+    if (alertPulses[id]) { alertPulses[id].setMap(null); delete alertPulses[id]; }
 }
 
 function formatTime(seconds) {
