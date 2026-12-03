@@ -46,6 +46,11 @@ define('TCP_HOST', '0.0.0.0');
 define('TCP_PORT', 5000);
 define('LOG_FILE', '/var/www/html/teltonika_debug.log');
 define('RAW_LOG_FILE', '/var/www/html/teltonika_raw.log');
+// Per-field DEBUG lines and raw packet dumps fill the disk at an event (about 20
+// lines per record per car). Off by default; to turn on while fault-finding:
+//   touch /var/www/html/config/tracker_debug && systemctl restart teltonika.service
+// and remove the file again afterwards.
+define('TRACKER_DEBUG', getenv('RH_TRACKER_DEBUG') === '1' || is_file(__DIR__ . '/config/tracker_debug'));
 
 // Max seconds to wait for the NEXT packet on an already-open connection
 // before we give up and let another connection attempt through. Make sure
@@ -67,12 +72,14 @@ require_once __DIR__ . '/rh_db.php';
 // LOGGING
 // -------------------------------------------------------
 function logMsg($msg, $type = 'INFO') {
+    if ($type === 'DEBUG' && !TRACKER_DEBUG) return;
     $line = "[" . date('Y-m-d H:i:s') . "] [$type] $msg" . PHP_EOL;
     file_put_contents(LOG_FILE, $line, FILE_APPEND | LOCK_EX);
     echo $line;
 }
 
 function logRaw($label, $bytes) {
+    if (!TRACKER_DEBUG) return;
     $hex = strtoupper(bin2hex($bytes));
     $formatted = implode(' ', str_split($hex, 2));
     $line = "[" . date('H:i:s') . "] $label (" . strlen($bytes) . " bytes): $formatted" . PHP_EOL;
@@ -566,7 +573,7 @@ function parsePacket($raw, $devId, $pdo) {
     $isExtended = ($codecId === 0x8E);
 
     $numRec = ord($raw[$o]); $o++;
-    logMsg("Records: $numRec  Codec: 0x" . sprintf('%02X', $codecId) . ($isExtended ? ' (Extended)' : ''), 'INFO');
+    logMsg("Records: $numRec  Codec: 0x" . sprintf('%02X', $codecId) . ($isExtended ? ' (Extended)' : ''), 'DEBUG');
 
     // Minimum bytes for one record with zero IO entries in every group:
     // ts(8) + priority(1) + gps(15) = 24, plus IO header.
@@ -606,7 +613,7 @@ function parsePacket($raw, $devId, $pdo) {
         $lng = $rawLng / 10000000.0;
 
         logMsg("  GPS raw: lng=$rawLng lat=$rawLat", 'DEBUG');
-        logMsg("  GPS dec: lat=$lat lng=$lng alt={$alt}m angle={$angle}deg sats=$sats speed={$speed}km/h", 'INFO');
+        logMsg("  GPS dec: lat=$lat lng=$lng alt={$alt}m angle={$angle}deg sats=$sats speed={$speed}km/h", 'DEBUG');
 
         // -- IO element --
         // We capture two specific element IDs that drive SOS detection:
