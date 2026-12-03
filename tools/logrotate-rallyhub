@@ -2,7 +2,7 @@
 #   cp /var/www/html/tools/logrotate-rallyhub /etc/logrotate.d/rallyhub
 # Keeps 14 days, compressed; rotates early if a log passes 50 MB.
 # copytruncate: the tracker server keeps writing to the same file, no restart needed.
-/var/www/html/*.log {
+/var/www/html/*.log /var/log/rallyhub-push.log {
     daily
     maxsize 50M
     rotate 14

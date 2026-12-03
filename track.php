@@ -14,138 +14,8 @@
 require_once 'config/database.php';
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
-// ── Which event ──────────────────────────────────────────────────────────────
-function trk_event(PDO $pdo): array {
-    $want = (int)($_GET['event'] ?? 0);
-    $tries = [];
-    if ($want) $tries[] = ["SELECT id, event_name FROM rally_events WHERE id = ?", [$want]];
-    $tries[] = ["SELECT id, event_name FROM rally_events WHERE status = 'active' ORDER BY event_date DESC, id DESC LIMIT 1", []];
-    $tries[] = ["SELECT e.id, e.event_name FROM rhl_active_event a JOIN rally_events e ON e.id = a.event_id LIMIT 1", []];
-    $tries[] = ["SELECT id, event_name FROM rally_events ORDER BY event_date DESC, id DESC LIMIT 1", []];
-    foreach ($tries as [$sql, $args]) {
-        try {
-            $st = $pdo->prepare($sql); $st->execute($args);
-            if ($r = $st->fetch(PDO::FETCH_ASSOC)) return ['id' => (int)$r['id'], 'name' => (string)$r['event_name']];
-        } catch (Throwable $e) {}
-    }
-    return ['id' => 0, 'name' => 'Rally Hub'];
-}
-
-/** Stages of the event in running order, with their route for the map. */
-function trk_stages(PDO $pdo, array $ev): array {
-    $stages = [];
-    $orders = ["day_number, sort_order, CAST(SUBSTRING(section_code, 3) AS UNSIGNED), section_code, id",
-               "CAST(SUBSTRING(section_code, 3) AS UNSIGNED), section_code, id"];
-    foreach ($orders as $ord) {
-        try {
-            $st = $pdo->prepare("SELECT id, section_code, section_name, distance_km, start_lat, start_lng, end_lat, end_lng,
-                                        route_waypoints, status
-                                 FROM rally_sections WHERE event_id = ? AND status <> 'cancelled' ORDER BY $ord");
-            $st->execute([$ev['id']]);
-            $stages = $st->fetchAll(PDO::FETCH_ASSOC);
-            break;
-        } catch (Throwable $e) {}
-    }
-    foreach ($stages as &$s) { $s['key'] = 'rs' . $s['id']; $s['rhl_id'] = null; }
-    unset($s);
-    // Marshal-app stages: linked to a stage above, or belonging to the event by name only
-    try {
-        $st = $pdo->prepare("SELECT id, rally_section_id, section_code, section_name, distance_km FROM rhl_sections
-                             WHERE rally_section_id IN (SELECT id FROM rally_sections WHERE event_id = ?)
-                                OR (rally_section_id IS NULL AND event_name = ?)
-                             ORDER BY CAST(SUBSTRING(section_code, 3) AS UNSIGNED), section_code, id");
-        $st->execute([$ev['id'], $ev['name']]);
-        $byRs = [];
-        foreach ($stages as $i => $s) $byRs[(int)$s['id']] = $i;
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            if ($r['rally_section_id'] && isset($byRs[(int)$r['rally_section_id']])) {
-                $stages[$byRs[(int)$r['rally_section_id']]]['rhl_id'] = (int)$r['id'];
-            } elseif (!$r['rally_section_id']) {
-                $stages[] = ['id' => null, 'key' => 'rhl' . $r['id'], 'rhl_id' => (int)$r['id'],
-                             'section_code' => $r['section_code'], 'section_name' => $r['section_name'],
-                             'distance_km' => $r['distance_km'], 'start_lat' => null, 'start_lng' => null,
-                             'end_lat' => null, 'end_lng' => null, 'route_waypoints' => null, 'status' => 'active'];
-            }
-        }
-    } catch (Throwable $e) {}
-    return $stages;
-}
-
-/** Tracker devices of a car number (a car can have more than one record). */
-function trk_devices(PDO $pdo, string $car): array {
-    $st = $pdo->prepare("SELECT id FROM devices WHERE car_number = ? AND status = 'active'");
-    $st->execute([$car]);
-    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
-}
-
-/** Latest position of the car: the device that reported most recently. */
-function trk_position(PDO $pdo, array $devs): ?array {
-    if (!$devs) return null;
-    $in = implode(',', $devs);
-    $r = $pdo->query("SELECT device_id, latitude, longitude, speed, angle, updated_at,
-                             TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS seconds_ago
-                      FROM latest_gps WHERE device_id IN ($in) AND latitude <> 0 AND longitude <> 0
-                      ORDER BY updated_at DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-    return $r ?: null;
-}
-
-/** Done / running / next for every stage, for one car. */
-function trk_progress(PDO $pdo, array $stages, string $car, array $devs): array {
-    $now = time();
-    $rhlIds = array_values(array_filter(array_column($stages, 'rhl_id')));
-    $rsIds  = array_values(array_filter(array_map('intval', array_column($stages, 'id'))));
-    $ff = $start = $tk = $run = [];
-    if ($rhlIds) {
-        $in = implode(',', array_map('intval', $rhlIds));
-        try {
-            $st = $pdo->prepare("SELECT section_id, elapsed_seconds, is_dnf FROM rhl_ff_times
-                                 WHERE car_number = ? AND status <> 'cancelled' AND section_id IN ($in)");
-            $st->execute([$car]);
-            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $ff[(int)$r['section_id']] = $r;
-            $st = $pdo->prepare("SELECT section_id, start_time FROM rhl_start_times WHERE car_number = ? AND section_id IN ($in)");
-            $st->execute([$car]);
-            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $start[(int)$r['section_id']] = $r['start_time'];
-        } catch (Throwable $e) {}
-    }
-    if ($rsIds && $devs) {
-        $inS = implode(',', $rsIds); $inD = implode(',', $devs);
-        try {
-            foreach ($pdo->query("SELECT section_id, total_seconds, status FROM section_times
-                                  WHERE device_id IN ($inD) AND section_id IN ($inS)
-                                    AND status IN ('completed','penalty','notional') AND total_seconds > 0") as $r)
-                $tk[(int)$r['section_id']] = $r;
-        } catch (Throwable $e) {}
-        try {
-            foreach ($pdo->query("SELECT section_id, start_time FROM active_section_runs
-                                  WHERE device_id IN ($inD) AND section_id IN ($inS) AND status = 'in_progress'") as $r)
-                $run[(int)$r['section_id']] = $r['start_time'];
-        } catch (Throwable $e) {}
-    }
-    $out = []; $last = -1;
-    foreach ($stages as $i => $s) {
-        $h = $s['rhl_id']; $sid = (int)$s['id'];
-        $p = ['key' => $s['key'], 'state' => 'pending', 'time' => null, 'started' => null];
-        if ($h && isset($ff[$h])) {
-            $p['state'] = (int)$ff[$h]['is_dnf'] ? 'dnf' : 'done';
-            $p['time']  = $ff[$h]['elapsed_seconds'] !== null ? (float)$ff[$h]['elapsed_seconds'] : null;
-        } elseif ($sid && isset($tk[$sid])) {
-            $p['state'] = 'done'; $p['time'] = (float)$tk[$sid]['total_seconds'];
-        } elseif ($h && isset($start[$h])) {
-            $p['state'] = 'running'; $p['started'] = strtotime($start[$h]);
-        } elseif ($sid && isset($run[$sid])) {
-            $p['state'] = 'running'; $p['started'] = strtotime($run[$sid]);
-        }
-        if ($p['state'] === 'running' && $p['started'] && $now - $p['started'] > 3 * 3600) $p['state'] = 'pending'; // stale
-        if ($p['state'] !== 'pending') $last = $i;
-        $out[] = $p;
-    }
-    // Next stage: the first one not yet run after the last stage done or running
-    foreach ($out as $i => &$p) {
-        if ($i > $last && $p['state'] === 'pending') { $p['state'] = 'next'; break; }
-    }
-    unset($p);
-    return $out;
-}
+require_once __DIR__ . '/track_lib.php';
+require_once __DIR__ . '/rh_webpush.php';
 
 $api = $_GET['api'] ?? '';
 if ($api !== '') {
@@ -213,25 +83,43 @@ if ($api !== '') {
                     'speed' => $onStage ? round((float)$pos['speed']) : null,
                 ];
             }
-            // Team alert: on a stage and not moving for 60 s or more (same rule as Race Control).
-            // Only for cars on a stage — a car parked in service or on a road section is not an alert.
-            $out['stage_alert'] = null;
-            if ($onStage && $pos) {
-                if ((int)$pos['seconds_ago'] > 90) {
-                    $out['stage_alert'] = ['type' => 'no_signal', 'seconds' => (int)$pos['seconds_ago']];
-                } elseif ((float)$pos['speed'] < 3) {
-                    $run = array_values(array_filter($prog, fn($p) => $p['state'] === 'running'))[0] ?? null;
-                    $st = $pdo->prepare("SELECT UNIX_TIMESTAMP(MAX(created_at)) FROM gps_data
-                                         WHERE device_id = ? AND speed >= 3 AND created_at > NOW() - INTERVAL 30 MINUTE");
-                    $st->execute([(int)$pos['device_id']]);
-                    $lastMoving = (int)$st->fetchColumn();
-                    $since = max($lastMoving ?: 0, (int)($run['started'] ?? 0));   // stopped since (not before the stage start)
-                    if (!$since) $since = time() - 1800;
-                    $stopped = time() - $since;
-                    if ($stopped >= 60) $out['stage_alert'] = ['type' => 'stopped', 'seconds' => $stopped, 'since' => $since];
-                }
-            }
+            $out['stage_alert'] = trk_stage_alert($pdo, $prog, $pos);
             echo json_encode($out);
+            exit;
+        }
+
+        // ── Push alerts to the team's phones (see rh_webpush.php, tools/push_worker.php) ──
+        if ($api === 'push_key') {
+            $v = rh_vapid();
+            echo json_encode(['key' => $v ? $v['public'] : null]);
+            exit;
+        }
+        if (in_array($api, ['push_sub', 'push_unsub', 'push_ack'], true)) {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(['error' => 'POST only']); exit; }
+            $in = json_decode((string)file_get_contents('php://input', false, null, 0, 8192), true) ?: [];
+            $parsed = rh_push_parse_sub($in['sub'] ?? null);
+            if (!$parsed) { http_response_code(400); echo json_encode(['error' => 'bad subscription']); exit; }
+            [$ep, $p256, $auth] = $parsed;
+            $hash = hash('sha256', $ep);
+            rh_push_schema($pdo);
+            $cars = array_values(array_filter(array_map('strval', (array)($in['cars'] ?? [])), fn($c) => preg_match('/^[A-Za-z0-9-]{1,10}$/', $c)));
+            if ($api === 'push_sub') {
+                if (!$cars || count($cars) > 10) { http_response_code(400); echo json_encode(['error' => 'cars required']); exit; }
+                $q = $pdo->prepare("INSERT INTO push_subs (ep_hash, endpoint, p256dh, auth, car_number) VALUES (?, ?, ?, ?, ?)
+                                    ON DUPLICATE KEY UPDATE endpoint = VALUES(endpoint), p256dh = VALUES(p256dh), auth = VALUES(auth), seen_at = NOW()");
+                foreach ($cars as $c) $q->execute([$hash, $ep, $p256, $auth, $c]);
+                // A phone follows at most 10 cars: drop the ones it no longer lists
+                $in_ = implode(',', array_fill(0, count($cars), '?'));
+                $pdo->prepare("DELETE FROM push_subs WHERE ep_hash = ? AND car_number NOT IN ($in_)")->execute(array_merge([$hash], $cars));
+            } elseif ($api === 'push_unsub') {
+                $pdo->prepare("DELETE FROM push_subs WHERE ep_hash = ?")->execute([$hash]);
+            } else {   // push_ack: the manager tapped "Seen" - stop the reminders for this alert
+                $key = (string)($in['key'] ?? '');
+                if (!preg_match('/^[A-Za-z0-9-]{1,10}:(stopped|no_signal):\d{0,12}$/', $key)) { http_response_code(400); echo json_encode(['error' => 'bad key']); exit; }
+                $pdo->prepare("UPDATE push_subs SET acked_key = ? WHERE ep_hash = ? AND car_number = ?")
+                    ->execute([$key, $hash, explode(':', $key)[0]]);
+            }
+            echo json_encode(['ok' => true]);
             exit;
         }
 
@@ -338,6 +226,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 .gauge .arc-val{transition:stroke-dashoffset .9s ease}
 .gauge.off{opacity:.8}
 .gauge .g-note{font-size:.66rem;text-align:center;color:#AEB4BE;margin-top:-2px;letter-spacing:.02em}
+.arm{position:fixed;inset:0;z-index:60;background:rgba(20,22,27,.62);display:flex;align-items:center;justify-content:center;padding:18px}
+.arm.hidden{display:none}
+.arm-card{background:#fff;border-radius:22px;max-width:400px;width:100%;padding:26px 22px 20px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.arm-ic{width:76px;height:76px;border-radius:50%;background:var(--accent);color:#fff;font-size:2.2rem;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;animation:armRing 1.6s ease-in-out infinite}
+@keyframes armRing{0%,60%,100%{transform:rotate(0)}10%,30%,50%{transform:rotate(-14deg)}20%,40%{transform:rotate(14deg)}}
+.arm-card h3{font-family:var(--cond);font-size:1.6rem;font-weight:800;line-height:1.15}
+.arm-card p{color:var(--muted);font-size:.95rem;margin:8px 0 18px;line-height:1.45}
+.arm-card .btn{width:100%;justify-content:center;padding:14px;font-size:1.05rem}
+.arm-card .later{background:none;border:0;color:var(--muted);font-weight:600;margin-top:10px;padding:8px;font-size:.92rem}
+.arm-card .ios{background:var(--blue-soft);color:#1c3d6e;border-radius:12px;padding:10px 12px;font-size:.85rem;text-align:left;margin:-6px 0 16px}
 .legend{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.95);border-radius:10px;box-shadow:var(--shadow);padding:8px 11px;font-size:.75rem;display:flex;gap:12px;z-index:2;flex-wrap:wrap}
 .legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
 
@@ -529,6 +427,16 @@ body.rh-screen-shake #screen-track{animation:rhShake .45s ease-in-out 2}
     <div class="foot">Speed is shown only on competitive stages. Times are provisional until published by the organiser.</div>
   </aside>
 </section>
+<div class="arm hidden" id="arm" role="dialog" aria-modal="true" aria-labelledby="armT">
+  <div class="arm-card">
+    <div class="arm-ic">&#128276;</div>
+    <h3 id="armT">Turn on alerts</h3>
+    <p id="armP"></p>
+    <div class="ios hidden" id="armIOS">On iPhone, alerts with the phone locked need the app on your home screen: tap <b>Share</b> &rarr; <b>Add to Home Screen</b>, then open it from there.</div>
+    <button class="btn primary" id="armGo">Turn on alerts</button>
+    <button class="later" id="armLater">Not now</button>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -588,6 +496,7 @@ function openCar(num, push){
   loadStages(); ensureMap(); poll();
   clearInterval(pollTimer); pollTimer = setInterval(poll, 3000);
   clearInterval(tickTimer); tickTimer = setInterval(tick, 1000);
+  setTimeout(maybeArm, 400);
 }
 function closeCar(push){
   clearInterval(pollTimer); clearInterval(tickTimer); stopAlarm(); current = null;
@@ -772,7 +681,7 @@ function renderPosition(){
   if (!lastData) return;
   const pos = lastData.position;
   $('vSpeed').textContent = pos && pos.speed != null ? pos.speed : '–';
-  renderGauge(pos && pos.speed != null ? pos.speed : null);
+  renderGauge(pos && pos.speed != null && pos.seconds_ago <= 90 ? pos.speed : null);   // stale speed is not shown
   if (!pos || !map) return;
   const ll = { lat:pos.lat, lng:pos.lng }, n = current.car_number;
   const icon = rallyCarMapIcon(n, pos.angle || 0, rallyCarColour(n), 112);
@@ -830,13 +739,103 @@ let alertsOn = store.get('rh_alerts') !== '0', ackedKey = null, repeatTimer = nu
 function setAlertsBtn(){ $('alertsBtn').classList.toggle('on', alertsOn); }
 setAlertsBtn();
 $('alertsBtn').onclick = () => {
-  alertsOn = !alertsOn; store.set('rh_alerts', alertsOn ? '1' : '0'); setAlertsBtn();
-  if (alertsOn) {
-    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
-    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
-    toast('Alerts on: your phone vibrates if the car stops on a stage');
-  } else { toast('Alerts off'); stopAlarm(); }
+  if (alertsOn) { alertsOn = false; store.set('rh_alerts', '0'); setAlertsBtn(); stopAlarm(); pushOff(); toast('Alerts off'); }
+  else { alertsOn = true; store.set('rh_alerts', '1'); setAlertsBtn(); armNow(); }
 };
+
+// ── Push alerts from the server: reach the phone even when it is locked ─────
+// The page subscribes the phone (Web Push) for the cars the manager asks for;
+// tools/push_worker.php sends the alert, sw-track.js shows it (vibrate + sound).
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushCars = () => { try { return JSON.parse(store.get('rh_push_cars') || '[]'); } catch (e) { return []; } };
+const savePushCars = l => store.set('rh_push_cars', JSON.stringify(l.slice(-10)));
+const post = (q, body) => fetch('track.php?api=' + q, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+function b64uToBytes(s){ const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+async function pushSubscription(create){
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub && create) {
+    const k = await api('push_key');
+    if (!k.key) throw new Error('nokey');
+    sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:b64uToBytes(k.key) });
+  }
+  return sub;
+}
+async function pushOn(car){
+  if (!pushOK()) return false;
+  if (await Notification.requestPermission() !== 'granted') return false;
+  const sub = await pushSubscription(true);
+  const list = pushCars().filter(c => c !== String(car)); list.push(String(car)); savePushCars(list);
+  const r = await post('push_sub', { sub:sub.toJSON(), cars:pushCars() });
+  return r.ok;
+}
+async function pushSync(){                 // refresh the server's copy (keys can change)
+  try {
+    if (!pushOK() || Notification.permission !== 'granted' || !pushCars().length || !alertsOn) return;
+    const sub = await pushSubscription(true);
+    if (sub) post('push_sub', { sub:sub.toJSON(), cars:pushCars() });
+  } catch (e) {}
+}
+async function pushOff(){
+  try {
+    savePushCars([]);
+    if (!pushOK()) return;
+    const sub = await pushSubscription(false);
+    if (sub) { await post('push_unsub', { sub:sub.toJSON() }); await sub.unsubscribe(); }
+  } catch (e) {}
+}
+function pushAck(key){
+  if (!pushOK() || !pushCars().length) return;
+  pushSubscription(false).then(sub => sub && post('push_ack', { sub:sub.toJSON(), key })).catch(() => {});
+}
+
+// ── "Tap to turn on alerts": Chrome needs one tap on the page before it may
+// vibrate or play sound, so this appears whenever the app opens on a car.
+let tapped = false;
+addEventListener('pointerdown', () => { tapped = true; }, { capture:true });
+const hasTapped = () => tapped || !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
+function maybeArm(){
+  if (!current || !alertsOn) return;
+  const car = String(current.car_number);
+  let skip = false; try { skip = sessionStorage.getItem('rh_arm_later_' + car) === '1'; } catch (e) {}
+  const needPush = pushOK() && Notification.permission !== 'denied' && !pushCars().includes(car) && !skip;
+  if (hasTapped() && !needPush) return;
+  const canPush = pushOK() && Notification.permission !== 'denied';
+  const already = canPush && Notification.permission === 'granted' && pushCars().includes(car);
+  $('armT').textContent = already || !canPush ? 'Tap to turn on alerts' : 'Turn on alerts for #' + car;
+  $('armP').textContent = already
+    ? 'Your phone needs one tap before this page can vibrate and beep. Alerts with the phone locked are already on.'
+    : canPush ? 'Your phone will vibrate and ring if #' + car + ' stops on a stage — even when the phone is locked or in your pocket.'
+              : 'Your phone will beep' + (isIOS ? '' : ' and vibrate') + ' if #' + car + ' stops on a stage while this page is open.'
+                + (pushOK() ? ' (Notifications are blocked for this site; allow them in the browser settings for alerts with the phone locked.)' : '');
+  $('armIOS').classList.toggle('hidden', !(isIOS && !standalone));
+  $('armGo').textContent = already || !canPush ? 'Turn on' : 'Turn on alerts';
+  $('arm').classList.remove('hidden');
+}
+async function armNow(){
+  $('arm').classList.add('hidden');
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
+  try { if (navigator.vibrate) navigator.vibrate(120); } catch (e) {}
+  if (!current) return;
+  const car = String(current.car_number);
+  if (pushOK() && Notification.permission !== 'denied') {
+    try {
+      const ok = await pushOn(car);
+      toast(ok ? 'Alerts on for #' + car + ': your phone rings even when locked' : 'Alerts on while this page is open (notifications not allowed)');
+    } catch (e) {
+      toast(e.message === 'nokey' ? 'Alerts on while this page is open' : 'Alerts on while this page is open (could not reach the alert service)');
+    }
+  } else toast('Alerts on: keep this page open on screen');
+}
+$('armGo').onclick = armNow;
+$('armLater').onclick = () => {
+  $('arm').classList.add('hidden');
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
+  try { sessionStorage.setItem('rh_arm_later_' + current.car_number, '1'); } catch (e) {}
+};
+if (pushOK()) navigator.serviceWorker.addEventListener('message', e => {
+  if (e.data && e.data.type === 'open-car' && e.data.car) openCar(e.data.car, true);
+});
 function beep(){
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
@@ -855,6 +854,7 @@ function buzz(strong){
 function notify(title, body){
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+    if (current && pushCars().includes(String(current.car_number))) return;   // the server push covers it
     const opts = { body, icon:'assets/icons/track-192.png', tag:'rh-stop', renotify:true, vibrate:[400,150,400] };
     navigator.serviceWorker && navigator.serviceWorker.getRegistration('track.php').then(r => r ? r.showNotification(title, opts) : new Notification(title, opts));
   } catch (e) {}
@@ -889,7 +889,7 @@ function handleStageAlert(d){
   }
   box.dataset.key = key;
 }
-$('saAck').onclick = () => { ackedKey = $('stopAlert').dataset.key; stopAlarm(); };
+$('saAck').onclick = () => { ackedKey = $('stopAlert').dataset.key; stopAlarm(); pushAck(ackedKey); };
 
 // ── Installable app ────────────────────────────────────────────────────────
 let installEvt = null;
@@ -909,7 +909,7 @@ $('installBtn').onclick = () => {
     <button class="btn primary" style="width:100%">OK</button></div>`;
   d.onclick = () => d.remove(); document.body.appendChild(d);
 };
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw-track.js', { scope: 'track.php' }).catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw-track.js', { scope: 'track.php' }).then(pushSync).catch(() => {});
 
 // ── Start ───────────────────────────────────────────────────────────────────
 loadCars().then(() => { const c = new URLSearchParams(location.search).get('car'); if (c) openCar(c, false); });

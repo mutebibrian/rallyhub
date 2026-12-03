@@ -1,0 +1,19 @@
+# Push alerts to team phones ("car stopped on stage").
+# Install:  cp tools/rallyhub-push.service /etc/systemd/system/
+#           systemctl daemon-reload && systemctl enable --now rallyhub-push
+[Unit]
+Description=Rally Hub push alerts for team managers
+After=network-online.target mysql.service mariadb.service
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/var/www/html
+ExecStart=/usr/bin/php /var/www/html/tools/push_worker.php
+Restart=always
+RestartSec=5
+StandardOutput=append:/var/log/rallyhub-push.log
+StandardError=append:/var/log/rallyhub-push.log
+
+[Install]
+WantedBy=multi-user.target

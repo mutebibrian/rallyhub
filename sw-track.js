@@ -4,8 +4,10 @@
  *  - Live data (track.php?api=...) always comes from the network, never the cache.
  *  - The page itself: network first, cached copy when there is no signal.
  *  - Icons, logo and the car icon script: cached.
+ *  - Push alerts from the server (car stopped on stage): shown as a notification
+ *    that vibrates and rings, even with the phone locked. Tapping it opens the car.
  */
-const CACHE = 'rh-track-v1';
+const CACHE = 'rh-track-v2';
 const SHELL = ['track.php', 'assets/rally-car-icon.js', 'uploads/rallyhublogo.png',
                'assets/icons/track-192.png', 'assets/icons/apple-touch-icon.png'];
 
@@ -41,4 +43,36 @@ self.addEventListener('fetch', e => {
       return res;
     })));
   }
+});
+
+// ── Push alerts (sent by tools/push_worker.php) ──
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch (err) { m = { title: 'Rally Hub alert', body: e.data ? e.data.text() : '' }; }
+  const car = m.car || '', clear = m.kind === 'clear';
+  e.waitUntil(self.registration.showNotification(m.title || 'Rally Hub alert', {
+    body: m.body || '',
+    icon: 'assets/icons/track-192.png',
+    badge: 'assets/icons/track-192.png',
+    tag: 'rh-car-' + car,                 // one notification per car, replaced by reminders
+    renotify: !clear,                     // ring and vibrate again for each reminder
+    requireInteraction: !clear,           // stays on screen until tapped (Android/desktop)
+    vibrate: clear ? [200] : [600, 200, 600, 200, 600, 200, 1200],
+    data: { car, key: m.key || '' }
+  }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const car = (e.notification.data && e.notification.data.car) || '';
+  const url = 'track.php?source=push' + (car ? '&car=' + encodeURIComponent(car) : '');
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) {
+      if (new URL(c.url).pathname.endsWith('/track.php')) {
+        c.postMessage({ type: 'open-car', car });
+        return c.focus();
+      }
+    }
+    return self.clients.openWindow(url);
+  }));
 });
