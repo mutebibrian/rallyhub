@@ -201,34 +201,46 @@ function overallRows($results,$sections,$devices,$cls,$selSid=0){
 }
 $sRows=stageRows($results,$selSection,$selClass);
 $oRows=overallRows($results,$sections,$devices,$selClass,$selSection);
-// Cars that started the current stage but have no finish time yet (live on stage)
-$startedNotFinished=[];
+// Cars that started the current stage but have no finish time yet (live on stage).
+// Marshal-app stages are matched by their link to this event's stage; an unlinked
+// marshal stage with the same code counts only for starts on the event's dates.
+$startedNotFinished=[];$_stLookup=[];
 if($selSection && $selSec){
     $snfCode=$selSec['section_code'];
-    $snfQ=$pdo->prepare("
-        SELECT st.car_number, st.start_time,
-               COALESCE(d.driver_name, CONCAT('Car ',st.car_number)) AS driver_name,
-               d.co_driver, d.class, d.car_model, d.vehicle_name,
-               d.nationality, d.team_name, d.id AS device_id
-        FROM rhl_start_times st
-        JOIN rhl_sections rhs ON rhs.id = st.section_id AND rhs.section_code = ?
-        LEFT JOIN devices d ON d.car_number = st.car_number
-        WHERE NOT EXISTS (
-              SELECT 1 FROM rhl_ff_times f
-              JOIN rhl_sections rhs2 ON rhs2.id = f.section_id AND rhs2.section_code = ?
-              WHERE f.car_number = st.car_number
-                AND f.status != 'cancelled'
-          )
-          AND (d.id IS NULL OR NOT EXISTS (
-              SELECT 1 FROM section_times sc
-              WHERE sc.event_id = ? AND sc.section_id = ?
-                AND sc.device_id = d.id
-                AND sc.status IN ('completed','notional')
-          ))
-        ORDER BY st.start_time ASC
-    ");
-    $snfQ->execute([$snfCode,$snfCode,$eventId,$selSection]);
-    $startedNotFinished=$snfQ->fetchAll();
+    $snfWhere="(rhs.rally_section_id = ? OR (rhs.rally_section_id IS NULL AND rhs.section_code = ?
+                 AND DATE(st.start_time) BETWEEN DATE(?) - INTERVAL 1 DAY AND DATE(?) + INTERVAL 3 DAY))";
+    $snfArgs=[$selSection,$snfCode,$event['event_date'],$event['event_date']];
+    try{
+        $q=$pdo->prepare("SELECT st.car_number, MAX(st.start_time) AS start_time FROM rhl_start_times st
+                          JOIN rhl_sections rhs ON rhs.id = st.section_id WHERE $snfWhere GROUP BY st.car_number");
+        $q->execute($snfArgs);
+        foreach($q->fetchAll() as $r) $_stLookup[$r['car_number']]=$r['start_time'];
+        $snfQ=$pdo->prepare("
+            SELECT st.car_number, MAX(st.start_time) AS start_time,
+                   COALESCE(MAX(d.driver_name), CONCAT('Car ',st.car_number)) AS driver_name,
+                   MAX(d.co_driver) AS co_driver, MAX(d.class) AS class, MAX(d.car_model) AS car_model,
+                   MAX(d.vehicle_name) AS vehicle_name, MAX(d.nationality) AS nationality,
+                   MAX(d.team_name) AS team_name, MAX(d.id) AS device_id
+            FROM rhl_start_times st
+            JOIN rhl_sections rhs ON rhs.id = st.section_id
+            LEFT JOIN devices d ON d.car_number = st.car_number AND d.status = 'active'
+            WHERE $snfWhere
+              AND NOT EXISTS (
+                  SELECT 1 FROM rhl_ff_times f JOIN rhl_sections rhs2 ON rhs2.id = f.section_id
+                  WHERE f.car_number = st.car_number AND f.status != 'cancelled'
+                    AND (rhs2.rally_section_id = ? OR rhs2.id = st.section_id))
+              AND (d.id IS NULL OR NOT EXISTS (
+                  SELECT 1 FROM section_times sc
+                  WHERE sc.event_id = ? AND sc.section_id = ? AND sc.device_id = d.id
+                    AND sc.status IN ('completed','notional')))
+            GROUP BY st.car_number
+            ORDER BY start_time ASC
+        ");
+        $snfQ->execute(array_merge($snfArgs,[$selSection,$eventId,$selSection]));
+        $startedNotFinished=$snfQ->fetchAll();
+    }catch(Throwable $e){error_log('[results_public] started list: '.$e->getMessage());}
+    foreach($startedNotFinished as &$_r)$_r['snf_state']='on_stage';unset($_r);
+    if($selClass!=='All')$startedNotFinished=array_values(array_filter($startedNotFinished,fn($r)=>($r['class']??'')===$selClass));
 }
 ?><!DOCTYPE html>
 <html lang="en">
@@ -448,7 +460,7 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 <div class="rg">
 <div class="rp">
 <div class="ph"><div class="pt">Results &mdash; <?=htmlspecialchars($selSec["section_code"]??"SS")?> <?=htmlspecialchars($selSec["section_name"]??"")?> &nbsp;(<?=number_format($selSec["distance_km"]??0,2)?>&thinsp;km)</div></div>
-<?php if(empty($sRows)):?><div class="nr">No results yet for this stage</div>
+<?php if(empty($sRows)):?><div class="nr"><?=empty($startedNotFinished)?"No results yet for this stage":"No finish times yet &mdash; cars on stage below"?></div>
 <?php else:?>
 <div class="tw">
 <table class="rt">
@@ -458,8 +470,6 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 $_classRows=array_values(array_filter($sRows,fn($r)=>$r["status"]==="classified"));
 $_dnfRows=array_values(array_filter($sRows,fn($r)=>$r["status"]!=="classified"));
 // Build start-time lookup for DNF cars
-$_snfCode=$selSec["section_code"]??""; $_stLookup=[];
-if($_snfCode){$_stQ=$pdo->prepare("SELECT st.car_number, st.start_time FROM rhl_start_times st JOIN rhl_sections rhs ON rhs.id=st.section_id AND rhs.section_code=? ORDER BY st.start_time ASC"); $_stQ->execute([$_snfCode]); foreach($_stQ->fetchAll() as $_stR) $_stLookup[$_stR["car_number"]]=$_stR["start_time"];}
 $_prevSids=[];foreach($sections as $_s){if($_s["id"]==$selSection)break;$_prevSids[]=$_s["id"];}
 $ld=null;$p=0;foreach($_classRows as $r):
 $_isRestart=!empty($_prevSids)&&(function()use($results,$_prevSids,$r){foreach($_prevSids as $ps){$rx=$results[$ps][$r["device_id"]]??null;if($rx&&in_array($rx["status"],["dnf","dns","dsq"]))return true;}return false;})();
@@ -479,26 +489,28 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
 <?php endforeach;?>
 </tbody></table>
 </div>
-<?php $_snfMerged=$startedNotFinished;$_snfNums=array_column($startedNotFinished,"car_number");foreach($_dnfRows as $_dx){if(!in_array($_dx["car_number"],$_snfNums))$_snfMerged[]=$_dx;}if(!empty($_snfMerged)):?>
+<?php endif;?>
+<?php $_dnfRows=$_dnfRows??[]; ?>
+<?php $_snfMerged=$startedNotFinished;$_snfNums=array_column($startedNotFinished,"car_number");foreach($_dnfRows as $_dx){if(!in_array($_dx["car_number"],$_snfNums)){$_dx["snf_state"]="dnf";$_snfMerged[]=$_dx;}}if(!empty($_snfMerged)):?>
 <div class="dnf-wrap" style="margin-top:6px">
-<div class="dnf-head">Start and not finish <?=htmlspecialchars($selSec["section_code"]??"SS")?></div>
+<div class="dnf-head">Started &mdash; not finished <?=htmlspecialchars($selSec["section_code"]??"SS")?></div>
+<style>.tw table.rt.snf-t{min-width:0}@media(max-width:700px){.snf-t th:nth-child(3),.snf-t td:nth-child(3),.snf-t th:nth-child(4),.snf-t td:nth-child(4){display:none}}</style>
 <div class="tw">
-<table class="rt">
+<table class="rt snf-t">
 <thead><tr><th scope="col">N</th><th scope="col">Driver</th><th scope="col">Class</th><th scope="col">Car</th><th scope="col">Start Time</th></tr></thead>
 <tbody>
-<?php foreach($_snfMerged as $_dr):?>
+<?php foreach($_snfMerged as $_dr): $_stT=$_stLookup[$_dr["car_number"]]??($_dr["start_time"]??null); $_on=($_dr["snf_state"]??"")==="on_stage";?>
 <tr>
 <td><span class="cn2"><?=htmlspecialchars($_dr["car_number"])?></span></td>
-<td class="dn"><?=flagForDriver($_dr)?><?=htmlspecialchars($_dr["driver_name"]??"")?></td>
-<td><span class="cls cls-<?=htmlspecialchars($_dr["class"]??"NRC")?>"><?=htmlspecialchars(classLabel($_dr["class"]))?></span></td>
+<td class="dn"><?=flagForDriver($_dr)?><?=htmlspecialchars($_dr["driver_name"]??"")?><?php if(!empty($_dr["team_name"])):?><div class="tsm"><?=htmlspecialchars($_dr["team_name"])?></div><?php endif;?></td>
+<td><?php if(!empty($_dr["class"])):?><span class="cls cls-<?=htmlspecialchars($_dr["class"])?>"><?=htmlspecialchars(classLabel($_dr["class"]))?></span><?php endif;?></td>
 <td style="font-size:12px"><?=carLogoHtml($_dr["car_model"]??$_dr["vehicle_name"]??"")?><?=htmlspecialchars($_dr["car_model"]??$_dr["vehicle_name"]??"")?></td>
-<td style="font-size:12px"><?php if(isset($_stLookup[$_dr["car_number"]])){echo date("H:i:s",strtotime($_stLookup[$_dr["car_number"]]));}elseif(isset($_dr["start_time"])&&$_dr["start_time"]){echo date("H:i:s",strtotime($_dr["start_time"]));}else{echo"&mdash;";}?></td>
+<td style="white-space:nowrap"><div style="font-size:13px;font-weight:700;font-family:monospace"><?=$_stT?date("H:i:s",strtotime($_stT)):"&mdash;"?></div><div style="font-size:11px;font-weight:700;margin-top:2px"><?php if($_on):?><span class="snf-on" <?=$_stT?'data-start="'.(strtotime($_stT)*1000).'"':''?> style="color:#D9831E">&#9679; On stage<?php if($_stT):?> <span class="snf-el"><?php $e=max(0,time()-strtotime($_stT));echo intdiv($e,60).":".str_pad($e%60,2,"0",STR_PAD_LEFT);?></span><?php endif;?></span><?php else:?><span style="color:#D7263D">DNF</span><?php endif;?></div></td>
 </tr>
 <?php endforeach;?>
 </tbody></table>
 </div>
 </div>
-<?php endif;?>
 <?php endif;?>
 </div>
 <div class="rp">
@@ -559,6 +571,7 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
 <script>
 (function(){
   var t=15, el=document.getElementById('rcnt'), timer=null;
+  setInterval(function(){document.querySelectorAll('.snf-on[data-start]').forEach(function(el){var e=Math.max(0,Math.floor((Date.now()-(+el.dataset.start))/1000)),x=el.querySelector('.snf-el');if(x)x.textContent=Math.floor(e/60)+':'+String(e%60).padStart(2,'0');});},1000);
   function tick(){
     t--;
     el.textContent='Refreshing in '+t+'s';
