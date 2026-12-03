@@ -246,6 +246,12 @@ $ev = trk_event($pdo);
 <meta name="theme-color" content="#FFFFFF">
 <title><?= htmlspecialchars($ev['name']) ?> · Live Tracking — Rally Hub</title>
 <link rel="icon" type="image/png" href="favicon.png">
+<link rel="manifest" href="track_manifest.php">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rally Hub">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="assets/rally-car-icon.js"></script>
 <style>
@@ -344,6 +350,24 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tag.dnf{background:#FDECEE;color:var(--red)}
 .st-row.running{background:linear-gradient(90deg,var(--accent-soft),transparent);margin:0 -18px;padding-left:18px;padding-right:18px}
 .foot{margin-top:auto;padding:12px 18px;font-size:.72rem;color:var(--faint);border-top:1px solid var(--line)}
+.loc{margin:14px 18px 0;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.loc-coords{font-family:var(--mono);font-weight:700;font-size:1rem;margin-top:4px;user-select:all;word-break:break-all}
+.loc-age{font-size:.75rem;color:var(--sub);margin-top:2px}
+.loc-btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;padding:9px 12px;font-weight:700;font-size:.82rem;text-decoration:none;border:1px solid var(--line);background:#fff;color:var(--ink);white-space:nowrap}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.blue{background:var(--blue);border-color:var(--blue);color:#fff}
+.iw{font-family:'Barlow',system-ui,sans-serif;min-width:220px;padding:2px 2px 4px}
+.iw h4{font-family:var(--cond);font-size:1.15rem;font-weight:800;margin:0 0 2px}
+.iw .c{font-family:var(--mono);font-weight:700;font-size:.92rem;margin:6px 0 10px}
+.iw .loc-btns{margin-top:0}
+.install{display:flex;align-items:center;gap:10px;margin-top:12px;background:var(--accent-soft);border:1px solid #F3D3AA;border-radius:10px;padding:10px 12px;font-size:.85rem}
+.install b{display:block}
+.install .grow{flex:1;min-width:0}
+.install .x{border:0;background:transparent;font-size:1.2rem;color:var(--sub);padding:0 4px}
+.ios-help{position:fixed;inset:0;background:rgba(20,22,27,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.ios-help .box{background:#fff;border-radius:18px 18px 0 0;padding:20px 20px calc(env(safe-area-inset-bottom) + 20px);max-width:520px;width:100%}
+.ios-help ol{margin:12px 0 16px 20px;line-height:1.7}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:.85rem;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 
@@ -377,6 +401,12 @@ button{font:inherit;color:inherit;cursor:pointer}
     <div class="brand">
       <img src="uploads/rallyhublogo.png" alt="Rally Hub">
       <div class="ev"><?= htmlspecialchars($ev['name']) ?><small>Live tracking · choose a car</small></div>
+    </div>
+    <div class="install hidden" id="installBar">
+      <img src="assets/icons/track-192.png" alt="" width="40" height="40" style="border-radius:9px">
+      <div class="grow"><b>Install Rally Hub on your phone</b>Open it from your home screen like an app.</div>
+      <button class="btn primary" id="installBtn">Install</button>
+      <button class="x" id="installClose" aria-label="Not now">&times;</button>
     </div>
     <label class="search"><span aria-hidden="true">&#128269;</span><input id="q" type="search" placeholder="Car number, driver or team" autocomplete="off"></label>
   </header>
@@ -423,6 +453,16 @@ button{font:inherit;color:inherit;cursor:pointer}
         <div class="metric" id="mElapsed"><div class="v" id="vElapsed">–</div><div class="k">Stage time</div></div>
         <div class="metric" id="mSpeed"><div class="v" id="vSpeed">–</div><div class="k">km/h</div></div>
         <div class="metric"><div class="v" id="vDone">–</div><div class="k">Stages done</div></div>
+      </div>
+    </div>
+    <div class="loc hidden" id="locBox">
+      <div class="label">Car location</div>
+      <div class="loc-coords" id="locCoords">–</div>
+      <div class="loc-age" id="locAge"></div>
+      <div class="loc-btns">
+        <a class="btn primary" id="locOpen" target="_blank" rel="noopener">&#128205; Open in Google Maps</a>
+        <a class="btn blue" id="locDir" target="_blank" rel="noopener">&#129517; Directions</a>
+        <button class="btn" id="locCopy">Copy</button>
       </div>
     </div>
     <div class="next-card hidden" id="nextCard">
@@ -489,6 +529,7 @@ function openCar(num, push){
   $('screen-list').classList.add('hidden'); $('screen-track').classList.remove('hidden');
   if (push) history.pushState({car:num}, '', '?car=' + encodeURIComponent(num) + EVENT_Q);
   if (carMarker) { carMarker.setMap(null); carMarker = null; }
+  if (infoWin) infoWin.close();
   firstFix = true; lastData = null; progress = [];
   loadStages(); ensureMap(); poll();
   clearInterval(pollTimer); pollTimer = setInterval(poll, 3000);
@@ -516,7 +557,7 @@ function poll(){
   api('car&car=' + encodeURIComponent(num)).then(d => {
     if (!current || current.car_number !== num) return;
     lastData = d; lastData._recv = Date.now(); progress = d.progress || [];
-    renderProgress(); renderPosition(); drawStageStyles();
+    renderProgress(); renderPosition(); renderLocation(); drawStageStyles();
   }).catch(() => { $('tLive').className = 'pill stale'; $('tLive').innerHTML = '<span class="dot"></span>Connection lost'; });
 }
 
@@ -539,7 +580,7 @@ function renderProgress(){
     $('nowTitle').innerHTML = `<span class="code">${esc(s.section_code)}</span> ${esc(s.section_name)}`;
   } else {
     $('nowLabel').textContent = 'Status';
-    $('nowTitle').textContent = !progress.length ? 'Stages not published yet' : (nxt ? 'Between stages' : (done ? 'All stages done' : 'Waiting to start'));
+    $('nowTitle').textContent = !progress.length ? 'Stages not published yet' : (nxt ? (done ? 'Between stages' : 'Waiting to start') : (done ? 'All stages done' : 'Waiting to start'));
   }
   $('mElapsed').classList.toggle('hidden', !run);
   $('mSpeed').classList.toggle('hidden', !run);
@@ -658,11 +699,72 @@ function renderPosition(){
   if (!pos || !map) return;
   const ll = { lat:pos.lat, lng:pos.lng }, n = current.car_number;
   const icon = rallyCarMapIcon(n, pos.angle || 0, rallyCarColour(n), 112);
-  if (!carMarker) carMarker = new google.maps.Marker({ map, position:ll, icon, zIndex:20, title:'#' + n });
+  if (!carMarker) { carMarker = new google.maps.Marker({ map, position:ll, icon, zIndex:20, title:'#' + n + ' — tap for location', cursor:'pointer' });
+    carMarker.addListener('click', openInfo); }
   else { carMarker.setPosition(ll); carMarker.setIcon(icon); }
   if (firstFix) { map.setCenter(ll); map.setZoom(15); firstFix = false; }
   else if (follow) map.panTo(ll);
 }
+
+// ── Car location: coordinates and links to Google Maps ─────────────────────
+const fix6 = v => (+v).toFixed(6);
+const mapsUrl = (lat, lng) => 'https://www.google.com/maps/search/?api=1&query=' + fix6(lat) + ',' + fix6(lng);
+const dirUrl  = (lat, lng) => 'https://www.google.com/maps/dir/?api=1&destination=' + fix6(lat) + ',' + fix6(lng) + '&travelmode=driving';
+function copyCoords(){
+  const pos = lastData && lastData.position; if (!pos) return;
+  const t = fix6(pos.lat) + ', ' + fix6(pos.lng);
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Coordinates copied: ' + t))
+    .catch(() => prompt('Coordinates:', t));
+}
+$('locCopy').onclick = copyCoords;
+function renderLocation(){
+  const pos = lastData && lastData.position;
+  $('locBox').classList.toggle('hidden', !pos);
+  if (!pos) return;
+  $('locCoords').textContent = fix6(pos.lat) + ', ' + fix6(pos.lng);
+  $('locOpen').href = mapsUrl(pos.lat, pos.lng);
+  $('locDir').href  = dirUrl(pos.lat, pos.lng);
+  const age = Math.round(pos.seconds_ago + (Date.now() - lastData._recv) / 1000);
+  $('locAge').textContent = 'Position ' + ago(age);
+  if (infoWin && infoWin.getMap()) infoWin.setContent(infoHtml());
+}
+let infoWin = null;
+function infoHtml(){
+  const pos = lastData.position, c = current;
+  return `<div class="iw"><h4>#${esc(c.car_number)} ${esc(c.driver_name)}</h4>
+    <div style="color:#6B7280;font-size:.8rem">${esc(c.vehicle_name || '')}</div>
+    <div class="c">${fix6(pos.lat)}, ${fix6(pos.lng)}</div>
+    <div class="loc-btns">
+      <a class="btn primary" href="${mapsUrl(pos.lat, pos.lng)}" target="_blank" rel="noopener">&#128205; Open in Maps</a>
+      <a class="btn blue" href="${dirUrl(pos.lat, pos.lng)}" target="_blank" rel="noopener">Directions</a>
+    </div></div>`;
+}
+function openInfo(){
+  if (!map || !carMarker || !lastData || !lastData.position) return;
+  if (!infoWin) infoWin = new google.maps.InfoWindow();
+  infoWin.setContent(infoHtml());
+  infoWin.open({ map, anchor: carMarker });
+}
+
+// ── Installable app ────────────────────────────────────────────────────────
+let installEvt = null;
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+function showInstall(){ if (!standalone && store.get('rh_install_dismissed') !== '1') $('installBar').classList.remove('hidden'); }
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; showInstall(); });
+window.addEventListener('appinstalled', () => { $('installBar').classList.add('hidden'); toast('Rally Hub installed'); });
+if (isIOS && !standalone) showInstall();
+$('installClose').onclick = () => { $('installBar').classList.add('hidden'); store.set('rh_install_dismissed', '1'); };
+$('installBtn').onclick = () => {
+  if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; $('installBar').classList.add('hidden'); }); return; }
+  const d = document.createElement('div'); d.className = 'ios-help';
+  d.innerHTML = `<div class="box"><b style="font-size:1.1rem">Install on iPhone / iPad</b>
+    <ol><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (square with an arrow).</li>
+    <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>
+    <button class="btn primary" style="width:100%">OK</button></div>`;
+  d.onclick = () => d.remove(); document.body.appendChild(d);
+};
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw-track.js', { scope: 'track.php' }).catch(() => {});
 
 // ── Start ───────────────────────────────────────────────────────────────────
 loadCars().then(() => { const c = new URLSearchParams(location.search).get('car'); if (c) openCar(c, false); });
