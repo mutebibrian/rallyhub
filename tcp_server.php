@@ -293,7 +293,17 @@ function saveGPSData($deviceId, $record, &$pdo) {
             insertAlert($pdo, $deviceId, 'impact',
                 "IMPACT DETECTED {$impactGforce}g - Speed: {$speed}km/h", $lat, $lng, $speed);
         }
-        try{$pdo->prepare("INSERT INTO latest_gps (device_id,latitude,longitude,speed,angle,satellites,updated_at) VALUES (:d,:la,:lo,:s,:a,:sat,NOW()) ON DUPLICATE KEY UPDATE latitude=:la,longitude=:lo,speed=:s,angle=:a,satellites=:sat,updated_at=NOW()")->execute(["d"=>$deviceId,"la"=>$lat,"lo"=>$lng,"s"=>$speed,"a"=>$angle,"sat"=>$satellites]);}catch(Exception $e){}
+        // latest_gps feeds the live maps (gps_live.php). Each placeholder is used once:
+        // the tracker connection uses native prepares, which reject a repeated name.
+        try {
+            $pdo->prepare("INSERT INTO latest_gps (device_id,latitude,longitude,speed,angle,satellites,updated_at)
+                           VALUES (:d,:la,:lo,:s,:a,:sat,NOW())
+                           ON DUPLICATE KEY UPDATE latitude=:la2,longitude=:lo2,speed=:s2,angle=:a2,satellites=:sat2,updated_at=NOW()")
+                ->execute(['d'=>$deviceId,'la'=>$lat,'lo'=>$lng,'s'=>$speed,'a'=>$angle,'sat'=>$satellites,
+                           'la2'=>$lat,'lo2'=>$lng,'s2'=>$speed,'a2'=>$angle,'sat2'=>$satellites]);
+        } catch (Exception $e) {
+            logMsg("latest_gps update failed for device $deviceId: " . $e->getMessage(), 'ERROR');
+        }
 logMsg("GPS SAVED Device:$deviceId Lat:$lat Lng:$lng Speed:$speed", 'INFO');
         return true;
 
