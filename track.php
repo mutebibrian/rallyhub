@@ -1,487 +1,673 @@
 <?php
+/**
+ * track.php — public live tracking for team managers and fans.
+ *
+ *   track.php              list of cars in the active event
+ *   track.php?car=14       open car 14 straight away (link to give a team manager)
+ *   track.php?event=12     a specific event instead of the active one
+ *
+ * Shows the car on the map, the stages it has done (with times), the stage it is
+ * on now and the next one. Public page: speed is shown only while the car is on a
+ * competitive stage, never on road sections (FIA 2.3.3 / 2.3.5); no alerts, SOS or
+ * crew messages are exposed here.
+ */
 require_once 'config/database.php';
-$eventId = 11;
+$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
-// ── API: positions ───────────────────────────────────────────────────────────
-if (isset($_GET['api']) && $_GET['api'] === 'positions') {
-    header('Content-Type: application/json');
-    // Latest GPS point per active device from gps_data
-    $q = $pdo->prepare("
-        SELECT g.device_id,
-               g.latitude AS lat, g.longitude AS lng,
-               g.speed AS speed_kmh, g.altitude,
-               g.timestamp AS recorded_at,
-               d.car_number, d.driver_name, d.vehicle_name
-        FROM gps_data g
-        JOIN devices d ON d.id = g.device_id
-        WHERE g.id IN (SELECT MAX(id) FROM gps_data GROUP BY device_id)
-          AND d.status = 'active'
-        ORDER BY d.car_number
-    ");
-    $q->execute();
-    $rows = $q->fetchAll(PDO::FETCH_ASSOC);
-    // Public page: speed is only shown for cars on a competitive stage.
-    // Transport speeds must never be public (FIA 2.3.3 / 2.3.5).
-    $onStage = [];
-    try {
-        $onStage = array_flip($pdo->query("SELECT DISTINCT device_id FROM active_section_runs WHERE status='in_progress'")->fetchAll(PDO::FETCH_COLUMN));
-    } catch (Throwable $e) {}
-    foreach ($rows as &$r) {
-        $r['on_stage'] = isset($onStage[$r['device_id']]);
-        if (!$r['on_stage']) $r['speed_kmh'] = null;
+// ── Which event ──────────────────────────────────────────────────────────────
+function trk_event(PDO $pdo): array {
+    $want = (int)($_GET['event'] ?? 0);
+    $tries = [];
+    if ($want) $tries[] = ["SELECT id, event_name FROM rally_events WHERE id = ?", [$want]];
+    $tries[] = ["SELECT id, event_name FROM rally_events WHERE status = 'active' ORDER BY event_date DESC, id DESC LIMIT 1", []];
+    $tries[] = ["SELECT e.id, e.event_name FROM rhl_active_event a JOIN rally_events e ON e.id = a.event_id LIMIT 1", []];
+    $tries[] = ["SELECT id, event_name FROM rally_events ORDER BY event_date DESC, id DESC LIMIT 1", []];
+    foreach ($tries as [$sql, $args]) {
+        try {
+            $st = $pdo->prepare($sql); $st->execute($args);
+            if ($r = $st->fetch(PDO::FETCH_ASSOC)) return ['id' => (int)$r['id'], 'name' => (string)$r['event_name']];
+        } catch (Throwable $e) {}
     }
-    unset($r);
-    echo json_encode($rows);
-    exit;
+    return ['id' => 0, 'name' => 'Rally Hub'];
 }
 
-// ── API: drivers list ────────────────────────────────────────────────────────
-if (isset($_GET['api']) && $_GET['api'] === 'drivers') {
-    header('Content-Type: application/json');
-    $q = $pdo->prepare("SELECT id, car_number, driver_name, vehicle_name, co_driver FROM devices WHERE status='active' ORDER BY CAST(car_number AS UNSIGNED)");
-    $q->execute([]);
-    echo json_encode($q->fetchAll(PDO::FETCH_ASSOC));
-    exit;
-}
-
-// ── API: route ───────────────────────────────────────────────────────────────
-if (isset($_GET['api']) && $_GET['api'] === 'route') {
-    header('Content-Type: application/json');
-    $q = $pdo->prepare("
-        SELECT latitude AS lat, longitude AS lng, tc_type, tc_code, tc_name, order_number
-        FROM time_controls
-        WHERE event_id=? AND latitude IS NOT NULL AND longitude IS NOT NULL
-        ORDER BY order_number ASC
-    ");
-    $q->execute([$eventId]);
-    echo json_encode($q->fetchAll(PDO::FETCH_ASSOC));
-    exit;
-}
-
-function haversine($lat1,$lon1,$lat2,$lon2){
-    $R=6371000; $dLat=deg2rad($lat2-$lat1); $dLon=deg2rad($lon2-$lon1);
-    $a=sin($dLat/2)*sin($dLat/2)+cos(deg2rad($lat1))*cos(deg2rad($lat2))*sin($dLon/2)*sin($dLon/2);
-    return $R*2*atan2(sqrt($a),sqrt(1-$a));
-}
-
-// Try to get event name; fall back gracefully if table structure differs
-$eventName = 'Rally Hub';
-try {
-    $eventQ = $pdo->prepare("SELECT event_name FROM rally_events WHERE id=? LIMIT 1");
-    $eventQ->execute([$eventId]);
-    $ev = $eventQ->fetch(PDO::FETCH_ASSOC);
-    if ($ev) $eventName = $ev['event_name'];
-} catch (Exception $e) {
+/** Stages of the event in running order, with their route for the map. */
+function trk_stages(PDO $pdo, array $ev): array {
+    $stages = [];
+    $orders = ["day_number, sort_order, CAST(SUBSTRING(section_code, 3) AS UNSIGNED), section_code, id",
+               "CAST(SUBSTRING(section_code, 3) AS UNSIGNED), section_code, id"];
+    foreach ($orders as $ord) {
+        try {
+            $st = $pdo->prepare("SELECT id, section_code, section_name, distance_km, start_lat, start_lng, end_lat, end_lng,
+                                        route_waypoints, status
+                                 FROM rally_sections WHERE event_id = ? AND status <> 'cancelled' ORDER BY $ord");
+            $st->execute([$ev['id']]);
+            $stages = $st->fetchAll(PDO::FETCH_ASSOC);
+            break;
+        } catch (Throwable $e) {}
+    }
+    foreach ($stages as &$s) { $s['key'] = 'rs' . $s['id']; $s['rhl_id'] = null; }
+    unset($s);
+    // Marshal-app stages: linked to a stage above, or belonging to the event by name only
     try {
-        $eventQ = $pdo->prepare("SHOW TABLES LIKE '%event%'");
-        $eventQ->execute();
-        $tbl = $eventQ->fetchColumn();
-        if ($tbl) {
-            $eventQ2 = $pdo->prepare("SELECT * FROM `$tbl` WHERE id=? LIMIT 1");
-            $eventQ2->execute([$eventId]);
-            $ev = $eventQ2->fetch(PDO::FETCH_ASSOC);
-            if ($ev) $eventName = $ev['event_name'] ?? $ev['name'] ?? 'Rally Hub';
+        $st = $pdo->prepare("SELECT id, rally_section_id, section_code, section_name, distance_km FROM rhl_sections
+                             WHERE rally_section_id IN (SELECT id FROM rally_sections WHERE event_id = ?)
+                                OR (rally_section_id IS NULL AND event_name = ?)
+                             ORDER BY CAST(SUBSTRING(section_code, 3) AS UNSIGNED), section_code, id");
+        $st->execute([$ev['id'], $ev['name']]);
+        $byRs = [];
+        foreach ($stages as $i => $s) $byRs[(int)$s['id']] = $i;
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if ($r['rally_section_id'] && isset($byRs[(int)$r['rally_section_id']])) {
+                $stages[$byRs[(int)$r['rally_section_id']]]['rhl_id'] = (int)$r['id'];
+            } elseif (!$r['rally_section_id']) {
+                $stages[] = ['id' => null, 'key' => 'rhl' . $r['id'], 'rhl_id' => (int)$r['id'],
+                             'section_code' => $r['section_code'], 'section_name' => $r['section_name'],
+                             'distance_km' => $r['distance_km'], 'start_lat' => null, 'start_lng' => null,
+                             'end_lat' => null, 'end_lng' => null, 'route_waypoints' => null, 'status' => 'active'];
+            }
         }
-    } catch (Exception $e2) {}
+    } catch (Throwable $e) {}
+    return $stages;
 }
+
+/** Tracker devices of a car number (a car can have more than one record). */
+function trk_devices(PDO $pdo, string $car): array {
+    $st = $pdo->prepare("SELECT id FROM devices WHERE car_number = ? AND status = 'active'");
+    $st->execute([$car]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/** Latest position of the car: the device that reported most recently. */
+function trk_position(PDO $pdo, array $devs): ?array {
+    if (!$devs) return null;
+    $in = implode(',', $devs);
+    $r = $pdo->query("SELECT device_id, latitude, longitude, speed, angle, updated_at,
+                             TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS seconds_ago
+                      FROM latest_gps WHERE device_id IN ($in) AND latitude <> 0 AND longitude <> 0
+                      ORDER BY updated_at DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    return $r ?: null;
+}
+
+/** Done / running / next for every stage, for one car. */
+function trk_progress(PDO $pdo, array $stages, string $car, array $devs): array {
+    $now = time();
+    $rhlIds = array_values(array_filter(array_column($stages, 'rhl_id')));
+    $rsIds  = array_values(array_filter(array_map('intval', array_column($stages, 'id'))));
+    $ff = $start = $tk = $run = [];
+    if ($rhlIds) {
+        $in = implode(',', array_map('intval', $rhlIds));
+        try {
+            $st = $pdo->prepare("SELECT section_id, elapsed_seconds, is_dnf FROM rhl_ff_times
+                                 WHERE car_number = ? AND status <> 'cancelled' AND section_id IN ($in)");
+            $st->execute([$car]);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $ff[(int)$r['section_id']] = $r;
+            $st = $pdo->prepare("SELECT section_id, start_time FROM rhl_start_times WHERE car_number = ? AND section_id IN ($in)");
+            $st->execute([$car]);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $start[(int)$r['section_id']] = $r['start_time'];
+        } catch (Throwable $e) {}
+    }
+    if ($rsIds && $devs) {
+        $inS = implode(',', $rsIds); $inD = implode(',', $devs);
+        try {
+            foreach ($pdo->query("SELECT section_id, total_seconds, status FROM section_times
+                                  WHERE device_id IN ($inD) AND section_id IN ($inS)
+                                    AND status IN ('completed','penalty','notional') AND total_seconds > 0") as $r)
+                $tk[(int)$r['section_id']] = $r;
+        } catch (Throwable $e) {}
+        try {
+            foreach ($pdo->query("SELECT section_id, start_time FROM active_section_runs
+                                  WHERE device_id IN ($inD) AND section_id IN ($inS) AND status = 'in_progress'") as $r)
+                $run[(int)$r['section_id']] = $r['start_time'];
+        } catch (Throwable $e) {}
+    }
+    $out = []; $last = -1;
+    foreach ($stages as $i => $s) {
+        $h = $s['rhl_id']; $sid = (int)$s['id'];
+        $p = ['key' => $s['key'], 'state' => 'pending', 'time' => null, 'started' => null];
+        if ($h && isset($ff[$h])) {
+            $p['state'] = (int)$ff[$h]['is_dnf'] ? 'dnf' : 'done';
+            $p['time']  = $ff[$h]['elapsed_seconds'] !== null ? (float)$ff[$h]['elapsed_seconds'] : null;
+        } elseif ($sid && isset($tk[$sid])) {
+            $p['state'] = 'done'; $p['time'] = (float)$tk[$sid]['total_seconds'];
+        } elseif ($h && isset($start[$h])) {
+            $p['state'] = 'running'; $p['started'] = strtotime($start[$h]);
+        } elseif ($sid && isset($run[$sid])) {
+            $p['state'] = 'running'; $p['started'] = strtotime($run[$sid]);
+        }
+        if ($p['state'] === 'running' && $p['started'] && $now - $p['started'] > 3 * 3600) $p['state'] = 'pending'; // stale
+        if ($p['state'] !== 'pending') $last = $i;
+        $out[] = $p;
+    }
+    // Next stage: the first one not yet run after the last stage done or running
+    foreach ($out as $i => &$p) {
+        if ($i > $last && $p['state'] === 'pending') { $p['state'] = 'next'; break; }
+    }
+    unset($p);
+    return $out;
+}
+
+$api = $_GET['api'] ?? '';
+if ($api !== '') {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    $ev = trk_event($pdo);
+    try {
+        // ── Cars in the event (one card per car number) ──
+        if ($api === 'cars') {
+            $rows = $pdo->query("SELECT d.id, d.car_number, d.driver_name, d.vehicle_name,
+                                        TIMESTAMPDIFF(SECOND, l.updated_at, NOW()) AS seconds_ago
+                                 FROM devices d LEFT JOIN latest_gps l ON l.device_id = d.id
+                                 WHERE d.status = 'active' AND d.car_number IS NOT NULL AND d.car_number <> ''")
+                        ->fetchAll(PDO::FETCH_ASSOC);
+            $extra = [];
+            try {
+                foreach ($pdo->query("SELECT car_number, co_driver_name, team_name, class_category FROM cars WHERE status = 'active'") as $r)
+                    $extra[(string)$r['car_number']] = $r;
+            } catch (Throwable $e) {}
+            $cars = [];
+            foreach ($rows as $r) {
+                $n = (string)$r['car_number'];
+                $fresh = $r['seconds_ago'] !== null ? (int)$r['seconds_ago'] : null;
+                if (!isset($cars[$n]) || ($fresh !== null && ($cars[$n]['seconds_ago'] === null || $fresh < $cars[$n]['seconds_ago']))) {
+                    $cars[$n] = ['car_number' => $n, 'driver_name' => $r['driver_name'] ?: ('Car #' . $n),
+                                 'vehicle_name' => $r['vehicle_name'], 'seconds_ago' => $fresh,
+                                 'co_driver' => $extra[$n]['co_driver_name'] ?? '', 'team' => $extra[$n]['team_name'] ?? '',
+                                 'class' => $extra[$n]['class_category'] ?? ''];
+                }
+            }
+            $cars = array_values($cars);
+            usort($cars, fn($a, $b) => [(int)$a['car_number'], $a['car_number']] <=> [(int)$b['car_number'], $b['car_number']]);
+            foreach ($cars as &$c) { $c['live'] = $c['seconds_ago'] !== null && $c['seconds_ago'] <= 120; unset($c['seconds_ago']); }
+            unset($c);
+            echo json_encode(['event' => $ev, 'cars' => $cars]);
+            exit;
+        }
+
+        // ── Stages of the event, with routes (loaded once) ──
+        if ($api === 'stages') {
+            $stages = trk_stages($pdo, $ev);
+            foreach ($stages as &$s) {
+                foreach (['start_lat','start_lng','end_lat','end_lng','distance_km'] as $k) $s[$k] = $s[$k] === null ? null : (float)$s[$k];
+                unset($s['id'], $s['rhl_id'], $s['status']);
+            }
+            unset($s);
+            echo json_encode(['event' => $ev, 'stages' => $stages]);
+            exit;
+        }
+
+        // ── One car: position + stage progress (polled every few seconds) ──
+        if ($api === 'car') {
+            $car = trim((string)($_GET['car'] ?? ''));
+            if ($car === '' || !preg_match('/^[A-Za-z0-9-]{1,10}$/', $car)) { http_response_code(400); echo json_encode(['error' => 'car required']); exit; }
+            $devs = trk_devices($pdo, $car);
+            $pos  = trk_position($pdo, $devs);
+            $prog = trk_progress($pdo, trk_stages($pdo, $ev), $car, $devs);
+            $onStage = in_array('running', array_column($prog, 'state'), true);
+            $out = ['car_number' => $car, 'server_time' => time(), 'on_stage' => $onStage, 'progress' => $prog, 'position' => null];
+            if ($pos) {
+                $out['position'] = [
+                    'lat' => (float)$pos['latitude'], 'lng' => (float)$pos['longitude'],
+                    'angle' => (int)$pos['angle'], 'seconds_ago' => (int)$pos['seconds_ago'],
+                    // Public page: speed only on a competitive stage (FIA 2.3.3 / 2.3.5)
+                    'speed' => $onStage ? round((float)$pos['speed']) : null,
+                ];
+            }
+            echo json_encode($out);
+            exit;
+        }
+
+        // ── Time controls of the event (road book points) ──
+        if ($api === 'route') {
+            $q = $pdo->prepare("SELECT latitude AS lat, longitude AS lng, tc_type, tc_code, tc_name
+                                FROM time_controls WHERE event_id = ? AND latitude IS NOT NULL AND longitude IS NOT NULL
+                                ORDER BY order_number ASC");
+            $q->execute([$ev['id']]);
+            echo json_encode($q->fetchAll(PDO::FETCH_ASSOC));
+            exit;
+        }
+    } catch (Throwable $e) {
+        error_log('[track.php] ' . $e->getMessage());
+        http_response_code(500);
+        echo json_encode(['error' => 'Tracking data is not available right now']);
+        exit;
+    }
+    http_response_code(400);
+    echo json_encode(['error' => 'Unknown request']);
+    exit;
+}
+
+$ev = trk_event($pdo);
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
-<title><?=htmlspecialchars($eventName)?> – Live Tracking — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#0F1117">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<title><?= htmlspecialchars($ev['name']) ?> · Live Tracking — Rally Hub</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<script src="assets/rally-car-icon.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
-  --bg:#F0EDE6;--card:#FFFFFF;--border:rgba(0,0,0,.10);--text:#1A1D23;
-  --sub:#6B7280;--accent:#D9831E;--green:#1E9E5A;
-  color-scheme:light
+  --bg:#F3F0EA;--card:#FFFFFF;--line:#E6E1D7;--ink:#14161B;--sub:#6B7280;--faint:#9CA3AF;
+  --accent:#D9831E;--accent-soft:#FDF1E2;--green:#1E9E5A;--green-soft:#E7F6EE;--blue:#1E6FD9;--blue-soft:#E8F0FC;
+  --red:#D7263D;--shadow:0 6px 24px rgba(20,22,27,.10);
+  --cond:'Barlow Condensed',sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;
 }
-html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Barlow',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow:hidden}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-family:'Barlow',system-ui,sans-serif;font-size:15px}
+body{overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+.hidden{display:none!important}
 
-/* ── Screens ── */
-#screen-select,#screen-track{position:fixed;inset:0;display:flex;flex-direction:column}
-#screen-track{display:none}
+/* ── Car list ── */
+#screen-list{position:fixed;inset:0;display:flex;flex-direction:column}
+.list-head{background:#fff;border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 14px) 18px 14px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand img{height:34px;width:auto}
+.brand .ev{font-family:var(--cond);font-weight:800;font-size:1.25rem;letter-spacing:.03em;text-transform:uppercase;line-height:1.1}
+.brand .ev small{display:block;font-family:'Barlow';font-weight:500;font-size:.8rem;letter-spacing:0;text-transform:none;color:var(--sub)}
+.search{margin-top:12px;display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:0 12px}
+.search input{flex:1;border:0;background:transparent;padding:11px 0;font:inherit;outline:none;min-width:0}
+.list-body{flex:1;overflow-y:auto;padding:14px;max-width:1200px;width:100%;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.car-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;gap:12px;align-items:center;text-align:left;transition:border-color .15s,box-shadow .15s,transform .1s}
+.car-card:hover{border-color:var(--accent);box-shadow:var(--shadow)}
+.car-card:active{transform:scale(.98)}
+.num{flex:0 0 auto;width:50px;height:50px;border-radius:12px;color:#fff;font-family:var(--cond);font-weight:900;font-size:1.5rem;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.car-card .who{min-width:0;flex:1}
+.car-card .drv{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.car-card .co,.car-card .veh{font-size:.8rem;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--faint);margin-right:5px;vertical-align:1px}
+.dot.live{background:var(--green);box-shadow:0 0 0 0 rgba(30,158,90,.5);animation:ping 1.8s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(30,158,90,.5)}80%,100%{box-shadow:0 0 0 7px rgba(30,158,90,0)}}
+.state-line{font-size:.75rem;color:var(--sub);margin-top:3px}
+.empty{color:var(--sub);text-align:center;padding:48px 16px}
 
-/* ── Select screen ── */
-#select-header{
-  background:#fff;box-shadow:0 1px 8px rgba(0,0,0,.05);
-  padding:env(safe-area-inset-top,14px) 16px 14px;
-  border-bottom:1px solid var(--border);
-  flex-shrink:0
-}
-#select-header h1{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;color:#111318;letter-spacing:.04em;text-transform:uppercase;display:flex;align-items:center;gap:12px}
-#select-header h1 img{height:34px;width:auto}
-#select-header p{font-size:13px;color:var(--sub);margin-top:3px}
-#driver-grid{
-  flex:1;overflow-y:auto;
-  padding:12px;
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(160px,1fr));
-  gap:10px;
-  align-content:start
-}
-.driver-card{
-  background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:0 1px 6px rgba(0,0,0,.04);
-  padding:16px 12px 14px;cursor:pointer;
-  display:flex;flex-direction:column;align-items:center;gap:6px;
-  transition:transform .12s,border-color .12s,box-shadow .12s;
-  user-select:none
-}
-.driver-card:active{transform:scale(.96)}
-.driver-card:hover{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.driver-num{
-  width:52px;height:52px;border-radius:12px;
-  background:var(--accent);color:#fff;
-  font-family:'Barlow Condensed',sans-serif;font-size:24px;font-weight:900;
-  display:flex;align-items:center;justify-content:center
-}
-.driver-name{font-size:13px;font-weight:700;text-align:center;color:var(--text)}
-.driver-codriver{font-size:10px;color:var(--sub);text-align:center}
-.driver-car{font-size:11px;color:var(--accent);text-align:center;margin-top:2px}
-#loading-msg{grid-column:1/-1;text-align:center;color:var(--sub);padding:40px;font-size:14px}
+/* ── Tracking screen ── */
+#screen-track{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr) 390px}
+.t-head{grid-column:1/-1;background:#fff;border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 8px) 14px 8px;display:flex;align-items:center;gap:12px;z-index:5}
+.back{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 11px;font-weight:600;font-size:.85rem;white-space:nowrap}
+.t-head .logo{height:28px;width:auto}
+.t-head .num{width:44px;height:44px;font-size:1.3rem;border-radius:10px}
+.t-head .who{min-width:0;flex:1}
+.t-head .drv{font-weight:800;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t-head .sub{font-size:.8rem;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 11px;font-size:.78rem;font-weight:700;white-space:nowrap;background:var(--bg);color:var(--sub)}
+.pill.live{background:var(--green-soft);color:var(--green)}
+.pill.stale{background:#FDECEE;color:var(--red)}
+.share{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 11px;font-size:.82rem;font-weight:600;white-space:nowrap}
 
-/* ── Track screen ── */
-#track-header{
-  position:absolute;top:0;left:0;right:0;
-  background:rgba(255,255,255,.97);box-shadow:0 1px 8px rgba(0,0,0,.08);
-  padding:env(safe-area-inset-top,10px) 12px 10px;
-  display:flex;align-items:center;gap:10px;
-  border-bottom:1px solid var(--border);z-index:20
-}
-#back-btn{
-  background:var(--card);border:1px solid var(--border);
-  color:var(--text);border-radius:8px;
-  padding:6px 10px;font-size:13px;font-weight:600;cursor:pointer;
-  flex-shrink:0
-}
-#track-driver-info{flex:1;overflow:hidden}
-#track-driver-name{font-size:15px;font-weight:800;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#track-driver-sub{font-size:11px;color:var(--sub)}
-#track-car-badge{
-  background:var(--accent);color:#fff;
-  border-radius:8px;padding:4px 10px;
-  font-size:18px;font-weight:900;flex-shrink:0
-}
+.map-wrap{position:relative;min-height:0}
+#map{position:absolute;inset:0;background:#E9E5DC}
+.map-types{position:absolute;top:12px;left:12px;display:flex;background:#fff;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;z-index:2}
+.map-types button{border:0;background:#fff;padding:8px 13px;font-family:var(--cond);font-weight:700;font-size:.88rem;letter-spacing:.04em;text-transform:uppercase;color:var(--sub)}
+.map-types button+button{border-left:1px solid var(--line)}
+.map-types button.on{background:var(--ink);color:#fff}
+.map-tools{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:8px;z-index:2}
+.map-tools button{border:0;background:#fff;border-radius:10px;box-shadow:var(--shadow);padding:9px 12px;font-size:.8rem;font-weight:700;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.map-tools button.on{background:var(--accent);color:#fff}
+.legend{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.95);border-radius:10px;box-shadow:var(--shadow);padding:8px 11px;font-size:.75rem;display:flex;gap:12px;z-index:2;flex-wrap:wrap}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
 
-#map{position:absolute;inset:0}
+.panel{background:#fff;border-left:1px solid var(--line);overflow-y:auto;min-height:0;display:flex;flex-direction:column}
+.sheet-handle{display:none}
+.now{padding:16px 18px;border-bottom:1px solid var(--line)}
+.label{font-family:var(--cond);font-weight:700;font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--sub)}
+.now-title{font-family:var(--cond);font-weight:800;font-size:1.6rem;line-height:1.1;margin-top:4px}
+.now-title .code{color:var(--accent)}
+.now-meta{display:flex;gap:18px;margin-top:12px;flex-wrap:wrap}
+.metric .v{font-family:var(--mono);font-weight:700;font-size:1.35rem}
+.metric .k{font-size:.72rem;color:var(--sub);text-transform:uppercase;letter-spacing:.06em}
+.next-card{margin:14px 18px 0;border-radius:12px;background:var(--blue-soft);padding:12px 14px;display:flex;gap:12px;align-items:center}
+.next-card .ic{width:34px;height:34px;border-radius:9px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900}
+.next-card .t{font-weight:700}
+.next-card .s{font-size:.8rem;color:var(--sub)}
+.stages{padding:14px 18px 22px}
+.stages .label{margin-bottom:8px;display:flex;justify-content:space-between}
+.st-row{display:grid;grid-template-columns:22px 52px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.st-row:last-child{border-bottom:0}
+.st-ic{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:900;border:2px solid var(--line);color:transparent}
+.st-row.done .st-ic{background:var(--green);border-color:var(--green);color:#fff}
+.st-row.dnf .st-ic{background:var(--red);border-color:var(--red);color:#fff}
+.st-row.running .st-ic{border-color:var(--accent);background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.st-row.next .st-ic{border-color:var(--blue)}
+.st-code{font-family:var(--cond);font-weight:800;font-size:1rem}
+.st-name{min-width:0}
+.st-name b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-name small{color:var(--sub);font-size:.75rem}
+.st-res{font-family:var(--mono);font-weight:700;font-size:.85rem;text-align:right;white-space:nowrap}
+.tag{font-family:'Barlow';font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:3px 8px;border-radius:999px}
+.tag.run{background:var(--accent-soft);color:var(--accent)}
+.tag.nxt{background:var(--blue-soft);color:var(--blue)}
+.tag.dnf{background:#FDECEE;color:var(--red)}
+.st-row.running{background:linear-gradient(90deg,var(--accent-soft),transparent);margin:0 -18px;padding-left:18px;padding-right:18px}
+.foot{margin-top:auto;padding:12px 18px;font-size:.72rem;color:var(--faint);border-top:1px solid var(--line)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:.85rem;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
 
-/* ── Speed card (bottom) ── */
-#speed-card{
-  position:absolute;bottom:env(safe-area-inset-bottom,0px);left:0;right:0;
-  background:rgba(255,255,255,.97);box-shadow:0 -2px 10px rgba(0,0,0,.08);
-  border-top:1px solid var(--border);
-  display:flex;align-items:center;gap:0;
-  z-index:20;flex-shrink:0
+/* ── Phone: map on top, progress as a bottom sheet ── */
+@media (max-width:860px){
+  #screen-track{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  .t-head{gap:9px;padding-left:10px;padding-right:10px}
+  .t-head .logo,.share .txt,.back .txt{display:none}
+  .t-head .num{width:38px;height:38px;font-size:1.1rem}
+  .t-head .drv{font-size:.95rem}
+  .pill{padding:4px 8px;font-size:.72rem}
+  .back,.share{padding:7px 9px}
+  .map-types{top:10px;left:10px}
+  .map-types button{padding:7px 9px;font-size:.78rem}
+  .map-tools{top:10px;right:10px}
+  .map-tools button .txt{display:none}
+  .legend{display:none}
+  .panel{position:fixed;left:0;right:0;bottom:0;max-height:62vh;border-left:0;border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(20,22,27,.18);z-index:10;transition:transform .25s;padding-bottom:env(safe-area-inset-bottom)}
+  .panel.collapsed{transform:translateY(calc(100% - 132px))}
+  .sheet-handle{display:block;border:0;background:transparent;width:100%;padding:8px 0 0}
+  .sheet-handle span{display:block;width:42px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
+  .now{padding-top:8px}
 }
-#speedo-wrap{padding:10px 14px;flex-shrink:0}
-#speedo-canvas{display:block;width:110px;height:110px}
-#speed-stats{flex:1;padding:10px 8px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.stat{display:flex;flex-direction:column;gap:2px}
-.stat .val{font-size:22px;font-weight:900;color:var(--accent);line-height:1}
-.stat .lbl{font-size:9px;color:var(--sub);text-transform:uppercase;letter-spacing:.5px}
-#stat-speed .val{color:#111318;font-size:28px}
-#loc-info{padding:8px 12px 10px;display:flex;flex-direction:column;gap:4px;border-left:1px solid var(--border)}
-#loc-info .loc-row{font-size:10px;color:var(--sub)}
-#loc-info .loc-row span{color:var(--text);font-weight:600}
-
-/* ── Pulse marker ── */
-@keyframes pulse{0%{transform:scale(1);opacity:1}70%{transform:scale(2.5);opacity:0}100%{transform:scale(1);opacity:0}}
-.car-pulse{animation:pulse 1.5s ease-out infinite}
 </style>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
-<script src="assets/rally-car-icon.js"></script>
 </head>
 <body>
 
-<!-- Driver selection screen -->
-<div id="screen-select">
-  <div id="select-header">
-    <h1><img src="uploads/rallyhublogo.png" alt="Rally Hub"><?=htmlspecialchars($eventName)?></h1>
-    <p>Select a driver to track live</p>
-  </div>
-  <div id="driver-grid">
-    <div id="loading-msg">Loading drivers…</div>
-  </div>
-</div>
-
-<!-- Tracking screen -->
-<div id="screen-track">
-  <div id="track-header">
-    <button id="back-btn" onclick="goBack()">← Back</button>
-    <div id="track-driver-info">
-      <div id="track-driver-name">–</div>
-      <div id="track-driver-sub">–</div>
+<!-- ── Car list ── -->
+<section id="screen-list">
+  <header class="list-head">
+    <div class="brand">
+      <img src="uploads/rallyhublogo.png" alt="Rally Hub">
+      <div class="ev"><?= htmlspecialchars($ev['name']) ?><small>Live tracking · choose a car</small></div>
     </div>
-    <div id="track-car-badge">#–</div>
-  </div>
+    <label class="search"><span aria-hidden="true">&#128269;</span><input id="q" type="search" placeholder="Car number, driver or team" autocomplete="off"></label>
+  </header>
+  <main class="list-body"><div class="grid" id="grid"><div class="empty">Loading cars…</div></div></main>
+</section>
 
-  <div id="map"></div>
+<!-- ── Tracking ── -->
+<section id="screen-track" class="hidden">
+  <header class="t-head">
+    <button class="back" id="backBtn" aria-label="Back to cars">&larr;<span class="txt"> Cars</span></button>
+    <img class="logo" src="uploads/rallyhublogo.png" alt="Rally Hub">
+    <div class="num" id="tNum">–</div>
+    <div class="who"><div class="drv" id="tDrv">–</div><div class="sub" id="tSub">–</div></div>
+    <span class="pill" id="tLive"><span class="dot"></span>Waiting…</span>
+    <button class="share" id="shareBtn" title="Copy a link to this car">&#128279;<span class="txt"> Copy link</span></button>
+  </header>
 
-  <div id="speed-card">
-    <div id="speedo-wrap">
-      <canvas id="speedo-canvas" width="220" height="220"></canvas>
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div class="map-types" id="mapTypes">
+      <button data-t="roadmap">Map</button>
+      <button data-t="satellite">Earth</button>
+      <button data-t="hybrid">Hybrid</button>
+      <button data-t="terrain">Terrain</button>
     </div>
-    <div id="speed-stats">
-      <div class="stat" id="stat-speed">
-        <div class="val" id="val-speed">0</div>
-        <div class="lbl">km/h</div>
-      </div>
-      <div class="stat">
-        <div class="val" id="val-alt">–</div>
-        <div class="lbl">Alt (m)</div>
-      </div>
-      <div class="stat">
-        <div class="val" id="val-lat">–</div>
-        <div class="lbl">Latitude</div>
-      </div>
-      <div class="stat">
-        <div class="val" id="val-lng">–</div>
-        <div class="lbl">Longitude</div>
-      </div>
+    <div class="map-tools">
+      <button id="followBtn" class="on" title="Keep the car in view">&#127919;<span class="txt"> Follow car</span></button>
+      <button id="fitBtn" title="Show the stage the car is on">&#128506;<span class="txt"> Show stage</span></button>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--green)"></i>Done</span>
+      <span><i style="background:var(--accent)"></i>Now</span>
+      <span><i style="background:var(--blue)"></i>Next</span>
+      <span><i style="background:#9CA3AF"></i>Other stages</span>
     </div>
   </div>
-</div>
+
+  <aside class="panel collapsed" id="panel">
+    <button class="sheet-handle" id="sheetHandle" aria-label="Show or hide stages"><span></span></button>
+    <div class="now">
+      <div class="label" id="nowLabel">Status</div>
+      <div class="now-title" id="nowTitle">–</div>
+      <div class="now-meta">
+        <div class="metric" id="mElapsed"><div class="v" id="vElapsed">–</div><div class="k">Stage time</div></div>
+        <div class="metric" id="mSpeed"><div class="v" id="vSpeed">–</div><div class="k">km/h</div></div>
+        <div class="metric"><div class="v" id="vDone">–</div><div class="k">Stages done</div></div>
+      </div>
+    </div>
+    <div class="next-card hidden" id="nextCard">
+      <div class="ic">&rarr;</div>
+      <div><div class="label" style="color:var(--blue)">Next stage</div><div class="t" id="nextT">–</div><div class="s" id="nextS"></div></div>
+    </div>
+    <div class="stages">
+      <div class="label"><span>Stages</span><span id="stCount"></span></div>
+      <div id="stList"></div>
+    </div>
+    <div class="foot">Speed is shown only on competitive stages. Times are provisional until published by the organiser.</div>
+  </aside>
+</section>
+<div class="toast" id="toast"></div>
 
 <script>
-// ── Speedometer ──────────────────────────────────────────────────────────────
-const canvas = document.getElementById('speedo-canvas');
-const ctx = canvas.getContext('2d');
-const CX=110,CY=110,R=100,MAX=280;
-const startAng = 135*Math.PI/180, sweep = 270*Math.PI/180;
-
-function drawSpeedo(speed){
-  ctx.clearRect(0,0,220,220);
-  // BG
-  const bg=ctx.createRadialGradient(CX,CY,30,CX,CY,R);
-  bg.addColorStop(0,'#ffffff');bg.addColorStop(1,'#eceae4');
-  ctx.beginPath();ctx.arc(CX,CY,R,0,Math.PI*2);ctx.fillStyle=bg;ctx.fill();
-  ctx.strokeStyle='#E4DED3';ctx.lineWidth=2;ctx.stroke();
-
-  // Arc track
-  ctx.beginPath();ctx.arc(CX,CY,R-8,startAng,startAng+sweep);
-  ctx.strokeStyle='#ECE7DE';ctx.lineWidth=6;ctx.stroke();
-  if(speed>0){
-    const pct=Math.min(speed,MAX)/MAX;
-    const grad=ctx.createLinearGradient(0,CY,220,CY);
-    grad.addColorStop(0,'#F0A443');grad.addColorStop(1,'#D9831E');
-    ctx.beginPath();ctx.arc(CX,CY,R-8,startAng,startAng+sweep*pct);
-    ctx.strokeStyle=grad;ctx.lineWidth=6;ctx.lineCap='round';ctx.stroke();
-  }
-
-  // Ticks
-  for(let s=0;s<=MAX;s+=20){
-    const a=startAng+(s/MAX)*sweep, major=s%80===0;
-    const r1=major?R-20:R-14;
-    ctx.beginPath();
-    ctx.moveTo(CX+Math.cos(a)*r1,CY+Math.sin(a)*r1);
-    ctx.lineTo(CX+Math.cos(a)*(R-8),CY+Math.sin(a)*(R-8));
-    ctx.strokeStyle=major?'#374151':'#9CA3AF';ctx.lineWidth=major?2:1;ctx.stroke();
-    if(major&&s>0&&s<MAX){
-      ctx.font='bold 11px -apple-system,sans-serif';
-      ctx.fillStyle='#666';ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.fillText(s,CX+Math.cos(a)*(R-32),CY+Math.sin(a)*(R-32));
-    }
-  }
-
-  // Needle
-  const spd=Math.min(speed||0,MAX);
-  const na=startAng+(spd/MAX)*sweep;
-  ctx.save();ctx.shadowColor='rgba(217,131,30,.4)';ctx.shadowBlur=4;
-  ctx.beginPath();
-  ctx.moveTo(CX+Math.cos(na+.08)*15,CY+Math.sin(na+.08)*15);
-  ctx.lineTo(CX+Math.cos(na)*(R-14),CY+Math.sin(na)*(R-14));
-  ctx.lineTo(CX+Math.cos(na-.08)*15,CY+Math.sin(na-.08)*15);
-  ctx.closePath();ctx.fillStyle='#D7263D';ctx.fill();ctx.restore();
-
-  // Digital
-  ctx.font='bold 36px -apple-system,sans-serif';
-  ctx.fillStyle='#111318';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillText(Math.round(speed||0),CX,CY+8);
-
-  // Center cap
-  ctx.beginPath();ctx.arc(CX,CY,8,0,Math.PI*2);ctx.fillStyle='#6B7280';ctx.fill();
+const EVENT_Q = <?= json_encode(isset($_GET['event']) ? '&event=' . (int)$_GET['event'] : '') ?>;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api = (q) => fetch('track.php?api=' + q + EVENT_Q, {cache:'no-store'}).then(r => { if (!r.ok) throw r; return r.json(); });
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
+function fmtTime(s){
+  if (s == null || isNaN(s)) return '–';
+  s = Math.max(0, s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), sec = s%60;
+  const ss = (sec < 10 ? '0' : '') + sec.toFixed(1);
+  return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + ss;
 }
-drawSpeedo(0);
+function fmtClock(s){ s = Math.max(0, Math.floor(s)); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return (h? h+':'+String(m).padStart(2,'0') : m) + ':' + String(x).padStart(2,'0'); }
+function ago(s){ if (s == null) return 'No signal yet'; if (s < 60) return s + 's ago'; if (s < 3600) return Math.floor(s/60) + ' min ago'; return Math.floor(s/3600) + ' h ago'; }
+function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'), 2200); }
 
-let currentSpd=0,targetSpd=0,animId=null;
-function animateSpeedo(t){
-  targetSpd=t;
-  if(animId) return;
-  function step(){
-    currentSpd+=(targetSpd-currentSpd)*0.12;
-    drawSpeedo(currentSpd);
-    if(Math.abs(targetSpd-currentSpd)>0.5){ animId=requestAnimationFrame(step); }
-    else{ drawSpeedo(targetSpd);animId=null; }
-  }
-  animId=requestAnimationFrame(step);
+// ── Car list ────────────────────────────────────────────────────────────────
+let cars = [], current = null;
+function renderList(){
+  const q = $('q').value.trim().toLowerCase();
+  const list = cars.filter(c => !q || [c.car_number, c.driver_name, c.co_driver, c.team, c.vehicle_name].join(' ').toLowerCase().includes(q));
+  $('grid').innerHTML = list.length ? list.map(c => `
+    <button class="car-card" data-car="${esc(c.car_number)}">
+      <div class="num" style="background:${rallyCarColour(c.car_number)}">${esc(c.car_number)}</div>
+      <div class="who">
+        <div class="drv">${esc(c.driver_name)}</div>
+        ${c.co_driver ? `<div class="co">/ ${esc(c.co_driver)}</div>` : ''}
+        <div class="veh">${esc([c.vehicle_name, c.team].filter(Boolean).join(' · '))}</div>
+        <div class="state-line"><span class="dot ${c.live ? 'live' : ''}"></span>${c.live ? 'Live' : 'No recent signal'}</div>
+      </div>
+    </button>`).join('') : `<div class="empty">${cars.length ? 'No car matches your search.' : 'No cars in this event yet.'}</div>`;
 }
-
-// ── State ────────────────────────────────────────────────────────────────────
-let map, carMarker=null, routeLine=null, selectedDeviceId=null, allPositions=[];
-const carColors=['#E53935','#F57C00','#C99A00','#1E9E5A','#1E88E5','#8E24AA','#D81B60','#00897B'];
-
-// ── Drivers list ─────────────────────────────────────────────────────────────
-function loadDrivers(){
-  fetch('track.php?api=drivers')
-    .then(r=>r.json()).then(drivers=>{
-      const grid=document.getElementById('driver-grid');
-      if(!drivers.length){grid.innerHTML='<div id="loading-msg">No active drivers found.</div>';return;}
-      grid.innerHTML='';
-      drivers.forEach((d,i)=>{
-        const col=rallyCarColour(d.car_number);
-        const card=document.createElement('div');
-        card.className='driver-card';
-        card.innerHTML=`
-          <div class="driver-num" style="background:${col}">${d.car_number}</div>
-          <div class="driver-name">${d.driver_name}</div>
-          ${d.co_driver?`<div class="driver-codriver">/ ${d.co_driver}</div>`:''}
-          <div class="driver-car">${d.vehicle_name||''}</div>`;
-        card.onclick=()=>openTracking(d, col);
-        grid.appendChild(card);
-      });
-    }).catch(()=>{
-      document.getElementById('driver-grid').innerHTML='<div id="loading-msg">Could not load drivers.</div>';
-    });
+function loadCars(){
+  return api('cars').then(d => { cars = d.cars || []; renderList(); })
+    .catch(() => { $('grid').innerHTML = '<div class="empty">Could not load the cars. Pull down or reload to try again.</div>'; });
 }
+$('grid').addEventListener('click', e => { const b = e.target.closest('.car-card'); if (b) openCar(b.dataset.car, true); });
+$('q').addEventListener('input', renderList);
 
-function openTracking(driver, color){
-  selectedDeviceId = driver.id;
-  document.getElementById('track-driver-name').textContent = driver.driver_name;
-  document.getElementById('track-driver-sub').textContent = driver.vehicle_name || '';
-  document.getElementById('track-car-badge').textContent = '#'+driver.car_number;
-  document.getElementById('screen-select').style.display='none';
-  document.getElementById('screen-track').style.display='flex';
-  // Re-init map if needed
-  if(!map) initMap(color);
-  else { updateMarkerColor(color); loadRoute(); }
-  startPolling();
+// ── Tracking screen ─────────────────────────────────────────────────────────
+let stages = [], progress = [], lastData = null, pollTimer = null, tickTimer = null, follow = true;
+function openCar(num, push){
+  const c = cars.find(x => String(x.car_number) === String(num)) || {car_number:num, driver_name:'Car #'+num};
+  current = c;
+  $('tNum').textContent = c.car_number; $('tNum').style.background = rallyCarColour(c.car_number);
+  $('tDrv').textContent = c.driver_name + (c.co_driver ? ' / ' + c.co_driver : '');
+  $('tSub').textContent = [c.vehicle_name, c.team, c.class].filter(Boolean).join(' · ') || ' ';
+  document.title = '#' + c.car_number + ' ' + c.driver_name + ' · Live Tracking — Rally Hub';
+  $('screen-list').classList.add('hidden'); $('screen-track').classList.remove('hidden');
+  if (push) history.pushState({car:num}, '', '?car=' + encodeURIComponent(num) + EVENT_Q);
+  if (carMarker) { carMarker.setMap(null); carMarker = null; }
+  firstFix = true; lastData = null; progress = [];
+  loadStages(); ensureMap(); poll();
+  clearInterval(pollTimer); pollTimer = setInterval(poll, 3000);
+  clearInterval(tickTimer); tickTimer = setInterval(tick, 1000);
 }
-
-function goBack(){
-  document.getElementById('screen-track').style.display='none';
-  document.getElementById('screen-select').style.display='flex';
-  stopPolling();
-  selectedDeviceId=null;
+function closeCar(push){
+  clearInterval(pollTimer); clearInterval(tickTimer); current = null;
+  $('screen-track').classList.add('hidden'); $('screen-list').classList.remove('hidden');
+  document.title = <?= json_encode($ev['name'] . ' · Live Tracking — Rally Hub') ?>;
+  if (push) history.pushState({}, '', '?' + EVENT_Q.replace(/^&/, ''));
+  loadCars();
 }
-
-// ── Map ───────────────────────────────────────────────────────────────────────
-let markerColor='#FF4444';
-let carHeading=0, carLastPos=null;
-function initMap(color){
-  markerColor=color||'#FF4444';
-  map=new google.maps.Map(document.getElementById('map'),{
-    center:{lat:0.36,lng:32.59},zoom:14,
-    mapTypeId:'satellite',
-    disableDefaultUI:true,
-    zoomControl:true,
-    gestureHandling:'greedy'
-  });
-  loadRoute();
-}
-
-function updateMarkerColor(c){ markerColor=c; }
-
-function loadRoute(){
-  fetch('track.php?api=route')
-    .then(r=>r.json()).then(tcs=>{
-      if(!tcs.length) return;
-      if(routeLine){ routeLine.setMap(null); }
-      const path=tcs.map(tc=>({lat:parseFloat(tc.lat),lng:parseFloat(tc.lng)}));
-      routeLine=new google.maps.Polyline({
-        path,map,geodesic:true,
-        strokeColor:'#FF2222',strokeOpacity:.85,strokeWeight:4
-      });
-      // TC markers
-      tcs.forEach(tc=>{
-        const isStart=tc.tc_type==='ss_start'||tc.tc_type==='start'||tc.tc_type==='flying_start';
-        const isFinish=tc.tc_type==='flying_finish';
-        if(!isStart&&!isFinish) return;
-        new google.maps.Marker({
-          map,position:{lat:parseFloat(tc.lat),lng:parseFloat(tc.lng)},
-          icon:{
-            url:'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(isStart?`
-              <svg xmlns="http://www.w3.org/2000/svg" width="32" height="40" viewBox="0 0 32 40">
-                <circle cx="16" cy="33" r="4" fill="#00DD55" stroke="#000" stroke-width="1.5"/>
-                <line x1="16" y1="29" x2="16" y2="4" stroke="#00DD55" stroke-width="2"/>
-                <rect x="16" y="4" width="14" height="9" fill="#00DD55" stroke="#000"/>
-                <text x="23" y="11" font-family="Arial" font-size="7" font-weight="bold" fill="#000" text-anchor="middle">SS</text>
-              </svg>`:
-              `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="40" viewBox="0 0 32 40">
-                <circle cx="16" cy="33" r="4" fill="#FF2222" stroke="#000" stroke-width="1.5"/>
-                <line x1="16" y1="29" x2="16" y2="4" stroke="#FF2222" stroke-width="2"/>
-                <rect x="16" y="4" width="14" height="9" fill="#111" stroke="#FF2222"/>
-                <rect x="16" y="4" width="3.5" height="4.5" fill="#fff"/>
-                <rect x="23" y="4" width="3.5" height="4.5" fill="#fff"/>
-                <rect x="19.5" y="8.5" width="3.5" height="4.5" fill="#fff"/>
-                <rect x="26.5" y="8.5" width="3" height="4.5" fill="#fff"/>
-              </svg>`),
-            scaledSize:new google.maps.Size(32,40),
-            anchor:new google.maps.Point(16,33)
-          },
-          title:tc.tc_code+': '+tc.tc_name,zIndex:10
-        });
-      });
-    }).catch(()=>{});
-}
-
-// ── Polling ───────────────────────────────────────────────────────────────────
-let pollTimer=null;
-function startPolling(){ poll(); pollTimer=setInterval(poll,3000); }
-function stopPolling(){ if(pollTimer){clearInterval(pollTimer);pollTimer=null;} }
+$('backBtn').onclick = () => closeCar(true);
+window.onpopstate = () => { const c = new URLSearchParams(location.search).get('car'); c ? openCar(c, false) : closeCar(false); };
+$('shareBtn').onclick = () => {
+  const url = location.origin + location.pathname + '?car=' + encodeURIComponent(current.car_number) + EVENT_Q;
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied — send it to the team'))
+    .catch(() => prompt('Copy this link:', url));
+};
+$('sheetHandle').onclick = () => $('panel').classList.toggle('collapsed');
 
 function poll(){
-  if(!selectedDeviceId) return;
-  fetch('track.php?api=positions')
-    .then(r=>r.json()).then(data=>{
-      allPositions=data;
-      const d=data.find(x=>x.device_id==selectedDeviceId||x.device_id==selectedDeviceId);
-      if(d) updateTracking(d);
-    }).catch(()=>{});
+  if (!current) return;
+  const num = current.car_number;
+  api('car&car=' + encodeURIComponent(num)).then(d => {
+    if (!current || current.car_number !== num) return;
+    lastData = d; lastData._recv = Date.now(); progress = d.progress || [];
+    renderProgress(); renderPosition(); drawStageStyles();
+  }).catch(() => { $('tLive').className = 'pill stale'; $('tLive').innerHTML = '<span class="dot"></span>Connection lost'; });
 }
 
-function updateTracking(d){
-  if(!d.lat||!d.lng) return;
-  const pos={lat:parseFloat(d.lat),lng:parseFloat(d.lng)};
-  const spd=parseFloat(d.speed_kmh)||0;
-
-  // Update/create marker
-  if(!carMarker){
-    carHeading=0; carLastPos=pos;
-    carMarker=new google.maps.Marker({
-      map,position:pos,zIndex:20,
-      title:'#'+d.car_number,
-      icon:rallyCarMapIcon(d.car_number, 0, markerColor, 136)
-    });
+let stagesLoading = null;
+function loadStages(){
+  if (stages.length || stagesLoading) return stagesLoading;
+  stagesLoading = api('stages').then(d => { stages = d.stages || []; if (map) drawStages(); renderProgress(); })
+    .catch(() => {}).finally(() => { stagesLoading = null; });
+  return stagesLoading;
+}
+function stageOf(key){ return stages.find(s => s.key === key) || {}; }
+function renderProgress(){
+  const done = progress.filter(p => p.state === 'done' || p.state === 'dnf').length;
+  $('vDone').textContent = done + '/' + progress.length;
+  $('stCount').textContent = progress.length ? done + ' of ' + progress.length + ' done' : '';
+  const run = progress.find(p => p.state === 'running'), nxt = progress.find(p => p.state === 'next');
+  if (run) {
+    const s = stageOf(run.key);
+    $('nowLabel').textContent = 'On stage now';
+    $('nowTitle').innerHTML = `<span class="code">${esc(s.section_code)}</span> ${esc(s.section_name)}`;
   } else {
-    // turn the car to face where it's heading
-    const brg = carLastPos ? rallyCarBearing(carLastPos.lat, carLastPos.lng, pos.lat, pos.lng) : null;
-    if (brg !== null && Math.abs(brg - carHeading) > 3) {
-      carHeading = brg;
-      carMarker.setIcon(rallyCarMapIcon(d.car_number, brg, markerColor, 136));
-    }
-    carLastPos = pos;
-    carMarker.setPosition(pos);
+    $('nowLabel').textContent = 'Status';
+    $('nowTitle').textContent = !progress.length ? 'Stages not published yet' : (nxt ? 'Between stages' : (done ? 'All stages done' : 'Waiting to start'));
   }
-  map.panTo(pos);
-
-  // Speedo
-  animateSpeedo(spd);
-  document.getElementById('val-speed').textContent=d.speed_kmh==null?'–':Math.round(spd);
-  document.getElementById('val-alt').textContent=d.altitude?Math.round(d.altitude):'–';
-  document.getElementById('val-lat').textContent=parseFloat(d.lat).toFixed(5);
-  document.getElementById('val-lng').textContent=parseFloat(d.lng).toFixed(5);
+  $('mElapsed').classList.toggle('hidden', !run);
+  $('mSpeed').classList.toggle('hidden', !run);
+  if (nxt) {
+    const s = stageOf(nxt.key);
+    $('nextCard').classList.remove('hidden');
+    $('nextT').textContent = (s.section_code || '') + ' ' + (s.section_name || '');
+    $('nextS').textContent = s.distance_km ? s.distance_km + ' km' : '';
+  } else $('nextCard').classList.add('hidden');
+  $('stList').innerHTML = progress.map(p => {
+    const s = stageOf(p.key);
+    const res = p.state === 'done' ? esc(fmtTime(p.time))
+      : p.state === 'dnf' ? '<span class="tag dnf">DNF</span>'
+      : p.state === 'running' ? '<span class="tag run">On stage</span>'
+      : p.state === 'next' ? '<span class="tag nxt">Next</span>' : '';
+    return `<div class="st-row ${p.state}"><div class="st-ic">${p.state === 'done' ? '&#10003;' : p.state === 'dnf' ? '&times;' : ''}</div>
+      <div class="st-code">${esc(s.section_code)}</div>
+      <div class="st-name"><b>${esc(s.section_name)}</b><small>${s.distance_km ? esc(s.distance_km) + ' km' : ''}</small></div>
+      <div class="st-res">${res}</div></div>`;
+  }).join('') || '<div class="empty" style="padding:20px 0">The organiser has not published stages for this event yet.</div>';
+  tick();
+}
+function tick(){
+  if (!lastData) return;
+  const drift = (Date.now() - lastData._recv) / 1000;
+  const run = progress.find(p => p.state === 'running');
+  if (run && run.started) $('vElapsed').textContent = fmtClock(lastData.server_time + drift - run.started);
+  const pos = lastData.position, pill = $('tLive');
+  if (!pos) { pill.className = 'pill'; pill.innerHTML = '<span class="dot"></span>No signal yet'; return; }
+  const age = Math.round(pos.seconds_ago + drift);
+  pill.className = 'pill ' + (age <= 60 ? 'live' : 'stale');
+  pill.innerHTML = `<span class="dot ${age <= 60 ? 'live' : ''}"></span>${age <= 60 ? 'Live' : 'Last seen ' + ago(age)}`;
 }
 
-// ── Google Maps callback ──────────────────────────────────────────────────────
-function initMapCallback(){ /* called by Maps API — actual init happens in openTracking */ }
+// ── Map ─────────────────────────────────────────────────────────────────────
+let map = null, carMarker = null, firstFix = true, stageLines = {}, stageFlags = [], mapsReady = false;
+const STAGE_COL = { done:'#1E9E5A', dnf:'#D7263D', running:'#D9831E', next:'#1E6FD9', pending:'#9CA3AF' };
+function mapsLoaded(){ mapsReady = true; if (current) ensureMap(); }
+function ensureMap(){
+  if (!mapsReady || map) return;
+  const saved = store.get('rh_map_type') || 'hybrid';
+  map = new google.maps.Map($('map'), {
+    center:{lat:0.35, lng:32.58}, zoom:12, mapTypeId:saved,
+    disableDefaultUI:true, zoomControl:true, scaleControl:true, gestureHandling:'greedy',
+    zoomControlOptions:{position: google.maps.ControlPosition.RIGHT_BOTTOM}
+  });
+  setType(saved);
+  map.addListener('dragstart', () => setFollow(false));
+  if (stages.length) drawStages();
+  api('route').then(drawTCs).catch(() => {});
+}
+function setType(t){
+  if (map) map.setMapTypeId(t);
+  store.set('rh_map_type', t);
+  document.querySelectorAll('#mapTypes button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+}
+document.querySelectorAll('#mapTypes button').forEach(b => b.onclick = () => setType(b.dataset.t));
+function setFollow(on){ follow = on; $('followBtn').classList.toggle('on', on); if (on) renderPosition(); }
+$('followBtn').onclick = () => setFollow(!follow);
+$('fitBtn').onclick = () => {
+  const p = progress.find(x => x.state === 'running') || progress.find(x => x.state === 'next');
+  const line = p && stageLines[p.key];
+  if (line) { const b = new google.maps.LatLngBounds(); line.getPath().forEach(ll => b.extend(ll)); if (carMarker) b.extend(carMarker.getPosition()); setFollow(false); map.fitBounds(b, 60); }
+  else toast('No route on the map for this stage yet');
+};
 
-// Load on page start
-loadDrivers();
+function stagePath(s){
+  try {
+    if (s.route_waypoints) {
+      if (s.route_waypoints.trim()[0] === '[') return JSON.parse(s.route_waypoints).map(c => ({lat:+c.lat, lng:+c.lng}));
+      if (google.maps.geometry) return google.maps.geometry.encoding.decodePath(s.route_waypoints).map(ll => ({lat:ll.lat(), lng:ll.lng()}));
+    }
+  } catch (e) {}
+  if (s.start_lat != null && s.end_lat != null) return [{lat:s.start_lat, lng:s.start_lng}, {lat:s.end_lat, lng:s.end_lng}];
+  return null;
+}
+function flagIcon(colour, chequered){
+  const svg = chequered
+    ? `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="38"><line x1="6" y1="36" x2="6" y2="3" stroke="#14161B" stroke-width="2.5"/><rect x="6" y="3" width="20" height="13" fill="#fff" stroke="#14161B"/><rect x="6" y="3" width="5" height="4.3" fill="#14161B"/><rect x="16" y="3" width="5" height="4.3" fill="#14161B"/><rect x="11" y="7.3" width="5" height="4.3" fill="#14161B"/><rect x="21" y="7.3" width="5" height="4.3" fill="#14161B"/><rect x="6" y="11.6" width="5" height="4.4" fill="#14161B"/><rect x="16" y="11.6" width="5" height="4.4" fill="#14161B"/></svg>`
+    : `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="38"><line x1="6" y1="36" x2="6" y2="3" stroke="#14161B" stroke-width="2.5"/><rect x="6" y="3" width="20" height="13" rx="2" fill="${colour}" stroke="#14161B"/></svg>`;
+  return { url:'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg), scaledSize:new google.maps.Size(30,38), anchor:new google.maps.Point(6,36) };
+}
+function drawStages(){
+  Object.values(stageLines).forEach(l => l.setMap(null)); stageLines = {};
+  stages.forEach(s => {
+    const path = stagePath(s); if (!path || path.length < 2) return;
+    stageLines[s.key] = new google.maps.Polyline({ map, path, geodesic:true, strokeColor:'#9CA3AF', strokeOpacity:.9, strokeWeight:4, zIndex:1 });
+  });
+  drawStageStyles();
+}
+function drawStageStyles(){
+  if (!map) return;
+  stageFlags.forEach(m => m.setMap(null)); stageFlags = [];
+  const st = Object.fromEntries(progress.map(p => [p.key, p.state]));
+  stages.forEach(s => {
+    const line = stageLines[s.key]; if (!line) return;
+    const state = st[s.key] || 'pending', strong = state === 'running' || state === 'next';
+    line.setOptions({ strokeColor: STAGE_COL[state], strokeWeight: strong ? 7 : 4, strokeOpacity: state === 'pending' ? .55 : .95, zIndex: strong ? 3 : 2 });
+    if (strong) {
+      const p = line.getPath();
+      stageFlags.push(new google.maps.Marker({ map, position:p.getAt(0), icon:flagIcon(STAGE_COL[state], false), title:s.section_code + ' start', zIndex:5 }));
+      stageFlags.push(new google.maps.Marker({ map, position:p.getAt(p.getLength()-1), icon:flagIcon('', true), title:s.section_code + ' finish', zIndex:5 }));
+    }
+  });
+}
+function drawTCs(tcs){
+  (tcs || []).forEach(tc => {
+    new google.maps.Marker({ map, position:{lat:+tc.lat, lng:+tc.lng}, title:(tc.tc_code || '') + ' ' + (tc.tc_name || ''), zIndex:4,
+      icon:{ path:google.maps.SymbolPath.CIRCLE, scale:5, fillColor:'#fff', fillOpacity:1, strokeColor:'#14161B', strokeWeight:2 } });
+  });
+}
+function renderPosition(){
+  if (!lastData) return;
+  const pos = lastData.position;
+  $('vSpeed').textContent = pos && pos.speed != null ? pos.speed : '–';
+  if (!pos || !map) return;
+  const ll = { lat:pos.lat, lng:pos.lng }, n = current.car_number;
+  const icon = rallyCarMapIcon(n, pos.angle || 0, rallyCarColour(n), 112);
+  if (!carMarker) carMarker = new google.maps.Marker({ map, position:ll, icon, zIndex:20, title:'#' + n });
+  else { carMarker.setPosition(ll); carMarker.setIcon(icon); }
+  if (firstFix) { map.setCenter(ll); map.setZoom(15); firstFix = false; }
+  else if (follow) map.panTo(ll);
+}
+
+// ── Start ───────────────────────────────────────────────────────────────────
+loadCars().then(() => { const c = new URLSearchParams(location.search).get('car'); if (c) openCar(c, false); });
+setInterval(() => { if (!current) loadCars(); }, 30000);
 </script>
-<script async defer
-  src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDM4WIGpXLJc-hCul4tXMkn1-ZhX5bIcVA&callback=initMapCallback">
-</script>
+<script async defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDM4WIGpXLJc-hCul4tXMkn1-ZhX5bIcVA&libraries=geometry&callback=mapsLoaded&loading=async"></script>
 </body>
 </html>
