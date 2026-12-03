@@ -332,6 +332,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 .map-tools{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:8px;z-index:2}
 .map-tools button{border:0;background:#fff;border-radius:10px;box-shadow:var(--shadow);padding:9px 12px;font-size:.8rem;font-weight:700;display:flex;align-items:center;gap:6px;white-space:nowrap}
 .map-tools button.on{background:var(--accent);color:#fff}
+.gauge{position:absolute;right:12px;bottom:12px;z-index:2;width:176px;background:rgba(20,22,27,.88);border-radius:16px;box-shadow:var(--shadow);padding:8px 10px 6px;color:#fff;pointer-events:none}
+.gauge svg{display:block;width:100%;height:auto}
+.gauge .needle{transition:transform .9s cubic-bezier(.3,1.4,.5,1);transform-origin:80px 80px}
+.gauge .arc-val{transition:stroke-dashoffset .9s ease}
+.gauge.off{opacity:.8}
+.gauge .g-note{font-size:.66rem;text-align:center;color:#AEB4BE;margin-top:-2px;letter-spacing:.02em}
 .legend{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.95);border-radius:10px;box-shadow:var(--shadow);padding:8px 11px;font-size:.75rem;display:flex;gap:12px;z-index:2;flex-wrap:wrap}
 .legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
 
@@ -414,6 +420,7 @@ body.rh-screen-shake #screen-track{animation:rhShake .45s ease-in-out 2}
   .map-tools{top:10px;right:10px}
   .map-tools button .txt{display:none}
   .legend{display:none}
+  .gauge{right:auto;left:10px;bottom:142px;width:140px;padding:6px 8px 4px}
   .panel{position:fixed;left:0;right:0;bottom:0;max-height:62vh;border-left:0;border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(20,22,27,.18);z-index:10;transition:transform .25s;padding-bottom:env(safe-area-inset-bottom)}
   .panel.collapsed{transform:translateY(calc(100% - 132px))}
   .sheet-handle{display:block;border:0;background:transparent;width:100%;padding:8px 0 0}
@@ -470,6 +477,17 @@ body.rh-screen-shake #screen-track{animation:rhShake .45s ease-in-out 2}
       <div class="ic">&#9888;&#65039;</div>
       <div class="grow"><div class="t" id="saT">Car stopped on stage</div><div class="s" id="saS"></div></div>
       <button class="btn primary" id="saAck">Seen</button>
+    </div>
+    <div class="gauge off" id="gauge" aria-label="Speed">
+      <svg viewBox="0 0 160 132">
+        <path d="M39 121 A58 58 0 1 1 121 121" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="10" stroke-linecap="round"/>
+        <path class="arc-val" id="gArc" d="M39 121 A58 58 0 1 1 121 121" fill="none" stroke="#D9831E" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
+        <g id="gTicks"></g>
+        <g class="needle" id="gNeedle"><line x1="80" y1="80" x2="80" y2="40" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g>
+        <circle cx="80" cy="80" r="6" fill="#fff"/>
+        <text id="gVal" x="80" y="126" text-anchor="middle" font-family="JetBrains Mono,monospace" font-weight="700" font-size="22" fill="#fff">–</text>
+      </svg>
+      <div class="g-note" id="gNote">km/h · on stages only</div>
     </div>
     <div class="legend">
       <span><i style="background:var(--green)"></i>Done</span>
@@ -728,10 +746,33 @@ function drawTCs(tcs){
       icon:{ path:google.maps.SymbolPath.CIRCLE, scale:5, fillColor:'#fff', fillOpacity:1, strokeColor:'#14161B', strokeWeight:2 } });
   });
 }
+// ── Speedometer (0–200 km/h over a 270° dial; speed is public on stages only) ──
+const G_MAX = 200;
+(function buildTicks(){
+  let h = '';
+  for (let v = 0; v <= G_MAX; v += 20) {
+    const a = (-135 + 270 * v / G_MAX) * Math.PI / 180, big = v % 40 === 0;
+    const x1 = 80 + Math.sin(a) * 50, y1 = 80 - Math.cos(a) * 50, x2 = 80 + Math.sin(a) * (big ? 43 : 46), y2 = 80 - Math.cos(a) * (big ? 43 : 46);
+    h += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="rgba(255,255,255,${big ? .8 : .4})" stroke-width="${big ? 2 : 1.2}"/>`;
+    if (big) h += `<text x="${(80 + Math.sin(a) * 34).toFixed(1)}" y="${(83 - Math.cos(a) * 34).toFixed(1)}" text-anchor="middle" font-size="8" font-family="Inter,sans-serif" fill="rgba(255,255,255,.65)">${v}</text>`;
+  }
+  $('gTicks').innerHTML = h;
+})();
+function renderGauge(speed){
+  const on = speed != null, v = on ? Math.max(0, Math.min(G_MAX, +speed)) : 0;
+  $('gauge').classList.toggle('off', !on);
+  $('gVal').textContent = on ? Math.round(speed) : '–';
+  $('gNote').textContent = on ? 'km/h' : 'km/h · on stages only';
+  $('gNeedle').style.transform = `rotate(${-135 + 270 * v / G_MAX}deg)`;
+  $('gArc').style.strokeDashoffset = 100 - 100 * v / G_MAX;
+  $('gArc').style.stroke = v >= 150 ? '#D7263D' : v >= 100 ? '#F2A100' : '#D9831E';
+}
+renderGauge(null);
 function renderPosition(){
   if (!lastData) return;
   const pos = lastData.position;
   $('vSpeed').textContent = pos && pos.speed != null ? pos.speed : '–';
+  renderGauge(pos && pos.speed != null ? pos.speed : null);
   if (!pos || !map) return;
   const ll = { lat:pos.lat, lng:pos.lng }, n = current.car_number;
   const icon = rallyCarMapIcon(n, pos.angle || 0, rallyCarColour(n), 112);
