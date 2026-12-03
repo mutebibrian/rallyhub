@@ -1,7 +1,10 @@
 <?php
 header("Content-Type: application/json");
 header("Access-Control-Allow-Origin: *");
-$pdo = new PDO("mysql:host=127.0.0.1;dbname=waltvdzj_timing;charset=utf8mb4","walts_user","WaltsRally2026!");
+require_once __DIR__ . '/../rh_guard.php';
+rh_require_staff();
+require_once __DIR__ . '/../rh_db.php';
+$pdo = rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
 $section_id = intval($_GET["section_id"] ?? 0);
 if (!$section_id) { echo json_encode([]); exit; }

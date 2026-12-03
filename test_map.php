@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_staff(['admin','coc'], false);
 require_once 'config/database.php';
 $stmt = $pdo->query("
     SELECT d.driver_name, g.latitude, g.longitude, g.speed, 

@@ -1,0 +1,15 @@
+# Log rotation for Rally Hub logs. Install with:
+#   cp /var/www/html/tools/logrotate-rallyhub /etc/logrotate.d/rallyhub
+# Keeps 14 days, compressed; rotates early if a log passes 50 MB.
+# copytruncate: the tracker server keeps writing to the same file, no restart needed.
+/var/www/html/*.log {
+    daily
+    maxsize 50M
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su root root
+}

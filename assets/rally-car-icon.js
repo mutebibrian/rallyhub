@@ -118,6 +118,34 @@
     };
   }
 
+  // FIA table 2-6 icon colours by vehicle state (Race Control maps only).
+  var STATE_COLOURS = {
+    transport_moving: '#FFFFFF', transport_stopped: '#9CA3AF',
+    stage_moving: '#1F2328',     stage_stopped: '#F2C200',
+    ok: '#1E9E5A',               sos: '#D7263D'
+  };
+  var STATE_LABELS = {
+    transport_moving: 'Transport \u00b7 moving', transport_stopped: 'Transport \u00b7 stopped',
+    stage_moving: 'Stage \u00b7 moving', stage_stopped: 'Stage \u00b7 stopped (no button)',
+    ok: 'OK pressed', sos: 'SOS'
+  };
+  function rallyCarStateColour(state) { return STATE_COLOURS[state] || STATE_COLOURS.transport_stopped; }
+
+  // Small colour key for Race Control maps: rallyCarLegend(element)
+  function rallyCarLegend(el) {
+    if (!el) return;
+    var order = ['transport_moving','transport_stopped','stage_moving','stage_stopped','ok','sos'];
+    el.innerHTML = order.map(function (k) {
+      return "<span style='display:inline-flex;align-items:center;gap:5px;white-space:nowrap'>" +
+             "<i style='width:11px;height:11px;border-radius:3px;display:inline-block;border:1px solid rgba(0,0,0,.35);background:" + STATE_COLOURS[k] + "'></i>" +
+             STATE_LABELS[k] + "</span>";
+    }).join('');
+  }
+
+  global.rallyCarLegend = rallyCarLegend;
+  global.rallyCarStateColour = rallyCarStateColour;
+  global.RALLY_CAR_STATE_COLOURS = STATE_COLOURS;
+  global.RALLY_CAR_STATE_LABELS = STATE_LABELS;
   global.rallyCarColour = rallyCarColour;
   global.rallyCarBearing = rallyCarBearing;
   global.rallyCarMapIcon = rallyCarMapIcon;

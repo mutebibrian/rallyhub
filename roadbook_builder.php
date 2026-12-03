@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_staff([], ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST');
 /**
  * roadbook_builder.php — Rally Hub Organiser Tool
  * Full Rally Navigator-style roadbook builder

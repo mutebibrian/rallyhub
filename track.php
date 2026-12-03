@@ -19,7 +19,19 @@ if (isset($_GET['api']) && $_GET['api'] === 'positions') {
         ORDER BY d.car_number
     ");
     $q->execute();
-    echo json_encode($q->fetchAll(PDO::FETCH_ASSOC));
+    $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+    // Public page: speed is only shown for cars on a competitive stage.
+    // Transport speeds must never be public (FIA 2.3.3 / 2.3.5).
+    $onStage = [];
+    try {
+        $onStage = array_flip($pdo->query("SELECT DISTINCT device_id FROM active_section_runs WHERE status='in_progress'")->fetchAll(PDO::FETCH_COLUMN));
+    } catch (Throwable $e) {}
+    foreach ($rows as &$r) {
+        $r['on_stage'] = isset($onStage[$r['device_id']]);
+        if (!$r['on_stage']) $r['speed_kmh'] = null;
+    }
+    unset($r);
+    echo json_encode($rows);
     exit;
 }
 
@@ -456,7 +468,7 @@ function updateTracking(d){
 
   // Speedo
   animateSpeedo(spd);
-  document.getElementById('val-speed').textContent=Math.round(spd);
+  document.getElementById('val-speed').textContent=d.speed_kmh==null?'–':Math.round(spd);
   document.getElementById('val-alt').textContent=d.altitude?Math.round(d.altitude):'–';
   document.getElementById('val-lat').textContent=parseFloat(d.lat).toFixed(5);
   document.getElementById('val-lng').textContent=parseFloat(d.lng).toFixed(5);

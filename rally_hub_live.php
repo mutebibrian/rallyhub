@@ -8,16 +8,12 @@ date_default_timezone_set('Africa/Kampala');
 session_start();
 
 // ── Config ────────────────────────────────────────────────────────────────────
-define('DB_HOST', '127.0.0.1');
-define('DB_USER', 'walts_user');
-define('DB_PASS', 'WaltsRally2026!');
-define('DB_NAME', 'waltvdzj_timing');
+require_once __DIR__ . '/rh_db.php';   // DB settings from config/database.php
 
 // ── Database ──────────────────────────────────────────────────────────────────
 function db(): PDO {
     static $p = null;
-    if (!$p) $p = new PDO("mysql:host=".DB_HOST.";dbname=".DB_NAME.";charset=utf8mb4",
-        DB_USER, DB_PASS,
+    if (!$p) $p = rh_new_pdo(
         [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
          PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
     return $p;
@@ -111,8 +107,15 @@ try { setup(); } catch (Exception $e) {}
 // Seed default admin
 try {
     $e = db()->query("SELECT COUNT(*) FROM rhl_marshal_users WHERE username='admin'")->fetchColumn();
-    if (!$e) db()->prepare("INSERT INTO rhl_marshal_users (name,username,password_md5,role,checkpoint_type) VALUES (?,?,?,?,?)")
-        ->execute(['System Admin','admin',md5('Rally2026!'),'admin','admin']);
+    if (!$e) {
+        // No published default password: a random one, written to the server error log once.
+        require_once __DIR__ . '/rh_passwords.php';
+        rh_pw_widen(db(), 'rhl_marshal_users', 'password_md5');
+        $first = bin2hex(random_bytes(6));
+        db()->prepare("INSERT INTO rhl_marshal_users (name,username,password_md5,role,checkpoint_type) VALUES (?,?,?,?,?)")
+            ->execute(['System Admin','admin',rh_pw_hash($first),'admin','admin']);
+        error_log("[rally_hub_live] Created marshal-app admin account 'admin' with password: $first (change it in Marshal Management)");
+    }
 } catch (Exception $e) {}
 
 // ── Event Sync Helpers ────────────────────────────────────────────────────────
@@ -228,11 +231,13 @@ if (isset($_GET['api'])) {
         $type = $body['type'] ?? '';
         if ($type==='marshal') {
             $u  = $body['username'] ?? '';
-            $pw = md5($body['password'] ?? '');
-            $st = db()->prepare("SELECT * FROM rhl_marshal_users WHERE username=? AND password_md5=? AND is_active=1");
-            $st->execute([$u,$pw]);
+            require_once __DIR__ . '/rh_passwords.php';
+            $st = db()->prepare("SELECT * FROM rhl_marshal_users WHERE username=? AND is_active=1");
+            $st->execute([$u]);
             $row = $st->fetch();
-            if (!$row) out(['error'=>'Invalid credentials'],401);
+            // bcrypt; old MD5 hashes are accepted once and upgraded
+            if (!$row || !rh_pw_check_and_upgrade(db(), 'rhl_marshal_users', 'password_md5', $row['id'], (string)($body['password'] ?? ''), (string)$row['password_md5']))
+                out(['error'=>'Invalid credentials'],401);
             $_SESSION['rhl'] = ['id'=>$row['id'],'name'=>$row['name'],'role'=>$row['role'],
                                 'type'=>'marshal','cp'=>$row['checkpoint_type']];
             out(['ok'=>true,'user'=>$_SESSION['rhl']]);
@@ -587,7 +592,10 @@ if (isset($_GET['api'])) {
     // ADD MARSHAL (admin)
     if ($act==='add_marshal') {
         auth('admin');
-        $pw = md5($body['password']??'Rally2026!');
+        require_once __DIR__ . '/rh_passwords.php';
+        if (strlen((string)($body['password'] ?? '')) < 8) out(['error'=>'Password of at least 8 characters required'],400);   // no default password
+        rh_pw_widen(db(), 'rhl_marshal_users', 'password_md5');
+        $pw = rh_pw_hash((string)$body['password']);
         db()->prepare("INSERT INTO rhl_marshal_users (name,username,password_md5,role,checkpoint_type) VALUES (?,?,?,?,?)")
             ->execute([$body['name']??'',$body['username']??'',$pw,$body['role']??'marshal',$body['cp']??'flying_finish']);
         out(['ok'=>true]);

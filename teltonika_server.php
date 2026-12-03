@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_cli_only();   // tracker daemon / debug tool: never served on the web
 /**
  * Teltonika FMB920 TCP Server � Fix v4 (persistent connections + Codec8 Extended)
  *
@@ -261,11 +262,11 @@ function insertAlert($pdo, $deviceId, $type, $value, $lat, $lng, $speed) {
 // same self-healing pattern already used elsewhere (description, route_waypoints).
 function ensureAlertTypeEnum($pdo) {
     try {
-        $col = $pdo->query("SHOW COLUMNS FROM alerts LIKE 'alert_type'")->fetch(PDO::FETCH_ASSOC);
-        if ($col && stripos($col['Type'], 'section_stopped') === false) {
-            if (preg_match('/^enum\((.*)\)$/i', $col['Type'], $m)) {
-                $pdo->exec("ALTER TABLE alerts MODIFY COLUMN alert_type ENUM({$m[1]},'section_stopped') NOT NULL");
-                logMsg("Extended alerts.alert_type enum with 'section_stopped'", 'INFO');
+        foreach (['section_stopped', 'impact'] as $want) {
+            $col = $pdo->query("SHOW COLUMNS FROM alerts LIKE 'alert_type'")->fetch(PDO::FETCH_ASSOC);
+            if ($col && stripos($col['Type'], "'$want'") === false && preg_match('/^enum\((.*)\)$/i', $col['Type'], $m)) {
+                $pdo->exec("ALTER TABLE alerts MODIFY COLUMN alert_type ENUM({$m[1]},'$want') NOT NULL");
+                logMsg("Extended alerts.alert_type enum with '$want'", 'INFO');
             }
         }
     } catch (Throwable $e) {
@@ -427,13 +428,19 @@ function checkSOS($deviceId, $record, $pdo) {
 
     if (!$din1 && !$din2 && !$crashIO) return;
 
+    // 30-second cooldown per device AND per alert type, so a held button doesn't
+    // flood the table, but an impact never suppresses the crew's SOS (or vice versa).
     $now = time();
-    $key = $deviceId;
-    if (isset($lastSOSTime[$key]) && ($now - $lastSOSTime[$key]) < 30) {
-        // Still within cooldown window � don't fire again
-        return;
-    }
-    $lastSOSTime[$key] = $now;
+    $due = function ($type) use (&$lastSOSTime, $deviceId, $now) {
+        $k = $deviceId . ':' . $type;
+        if (isset($lastSOSTime[$k]) && ($now - $lastSOSTime[$k]) < 30) return false;
+        $lastSOSTime[$k] = $now;
+        return true;
+    };
+    $din2    = $din2    && $due('overtake');
+    $crashIO = $crashIO && $due('impact');
+    $din1    = $din1    && $due('sos');
+    if (!$din1 && !$din2 && !$crashIO) return;
 
     $rawLat = isset($record['latitude'])  ? $record['latitude']  : 0;
     $rawLng = isset($record['longitude']) ? $record['longitude'] : 0;
@@ -456,20 +463,28 @@ function checkSOS($deviceId, $record, $pdo) {
         // Overtake button pressed on hardware COM box (DIN2)
         insertAlert($pdo, $deviceId, 'overtake', "? OVERTAKE REQUEST � $who$car", $lat, $lng, $speed);
         logMsg("OVERTAKE: $who$car", 'INFO');
-        return;
     }
 
+    // FIA 2.1.1 / 2.4.2: the system must never raise an SOS without crew input,
+    // and an impact must be reported separately from (and not confused with) an SOS.
+    // The tracker's crash flag (IO 247) is therefore an 'impact' alert; only the
+    // crew's panic button (DIN1) creates an 'sos'.
     if ($crashIO) {
-        $msg = "CRASH DETECTED � $who$car � Speed at impact: {$speed}km/h";
-    } else {
-        $msg = "SOS / PANIC BUTTON pressed � $who$car � Speed: {$speed}km/h";
+        insertAlert($pdo, $deviceId, 'impact', "IMPACT DETECTED - $who$car - Speed at impact: {$speed}km/h", $lat, $lng, $speed);
+        logMsg("IMPACT: $who$car", 'INFO');
     }
-
-    insertAlert($pdo, $deviceId, 'sos', $msg, $lat, $lng, $speed);
-    logMsg("SOS ALERT: $msg", 'INFO');
+    if ($din1) {
+        $msg = "SOS button pressed - $who$car - Speed: {$speed}km/h";
+        insertAlert($pdo, $deviceId, 'sos', $msg, $lat, $lng, $speed);
+        logMsg("SOS ALERT: $msg", 'INFO');
+    }
 }
 
-
+// -------------------------------------------------------
+// Parse one Codec 8 / Codec 8 Extended AVL packet, save its records,
+// and return how many were saved (the server ACKs that count).
+// -------------------------------------------------------
+function parsePacket($raw, $devId, $pdo) {
     $len = strlen($raw);
     $o   = 0;
     $saved = 0;

@@ -40,13 +40,39 @@ function require_admin()      { if (!fia_is_admin()) json_err('Requires admin or
 function require_coc()        { if (!fia_is_coc())   json_err('Requires COC role'); }
 function require_session()    { if (!fia_logged_in()) json_err('Not authenticated'); }
 
+// Mobile app / tracker fetches Race Control messages for its car (token, no session)
+if ($action === 'get_pending_messages') {
+    $device_id = (int)($_GET['device_id'] ?? 0);
+    if (!rh_app_token_ok()) json_err('Invalid token');
+    $stmt = $pdo->prepare("SELECT id, message FROM fia_messages WHERE device_id=? AND delivered_at IS NULL AND direction='rc_to_car'");
+    $stmt->execute([$device_id]);
+    $msgs = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    // Mark as delivered
+    if ($msgs) {
+        $ids = implode(',', array_column($msgs, 'id'));
+        $pdo->exec("UPDATE fia_messages SET delivered_at=NOW() WHERE id IN ($ids)");
+    }
+    // Also send pending red flags
+    $flags = $pdo->prepare("SELECT rf.id AS red_flag_id, rf.section_id, rf.distance_km
+        FROM red_flags rf
+        JOIN red_flag_acks rfa ON rfa.red_flag_id = rf.id
+        WHERE rfa.device_id=? AND rfa.received_at IS NULL AND rf.status='active'");
+    $flags->execute([$device_id]);
+    $pendingFlags = $flags->fetchAll(PDO::FETCH_ASSOC);
+    if ($pendingFlags) {
+        $fids = implode(',', array_column($pendingFlags, 'red_flag_id'));
+        $pdo->exec("UPDATE red_flag_acks SET received_at=NOW() WHERE red_flag_id IN ($fids) AND device_id=$device_id");
+    }
+    json_ok(['messages' => $msgs, 'red_flags' => $pendingFlags]);
+}
+
 // ─── Tracker hardware endpoint (token-based, no session) ────────────────────
 $tracker_actions = ['tracker_sos','tracker_ok','tracker_ack_flag','tracker_msg_response','tracker_gps'];
-$marshal_token   = 'RallyHub2026!'; // existing marshal token
+require_once __DIR__ . '/rh_guard.php';
+$marshal_token   = (string)rh_secret('app_token');   // from config/secrets.php
 
 if (in_array($action, $tracker_actions)) {
-    $token = $_POST['token'] ?? $_GET['token'] ?? '';
-    if ($token !== $marshal_token) json_err('Invalid token');
+    if (!rh_app_token_ok()) json_err('Invalid token');
 
     if ($action === 'tracker_sos' || $action === 'tracker_ok') {
         $device_id = (int)($_POST['device_id'] ?? 0);
@@ -186,19 +212,29 @@ if ($action === 'issue_red_flag') {
                     $event_id, $section_id, $distance_km, $user_id]);
     $flag_id = $pdo->lastInsertId();
 
-    // Notify the cars currently running this stage; if none are known, notify every active car.
-    $onStage = $pdo->prepare("SELECT DISTINCT device_id FROM active_section_runs WHERE section_id=? AND status='in_progress'");
-    try { $onStage->execute([$section_id]); $vehicles = $onStage->fetchAll(PDO::FETCH_COLUMN); }
-    catch (PDOException $e) { $vehicles = []; }
-    $target = 'stage';
-    if (!$vehicles) {
-        $vehicles = $pdo->query("SELECT id FROM devices WHERE status='active'")->fetchAll(PDO::FETCH_COLUMN);
-        $target = 'all_active';
+    // FIA 2.4.3: send only to cars currently on this stage that have travelled
+    // LESS than the selected distance - never to cars elsewhere or further on.
+    require_once __DIR__ . '/rh_route.php';
+    $secRow = $pdo->prepare("SELECT * FROM rally_sections WHERE id = ?");
+    $secRow->execute([$section_id]);
+    $secRow = $secRow->fetch(PDO::FETCH_ASSOC) ?: [];
+    $onStage = [];
+    try {
+        $q = $pdo->prepare("SELECT DISTINCT device_id FROM active_section_runs WHERE section_id = ? AND status = 'in_progress'");
+        $q->execute([$section_id]);
+        $onStage = $q->fetchAll(PDO::FETCH_COLUMN);
+    } catch (PDOException $e) {}
+    $vehicles = []; $skipped = [];
+    foreach ($onStage as $vid) {
+        $km = rh_travelled_km($pdo, $secRow, (int)$vid);
+        // Unknown position: send it (safer to warn a car we can't place than to miss one)
+        if ($km === null || $km < $distance_km) $vehicles[] = ['device_id' => (int)$vid, 'km' => $km === null ? null : round($km, 2)];
+        else $skipped[] = ['device_id' => (int)$vid, 'km' => round($km, 2)];
     }
-    $ins = $pdo->prepare("INSERT IGNORE INTO red_flag_acks (red_flag_id, device_id) VALUES (?,?)");
-    foreach ($vehicles as $vid) $ins->execute([$flag_id, $vid]);
+    $ins = $pdo->prepare("INSERT IGNORE INTO red_flag_acks (red_flag_id, device_id, sent_at) VALUES (?,?,NOW())");
+    foreach ($vehicles as $v) $ins->execute([$flag_id, $v['device_id']]);
 
-    json_ok(['red_flag_id' => $flag_id, 'vehicles_notified' => count($vehicles), 'target' => $target]);
+    json_ok(['red_flag_id' => $flag_id, 'vehicles_notified' => count($vehicles), 'sent_to' => $vehicles, 'not_sent_beyond_distance' => $skipped]);
 }
 
 if ($action === 'cancel_red_flag') {
@@ -233,7 +269,10 @@ if ($action === 'get_red_flags') {
     // Get ack status per flag
     foreach ($flags as &$f) {
         $acks = $pdo->prepare("
-            SELECT rfa.*, d.car_number, d.driver_name
+            SELECT rfa.*, d.car_number, d.driver_name,
+                   CASE WHEN rfa.acknowledged_at IS NOT NULL THEN 'acknowledged'
+                        WHEN rfa.received_at     IS NOT NULL THEN 'received'
+                        ELSE 'sent' END AS delivery
             FROM red_flag_acks rfa
             JOIN devices d ON d.id = rfa.device_id
             WHERE rfa.red_flag_id = ?
@@ -304,8 +343,7 @@ if ($action === 'get_infractions') {
 
 // Tracker reports a slow zone pass
 if ($action === 'report_slow_zone') {
-    $token = $_POST['token'] ?? '';
-    if ($token !== $marshal_token) json_err('Invalid token');
+    if (!rh_app_token_ok()) json_err('Invalid token');
     $fields = ['slow_zone_id','device_id','entry_time','exit_time','entry_speed_kph','exit_speed_kph',
                'max_speed_kph','min_speed_kph','time_overspeeding_sec','entry_lat','entry_lon',
                'max_speed_lat','max_speed_lon','satellites_min','pdop_max'];
@@ -347,32 +385,6 @@ if ($action === 'get_messages') {
     json_ok(['messages' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
 }
 
-// Tracker fetches pending messages
-if ($action === 'get_pending_messages') {
-    $token     = $_GET['token'] ?? '';
-    $device_id = (int)($_GET['device_id'] ?? 0);
-    if ($token !== $marshal_token) json_err('Invalid token');
-    $stmt = $pdo->prepare("SELECT id, message FROM fia_messages WHERE device_id=? AND delivered_at IS NULL AND direction='rc_to_car'");
-    $stmt->execute([$device_id]);
-    $msgs = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    // Mark as delivered
-    if ($msgs) {
-        $ids = implode(',', array_column($msgs, 'id'));
-        $pdo->exec("UPDATE fia_messages SET delivered_at=NOW() WHERE id IN ($ids)");
-    }
-    // Also send pending red flags
-    $flags = $pdo->prepare("SELECT rf.id AS red_flag_id, rf.section_id, rf.distance_km
-        FROM red_flags rf
-        JOIN red_flag_acks rfa ON rfa.red_flag_id = rf.id
-        WHERE rfa.device_id=? AND rfa.received_at IS NULL AND rf.active=1");
-    $flags->execute([$device_id]);
-    $pendingFlags = $flags->fetchAll(PDO::FETCH_ASSOC);
-    if ($pendingFlags) {
-        $fids = implode(',', array_column($pendingFlags, 'red_flag_id'));
-        $pdo->exec("UPDATE red_flag_acks SET received_at=NOW() WHERE red_flag_id IN ($fids) AND device_id=$device_id");
-    }
-    json_ok(['messages' => $msgs, 'red_flags' => $pendingFlags]);
-}
 
 // ─── Stage Routes ────────────────────────────────────────────────────────────
 if ($action === 'get_stage_routes') {

@@ -326,6 +326,7 @@ $fia_role = fia_role();
     font-size: 10px; padding: 2px 7px; border-radius: 10px;
     background: #333; color: var(--fia-fg2);
 }
+.fia-ack-pill.sent       { background: #6B7280; color: #fff; }
 .fia-ack-pill.received   { background: var(--fia-blue);   color: #fff; }
 .fia-ack-pill.showing    { background: var(--fia-orange);  color: #fff; }
 .fia-ack-pill.confirmed  { background: var(--fia-green);   color: #000; }
@@ -575,8 +576,11 @@ function fiaLoadRedFlags() {
         list.innerHTML = flags.map(f => {
             const acks = f.acks || [];
             const ackHtml = acks.map(a => {
-                const aType = a.ack_type || 'sent';
-                return `<span class="fia-ack-pill ${aType}" title="${a.driver_name || a.device_id}">#${a.car_number} ${aType}</span>`;
+                // FIA 2.4.3: show which cars were sent the flag, received it and acknowledged it
+                const st = a.delivery || 'sent';
+                const cls = st === 'acknowledged' ? 'confirmed' : (st === 'received' ? 'received' : 'sent');
+                const when = st === 'acknowledged' ? a.acknowledged_at : (st === 'received' ? a.received_at : a.sent_at);
+                return `<span class="fia-ack-pill ${cls}" title="${(a.driver_name || ('Device ' + a.device_id))} - ${st}${when ? ' at ' + when : ''}">#${a.car_number} ${st}</span>`;
             }).join('');
 
             const cancelBtn = (f.active == 1 && <?= $fia_role === 'coc' ? 'true' : 'false' ?>) ?
@@ -601,7 +605,13 @@ function fiaIssueRedFlag() {
     if (!section) { alert('Select a stage first'); return; }
     if (!confirm('Issue RED FLAG for this stage?')) return;
     fiaPost({ action: 'issue_red_flag', event_id: FIA.eventId, section_id: section, distance_km: dist }, d => {
-        if (d.ok) { alert(`Red Flag issued! ${d.vehicles_notified} vehicles notified.`); fiaLoadRedFlags(); }
+        if (d.ok) {
+            const beyond = (d.not_sent_beyond_distance || []).length;
+            alert(`Red Flag issued. Sent to ${d.vehicles_notified} car(s) on the stage before ${dist == 999 ? 'the finish' : dist + ' km'}.` +
+                  (beyond ? `\n${beyond} car(s) already past that point were not sent it.` : '') +
+                  (d.vehicles_notified === 0 ? '\nNo cars are currently on this stage.' : ''));
+            fiaLoadRedFlags();
+        }
         else alert('Error: ' + d.error);
     });
 }

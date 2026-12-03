@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_cli_only();   // tracker daemon / debug tool: never served on the web
 require_once __DIR__ . '/config/database.php';
 
 $socket = socket_create(AF_INET, SOCK_STREAM, SOL_TCP);

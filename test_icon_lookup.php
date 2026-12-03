@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_staff(['admin','coc'], false);
 // Copy of the mapping from roadbook_pdf.php
 $BASE = '/var/www/html/roadbook_icons/';
 $map = [

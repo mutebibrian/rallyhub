@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_app();   // app token or signed in (see config/secrets.example.php)
 /**
  * driver_alert.php — Rally Hub
  * Receives alert POSTs from driver_panel.php and writes them to the alerts table.
@@ -36,7 +37,14 @@ if (!$data || empty($data['type']) || empty($data['device_id'])) {
     exit;
 }
 
-$type     = in_array($data['type'], ['sos','overtake','danger','ok']) ? $data['type'] : 'sos';
+// Only the crew may raise an SOS (FIA 2.1.1): an unknown type is rejected,
+// never turned into an SOS.
+if (!in_array($data['type'], ['sos','overtake','danger','ok'], true)) {
+    http_response_code(400);
+    echo json_encode(['success' => false, 'error' => 'Unknown alert type']);
+    exit;
+}
+$type     = $data['type'];
 $deviceId = intval($data['device_id']);
 $lat      = isset($data['lat'])  ? floatval($data['lat'])  : null;
 $lng      = isset($data['lng'])  ? floatval($data['lng'])  : null;

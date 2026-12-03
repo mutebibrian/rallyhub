@@ -1,7 +1,10 @@
 <?php
 $kml_path = '/var/www/html/KCB_UMOSPOC_KABALEGA_RALLY_2026.kml';
 if (!file_exists($kml_path)) { die("KML file not found at $kml_path\n"); }
-$pdo = new PDO("mysql:host=127.0.0.1;dbname=waltvdzj_timing;charset=utf8mb4","walts_user","WaltsRally2026!");
+require_once __DIR__ . '/rh_guard.php';
+if (!rh_is_cli()) rh_require_staff(['admin','organiser','coc'], false);
+require_once __DIR__ . '/rh_db.php';
+$pdo = rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->exec("CREATE TABLE IF NOT EXISTS section_waypoints (id INT AUTO_INCREMENT PRIMARY KEY, section_id INT NOT NULL, lat DECIMAL(10,8) NOT NULL, lng DECIMAL(11,8) NOT NULL, point_order INT NOT NULL, INDEX idx_section (section_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 echo "Table ready\n";

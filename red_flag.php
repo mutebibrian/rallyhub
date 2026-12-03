@@ -5,8 +5,8 @@ if (empty($_SESSION['logged_in'])) {
     exit;
 }
 
-$db = new PDO('mysql:host=127.0.0.1;dbname=waltvdzj_timing;charset=utf8mb4',
-    'walts_user', 'WaltsRally2026!',
+require_once __DIR__ . '/rh_db.php';
+$db = rh_new_pdo(
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 
 // Shared with the FIA Race Control panel
@@ -59,7 +59,7 @@ $sosAlerts = $db->query("
     SELECT a.*, d.car_number, d.driver_name, d.co_driver, d.vehicle_name
     FROM alerts a
     LEFT JOIN devices d ON a.device_id = d.id
-    WHERE a.alert_type IN ('sos','panic','crash')
+    WHERE a.alert_type IN ('sos','panic','crash','impact')
     AND a.is_acknowledged = 0
     ORDER BY a.created_at DESC
 ")->fetchAll(PDO::FETCH_ASSOC);

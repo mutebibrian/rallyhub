@@ -5,6 +5,10 @@ $eventId = 13;
 // API requests bypass auth (map display data is read-only)
 if (!isset($_GET['api'])) {
     require_once __DIR__ . '/marshal_auth.php';
+} else {
+    // the map's data feeds need a signed-in user as well (FIA 2.3.3 / 2.3.4)
+    require_once __DIR__ . '/rh_guard.php';
+    rh_require_staff();
 }
 
 // ── AJAX: section route waypoints ───────────────────────────────────────────
@@ -102,6 +106,10 @@ if (isset($_GET['api']) && $_GET['api'] === 'positions') {
     ");
     $q->execute();
     $devices = $q->fetchAll(PDO::FETCH_ASSOC);
+    require_once __DIR__ . '/rh_vehicle_state.php';
+    $st = rh_vehicle_states($pdo, array_column($devices, 'speed_kmh', 'device_id'));
+    foreach ($devices as &$dv) $dv['state'] = $st[$dv['device_id']] ?? 'transport_stopped';
+    unset($dv);
     echo json_encode($devices);
     exit;
 }
@@ -189,6 +197,8 @@ body{background:var(--bg);color:var(--text);font-family:'Barlow',-apple-system,B
 
 <div id="mapWrap">
   <div id="map"></div>
+  <div id="vehicleLegend" style="position:absolute;left:8px;top:8px;z-index:5;display:flex;flex-wrap:wrap;gap:6px 12px;max-width:calc(100% - 190px);background:rgba(255,255,255,.95);border:1px solid rgba(0,0,0,.1);border-radius:8px;padding:6px 10px;font:600 11px Barlow,system-ui,sans-serif;color:#1A1D23;box-shadow:0 2px 8px rgba(0,0,0,.12)"></div>
+  <script>document.addEventListener("DOMContentLoaded",function(){ if(window.rallyCarLegend) rallyCarLegend(document.getElementById("vehicleLegend")); });</script>
 
   <!-- Speedometer -->
   <div id="speedo-overlay">
@@ -282,7 +292,7 @@ function drawSpeedo(speed) {
 drawSpeedo(0);
 
 // ── Google Maps & live data ──────────────────────────────────────────────────
-let markerHeading={};
+let markerHeading={}, markerState={};
 let map, markers={}, infoWindows={}, selectedId=null, animFrames={};
 let routePolyline=null, tcMarkers=[], currentSectionId=null;
 const carColors=['#E53935','#F57C00','#C99A00','#1E9E5A','#1E88E5','#8E24AA','#D81B60','#00897B'];
@@ -435,15 +445,19 @@ function updateMap(data){
 
     if(!markers[d.device_id]){
       // First time — place marker directly
-      markerHeading[d.device_id] = 0;
+      markerHeading[d.device_id] = 0; markerState[d.device_id] = d.state;
       markers[d.device_id] = new google.maps.Marker({
         map, position:{lat:toLat, lng:toLng}, zIndex:100,
         title:'#'+d.car_number+(d.driver_name?' — '+d.driver_name:''),
-        icon:rallyCarMapIcon(d.car_number, 0)
+        icon:rallyCarMapIcon(d.car_number, 0, rallyCarStateColour(d.state))
       });
       markers[d.device_id].addListener('click', ()=>selectCar(d.device_id));
       markerAnim[d.device_id] = {fromLat:toLat, fromLng:toLng, toLat, toLng, start:now, dur:ANIM_DUR};
     } else {
+      if (markerState[d.device_id] !== d.state) {   // state changed: recolour now (FIA table 2-6)
+        markerState[d.device_id] = d.state;
+        markers[d.device_id].setIcon(rallyCarMapIcon(d.car_number, markerHeading[d.device_id] || 0, rallyCarStateColour(d.state)));
+      }
       // Animate from current rendered position to new position
       const cur = markers[d.device_id].getPosition();
       const fromLat = cur.lat();
@@ -455,7 +469,7 @@ function updateMap(data){
         const brg = rallyCarBearing(fromLat, fromLng, toLat, toLng);
         if (brg !== null && Math.abs(brg - markerHeading[d.device_id]) > 3) {
           markerHeading[d.device_id] = brg;
-          markers[d.device_id].setIcon(rallyCarMapIcon(d.car_number, brg));
+          markers[d.device_id].setIcon(rallyCarMapIcon(d.car_number, brg, rallyCarStateColour(d.state)));
         }
       }
     }

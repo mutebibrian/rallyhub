@@ -1,4 +1,10 @@
 <?php
+require_once __DIR__ . '/rh_guard.php';
+if (isset($_GET['api']) || ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json') {
+    if (!rh_marshal_token_ok() && !rh_app_token_ok()) rh_require_staff();
+} else {
+    rh_require_staff([], false);
+}
 /**
  * tc_live.php — Marshal TC Live Entry
  * Mobile-optimised page for marshals to record car arrival/departure times at a TC.

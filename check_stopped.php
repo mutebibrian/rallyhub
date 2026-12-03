@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_cli_or_local();   // cron / maintenance only
 require_once __DIR__ . '/config/database.php';
 $runs = $pdo->query("
     SELECT asr.device_id, asr.section_id, d.driver_name, d.vehicle_name, d.car_number

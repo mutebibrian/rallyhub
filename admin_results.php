@@ -4,11 +4,9 @@
 // ============================================================
 session_start();
 
-$DB_HOST    = 'localhost';
-$DB_USER    = 'walts_user';
-$DB_PASS    = 'WaltsRally2026!';
-$DB_NAME    = 'waltvdzj_timing';
-$ADMIN_PASS = 'RallyHub2026!';
+require_once __DIR__ . '/rh_db.php';
+require_once __DIR__ . '/rh_secrets.php';
+$ADMIN_PASS = (string)rh_secret('admin_password');
 
 // --- Auth ---
 if (isset($_POST['login_pass'])) {
@@ -20,7 +18,7 @@ if (!empty($_SESSION['logged_in']) && in_array($_SESSION['role'] ?? '', ['admin'
 if (!($_SESSION['admin'] ?? false)) { showLogin($login_error ?? false); exit; }
 
 // --- DB ---
-$pdo = new PDO("mysql:host=$DB_HOST;dbname=$DB_NAME;charset=utf8mb4", $DB_USER, $DB_PASS);
+$pdo = rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 

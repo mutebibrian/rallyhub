@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_cli_only();   // tracker daemon / debug tool: never served on the web
 /**
  * Teltonika FMB920 TCP Server � Fix v4 (persistent connections + Codec8 Extended)
  *
@@ -45,6 +46,11 @@ define('TCP_HOST', '0.0.0.0');
 define('TCP_PORT', 5000);
 define('LOG_FILE', '/var/www/html/teltonika_debug.log');
 define('RAW_LOG_FILE', '/var/www/html/teltonika_raw.log');
+// Per-field DEBUG lines and raw packet dumps fill the disk at an event (about 20
+// lines per record per car). Off by default; to turn on while fault-finding:
+//   touch /var/www/html/config/tracker_debug && systemctl restart teltonika.service
+// and remove the file again afterwards.
+define('TRACKER_DEBUG', getenv('RH_TRACKER_DEBUG') === '1' || is_file(__DIR__ . '/config/tracker_debug'));
 
 // Max seconds to wait for the NEXT packet on an already-open connection
 // before we give up and let another connection attempt through. Make sure
@@ -52,22 +58,32 @@ define('RAW_LOG_FILE', '/var/www/html/teltonika_raw.log');
 // period" (Teltonika Configurator -> Data Acquisition).
 define('IDLE_TIMEOUT_SEC', 120);
 
+// A new connection must send its IMEI within this many seconds (frees the
+// worker quickly if something connects and says nothing, e.g. a port scan).
+define('HANDSHAKE_TIMEOUT_SEC', 20);
+
+// Most simultaneous tracker connections (one worker process each).
+define('MAX_CLIENTS', 300);
+
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/rh_db.php';
 
 // -------------------------------------------------------
 // LOGGING
 // -------------------------------------------------------
 function logMsg($msg, $type = 'INFO') {
+    if ($type === 'DEBUG' && !TRACKER_DEBUG) return;
     $line = "[" . date('Y-m-d H:i:s') . "] [$type] $msg" . PHP_EOL;
-    file_put_contents(LOG_FILE, $line, FILE_APPEND);
+    file_put_contents(LOG_FILE, $line, FILE_APPEND | LOCK_EX);
     echo $line;
 }
 
 function logRaw($label, $bytes) {
+    if (!TRACKER_DEBUG) return;
     $hex = strtoupper(bin2hex($bytes));
     $formatted = implode(' ', str_split($hex, 2));
     $line = "[" . date('H:i:s') . "] $label (" . strlen($bytes) . " bytes): $formatted" . PHP_EOL;
-    file_put_contents(RAW_LOG_FILE, $line, FILE_APPEND);
+    file_put_contents(RAW_LOG_FILE, $line, FILE_APPEND | LOCK_EX);
 }
 
 // -------------------------------------------------------
@@ -122,14 +138,22 @@ function readTimestamp($data, $off) {
 // CRC-16/IBM (Teltonika)
 // -------------------------------------------------------
 function crc16($data) {
+    // CRC-16/IBM as Teltonika specifies it: reflected, polynomial 0xA001, initial value 0.
     $crc = 0;
-    for ($i = 0; $i < strlen($data); $i++) {
-        $crc ^= ord($data[$i]) << 8;
+    $n = strlen($data);
+    for ($i = 0; $i < $n; $i++) {
+        $crc ^= ord($data[$i]);
         for ($j = 0; $j < 8; $j++) {
-            $crc = ($crc & 0x8000) ? (($crc << 1) ^ 0x8005) & 0xFFFF : ($crc << 1) & 0xFFFF;
+            $crc = ($crc & 1) ? (($crc >> 1) ^ 0xA001) : ($crc >> 1);
         }
     }
-    return $crc;
+    return $crc & 0xFFFF;
+}
+
+/** Codec 12 command packet (e.g. "setdigout 1" switches output 1 on). */
+function codec12Packet(string $cmd): string {
+    $body = "\x0C\x01\x05" . pack('N', strlen($cmd)) . $cmd . "\x01";
+    return "\x00\x00\x00\x00" . pack('N', strlen($body)) . $body . pack('N', crc16($body));
 }
 
 // -------------------------------------------------------
@@ -265,8 +289,9 @@ function saveGPSData($deviceId, $record, &$pdo) {
         $stmt->execute($params);
 
         if ($impactDetected) {
-            insertAlert($pdo, $deviceId, 'crash',
-                "CRASH DETECTED {$impactGforce}g Speed:{$speed}km/h", $lat, $lng, $speed);
+            // Reported as 'impact' (separate from crew SOS) - FIA 2.4.2.
+            insertAlert($pdo, $deviceId, 'impact',
+                "IMPACT DETECTED {$impactGforce}g - Speed: {$speed}km/h", $lat, $lng, $speed);
         }
         try{$pdo->prepare("INSERT INTO latest_gps (device_id,latitude,longitude,speed,angle,satellites,updated_at) VALUES (:d,:la,:lo,:s,:a,:sat,NOW()) ON DUPLICATE KEY UPDATE latitude=:la,longitude=:lo,speed=:s,angle=:a,satellites=:sat,updated_at=NOW()")->execute(["d"=>$deviceId,"la"=>$lat,"lo"=>$lng,"s"=>$speed,"a"=>$angle,"sat"=>$satellites]);}catch(Exception $e){}
 logMsg("GPS SAVED Device:$deviceId Lat:$lat Lng:$lng Speed:$speed", 'INFO');
@@ -295,7 +320,10 @@ function haversineMeters($lat1, $lng1, $lat2, $lng2) {
 }
 
 function insertAlert($pdo, $deviceId, $type, $value, $lat, $lng, $speed) {
-    return; // NOTIFICATIONS DISABLED
+    // Alerts used to be switched off here entirely ("NOTIFICATIONS DISABLED"),
+    // which also silenced SOS and impact alerts. Safety alerts must always reach
+    // Race Control (FIA 2.4.2); only the informational geofence messages stay off.
+    if (!in_array($type, ['sos', 'impact', 'section_stopped', 'overtake'], true)) return;
     try {
         $stmt = $pdo->prepare("
             INSERT INTO alerts (device_id, alert_type, alert_value, latitude, longitude, speed, is_acknowledged, created_at)
@@ -320,11 +348,11 @@ function insertAlert($pdo, $deviceId, $type, $value, $lat, $lng, $speed) {
 // same self-healing pattern already used elsewhere (description, route_waypoints).
 function ensureAlertTypeEnum($pdo) {
     try {
-        $col = $pdo->query("SHOW COLUMNS FROM alerts LIKE 'alert_type'")->fetch(PDO::FETCH_ASSOC);
-        if ($col && stripos($col['Type'], 'section_stopped') === false) {
-            if (preg_match('/^enum\((.*)\)$/i', $col['Type'], $m)) {
-                $pdo->exec("ALTER TABLE alerts MODIFY COLUMN alert_type ENUM({$m[1]},'section_stopped') NOT NULL");
-                logMsg("Extended alerts.alert_type enum with 'section_stopped'", 'INFO');
+        foreach (['section_stopped', 'impact'] as $want) {
+            $col = $pdo->query("SHOW COLUMNS FROM alerts LIKE 'alert_type'")->fetch(PDO::FETCH_ASSOC);
+            if ($col && stripos($col['Type'], "'$want'") === false && preg_match('/^enum\((.*)\)$/i', $col['Type'], $m)) {
+                $pdo->exec("ALTER TABLE alerts MODIFY COLUMN alert_type ENUM({$m[1]},'$want') NOT NULL");
+                logMsg("Extended alerts.alert_type enum with '$want'", 'INFO');
             }
         }
     } catch (Throwable $e) {
@@ -462,13 +490,19 @@ function checkSOS($deviceId, $record, $pdo) {
 
     if (!$din1 && !$din2 && !$crashIO) return;
 
+    // 30-second cooldown per device AND per alert type, so a held button doesn't
+    // flood the table, but an impact never suppresses the crew's SOS (or vice versa).
     $now = time();
-    $key = $deviceId;
-    if (isset($lastSOSTime[$key]) && ($now - $lastSOSTime[$key]) < 30) {
-        // Still within cooldown window � don't fire again
-        return;
-    }
-    $lastSOSTime[$key] = $now;
+    $due = function ($type) use (&$lastSOSTime, $deviceId, $now) {
+        $k = $deviceId . ':' . $type;
+        if (isset($lastSOSTime[$k]) && ($now - $lastSOSTime[$k]) < 30) return false;
+        $lastSOSTime[$k] = $now;
+        return true;
+    };
+    $din2    = $din2    && $due('overtake');
+    $crashIO = $crashIO && $due('impact');
+    $din1    = $din1    && $due('sos');
+    if (!$din1 && !$din2 && !$crashIO) return;
 
     $rawLat = isset($record['latitude'])  ? $record['latitude']  : 0;
     $rawLng = isset($record['longitude']) ? $record['longitude'] : 0;
@@ -491,17 +525,19 @@ function checkSOS($deviceId, $record, $pdo) {
         // Overtake button pressed on hardware COM box (DIN2)
         insertAlert($pdo, $deviceId, 'overtake', "? OVERTAKE REQUEST � $who$car", $lat, $lng, $speed);
         logMsg("OVERTAKE: $who$car", 'INFO');
-        return;
     }
 
+    // FIA 2.1.1 / 2.4.2: never raise an SOS without crew input; report impacts
+    // separately. Crash flag (IO 247) -> 'impact'; crew panic button (DIN1) -> 'sos'.
     if ($crashIO) {
-        $msg = "CRASH DETECTED � $who$car � Speed at impact: {$speed}km/h";
-    } else {
-        $msg = "SOS / PANIC BUTTON pressed � $who$car � Speed: {$speed}km/h";
+        insertAlert($pdo, $deviceId, 'impact', "IMPACT DETECTED - $who$car - Speed at impact: {$speed}km/h", $lat, $lng, $speed);
+        logMsg("IMPACT: $who$car", 'INFO');
     }
-
-    insertAlert($pdo, $deviceId, 'sos', $msg, $lat, $lng, $speed);
-    logMsg("SOS ALERT: $msg", 'INFO');
+    if ($din1) {
+        $msg = "SOS button pressed - $who$car - Speed: {$speed}km/h";
+        insertAlert($pdo, $deviceId, 'sos', $msg, $lat, $lng, $speed);
+        logMsg("SOS ALERT: $msg", 'INFO');
+    }
 }
 
 
@@ -545,7 +581,7 @@ function parsePacket($raw, $devId, $pdo) {
     $isExtended = ($codecId === 0x8E);
 
     $numRec = ord($raw[$o]); $o++;
-    logMsg("Records: $numRec  Codec: 0x" . sprintf('%02X', $codecId) . ($isExtended ? ' (Extended)' : ''), 'INFO');
+    logMsg("Records: $numRec  Codec: 0x" . sprintf('%02X', $codecId) . ($isExtended ? ' (Extended)' : ''), 'DEBUG');
 
     // Minimum bytes for one record with zero IO entries in every group:
     // ts(8) + priority(1) + gps(15) = 24, plus IO header.
@@ -585,7 +621,7 @@ function parsePacket($raw, $devId, $pdo) {
         $lng = $rawLng / 10000000.0;
 
         logMsg("  GPS raw: lng=$rawLng lat=$rawLat", 'DEBUG');
-        logMsg("  GPS dec: lat=$lat lng=$lng alt={$alt}m angle={$angle}deg sats=$sats speed={$speed}km/h", 'INFO');
+        logMsg("  GPS dec: lat=$lat lng=$lng alt={$alt}m angle={$angle}deg sats=$sats speed={$speed}km/h", 'DEBUG');
 
         // -- IO element --
         // We capture two specific element IDs that drive SOS detection:
@@ -597,6 +633,7 @@ function parsePacket($raw, $devId, $pdo) {
         $din1    = 0;  // Digital Input 1 � SOS/panic button
         $din2    = 0;  // Digital Input 2 � overtake button
         $crashIO = 0;  // Crash detection flag
+        $ignV = null; $movV = null;
 
         if ($isExtended) {
             // Codec 8 Extended: 2-byte IDs, 2-byte counts, extra NX (variable length) group
@@ -611,10 +648,12 @@ function parsePacket($raw, $devId, $pdo) {
                 if ($ioId === 1)   $din1    = $ioVal;
                 if ($ioId === 2)   $din2    = $ioVal;
                 if ($ioId === 247) $crashIO = $ioVal;
+                if ($ioId === 239) $ignV    = $ioVal;   // ignition
+                if ($ioId === 240) $movV    = $ioVal;   // movement
             }
 
             $n2 = u16be($raw, $o); $o += 2;
-            $axX=$axY=$axZ=$batV=$hdopV=$pdopV=null;
+            $axX=$axY=$axZ=$batV=$hdopV=$pdopV=$extV=null;
             for ($j = 0; $j < $n2; $j++) {
                 $ioId  = u16be($raw, $o); $o += 2;
                 $ioVal = u16be($raw, $o); $o += 2;
@@ -623,12 +662,12 @@ function parsePacket($raw, $devId, $pdo) {
                 if ($ioId===18) $axY=$ioS;
                 if ($ioId===19) $axZ=$ioS;
                 if ($ioId===67) $batV=$ioVal;
-                if ($ioId===71) $hdopV=$ioVal;
-                if ($ioId===69) $pdopV=$ioVal;
+                if ($ioId===66)  $extV=$ioVal;          // external (car) voltage, mV
+                if ($ioId===182) $hdopV=$ioVal / 10;    // GNSS HDOP (Teltonika sends x10)
+                if ($ioId===181) $pdopV=$ioVal / 10;    // GNSS PDOP (x10)
                 logMsg("    IO2 id=$ioId val=$ioVal", 'DEBUG');
             }
 
-            $extV=null;
             $n4 = u16be($raw, $o); $o += 2;
             for ($j = 0; $j < $n4; $j++) {
                 $ioId  = u16be($raw, $o); $o += 2;
@@ -667,10 +706,12 @@ function parsePacket($raw, $devId, $pdo) {
                 if ($ioId === 1)   $din1    = $ioVal;
                 if ($ioId === 2)   $din2    = $ioVal;
                 if ($ioId === 247) $crashIO = $ioVal;
+                if ($ioId === 239) $ignV    = $ioVal;   // ignition
+                if ($ioId === 240) $movV    = $ioVal;   // movement
             }
 
             $n2 = ord($raw[$o]); $o++;
-            $axX=$axY=$axZ=$batV=$hdopV=$pdopV=null;
+            $axX=$axY=$axZ=$batV=$hdopV=$pdopV=$extV=null;
             for ($j = 0; $j < $n2; $j++) {
                 $ioId  = ord($raw[$o]); $o++;
                 $ioVal = u16be($raw, $o); $o += 2;
@@ -679,12 +720,12 @@ function parsePacket($raw, $devId, $pdo) {
                 if ($ioId===18) $axY=$ioS;
                 if ($ioId===19) $axZ=$ioS;
                 if ($ioId===67) $batV=$ioVal;
-                if ($ioId===71) $hdopV=$ioVal;
-                if ($ioId===69) $pdopV=$ioVal;
+                if ($ioId===66)  $extV=$ioVal;          // external (car) voltage, mV
+                if ($ioId===182) $hdopV=$ioVal / 10;    // GNSS HDOP (Teltonika sends x10)
+                if ($ioId===181) $pdopV=$ioVal / 10;    // GNSS PDOP (x10)
                 logMsg("    IO2 id=$ioId val=$ioVal", 'DEBUG');
             }
 
-            $extV=null;
             $n4 = ord($raw[$o]); $o++;
             for ($j = 0; $j < $n4; $j++) {
                 $ioId  = ord($raw[$o]); $o++;
@@ -722,8 +763,8 @@ function parsePacket($raw, $devId, $pdo) {
             'battery_voltage'  => $batV ?? null,
             'gnss_hdop'        => $hdopV ?? null,
             'gnss_pdop'        => $pdopV ?? null,
-            'ignition'         => $din1,
-            'movement'         => ($speed > 0) ? 1 : 0,
+            'ignition'         => $ignV,                                  // IO 239 (was wrongly the SOS input DIN1)
+            'movement'         => $movV ?? (($speed > 0) ? 1 : 0),        // IO 240
         ];
 
         if (saveGPSData($devId, $record, $pdo)) {
@@ -771,6 +812,7 @@ function handleClient($sock, $addr, $pdo) {
     if (!$devId) { @socket_write($sock, chr(0x00)); return; }
 
     @socket_write($sock, chr(0x01)); // Accept
+    socket_set_option($sock, SOL_SOCKET, SO_RCVTIMEO, ['sec' => IDLE_TIMEOUT_SEC, 'usec' => 0]);
     logMsg("Accepted IMEI=$imei devId=$devId � keeping connection open for further packets", 'INFO');
 
     // -- Read AVL packets in a loop until the device disconnects or goes
@@ -806,18 +848,7 @@ function handleClient($sock, $addr, $pdo) {
             $cmd = trim(file_get_contents($cmdFile));
             unlink($cmdFile);
             if ($cmd !== '') {
-                $cmdBytes = $cmd;
-                $cmdLen   = strlen($cmdBytes);
-                $codecData = pack('C',0x0C).pack('C',0x01).pack('C',0x05).pack('n',$cmdLen).$cmdBytes.pack('C',0x01);
-                $crc = 0;
-                for ($ci = 0; $ci < strlen($codecData); $ci++) {
-                    $crc ^= ord($codecData[$ci]) << 8;
-                    for ($cj = 0; $cj < 8; $cj++) {
-                        $crc = ($crc & 0x8000) ? (($crc << 1) ^ 0x8005) : ($crc << 1);
-                        $crc &= 0xFFFF;
-                    }
-                }
-                $pkt = "    ".pack('N',strlen($codecData)).$codecData.pack('N',$crc);
+                $pkt = codec12Packet($cmd);
                 @socket_write($sock, $pkt);
                 logMsg("GPRS CMD sent to device $devId: $cmd", 'INFO');
             }
@@ -836,7 +867,7 @@ function handleClient($sock, $addr, $pdo) {
 // -------------------------------------------------------
 function runServer($pdo) {
     logMsg("+---------------------------------------+", 'INFO');
-    logMsg("  Teltonika FMB920 Server - Fix v5        ", 'INFO');
+    logMsg("  Teltonika FMB920 Server - Fix v6 (multi)", 'INFO');
     logMsg("  " . TCP_HOST . ":" . TCP_PORT, 'INFO');
     logMsg("+---------------------------------------+", 'INFO');
     logMsg("Raw hex log: " . RAW_LOG_FILE, 'INFO');
@@ -846,29 +877,73 @@ function runServer($pdo) {
 
     socket_set_option($srv, SOL_SOCKET, SO_REUSEADDR, 1);
     socket_bind($srv, TCP_HOST, TCP_PORT) or die("socket_bind failed\n");
-    socket_listen($srv, 10)               or die("socket_listen failed\n");
+    socket_listen($srv, 128)              or die("socket_listen failed\n");
 
-    logMsg("Listening for connections...", 'INFO');
-    logMsg("NOTE: this server handles ONE device connection at a time. If you " .
-           "ever run more than one tracker simultaneously, this loop needs to " .
-           "move to socket_select()-based multiplexing or forked workers.", 'INFO');
+    // Every tracker connection is served by its own worker process, so all
+    // cars are handled at the same time (FIA 2.2.4: 4 s end-to-end latency).
+    // Before this, one open connection made every other tracker wait.
+    $canFork = function_exists('pcntl_fork') && function_exists('pcntl_waitpid');
+    if ($canFork) {
+        logMsg("Listening - one worker process per tracker connection (max " . MAX_CLIENTS . ")", 'INFO');
+        // The main process keeps no database connection: a worker exiting would
+        // otherwise close the connection it shares with us. Workers open their own.
+        $pdo = null; $GLOBALS['pdo'] = null;
+    } else {
+        logMsg("WARNING: PHP pcntl extension not available - handling ONE connection at a time. " .
+               "Install/enable pcntl for the php CLI so all trackers are served at once.", 'ERROR');
+    }
 
+    $children = [];
     while (true) {
+        if ($canFork) {
+            while (($pid = pcntl_waitpid(-1, $status, WNOHANG)) > 0) unset($children[$pid]);
+        }
+        // Wait up to 1 s for a new connection (lets us reap finished workers regularly)
+        $r = [$srv]; $w = null; $e = null;
+        if (@socket_select($r, $w, $e, 1) < 1) continue;
         $cli = @socket_accept($srv);
-        if ($cli !== false) {
-            // Bound how long we'll block waiting for data on this one
-            // connection, so a dead/idle device can't starve everyone else.
-            socket_set_option($cli, SOL_SOCKET, SO_RCVTIMEO, ['sec' => IDLE_TIMEOUT_SEC, 'usec' => 0]);
-            socket_getpeername($cli, $ip, $port);
-            try {
-                handleClient($cli, "$ip:$port", $pdo);
-            } catch (Throwable $e) {
-                logMsg("Exception: " . $e->getMessage() . " @ " . $e->getFile() . ":" . $e->getLine(), 'ERROR');
-            }
+        if ($cli === false) continue;
+        socket_getpeername($cli, $ip, $port);
+        socket_set_option($cli, SOL_SOCKET, SO_RCVTIMEO, ['sec' => HANDSHAKE_TIMEOUT_SEC, 'usec' => 0]);
+
+        if (!$canFork) {
+            try { handleClient($cli, "$ip:$port", $pdo); }
+            catch (Throwable $ex) { logMsg("Exception: " . $ex->getMessage() . " @ " . $ex->getFile() . ":" . $ex->getLine(), 'ERROR'); }
+            socket_close($cli);
+            continue;
+        }
+
+        if (count($children) >= MAX_CLIENTS) {
+            logMsg("Too many connections (" . count($children) . "), refusing $ip:$port", 'WARNING');
+            socket_close($cli);
+            continue;
+        }
+
+        $pid = pcntl_fork();
+        if ($pid === -1) {                       // fork failed: serve inline rather than drop it
+            logMsg("fork failed - handling $ip:$port inline", 'ERROR');
+            try { handleClient($cli, "$ip:$port", rh_tracker_pdo()); }
+            catch (Throwable $ex) { logMsg("Exception: " . $ex->getMessage(), 'ERROR'); }
+            socket_close($cli);
+        } elseif ($pid === 0) {                  // worker: serve this one tracker, then exit
+            socket_close($srv);
+            try { handleClient($cli, "$ip:$port", rh_tracker_pdo()); }
+            catch (Throwable $ex) { logMsg("Exception: " . $ex->getMessage() . " @ " . $ex->getFile() . ":" . $ex->getLine(), 'ERROR'); }
+            socket_close($cli);
+            exit(0);
+        } else {                                 // main process: keep listening
+            $children[$pid] = time();
             socket_close($cli);
         }
-        usleep(10000);
     }
+}
+
+// Database connection for one worker (same settings as config/database.php).
+function rh_tracker_pdo(): PDO {
+    return rh_new_pdo([
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES   => false,
+    ]);
 }
 
 // Check bcmath is available (needed for timestamp)

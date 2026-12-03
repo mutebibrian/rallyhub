@@ -1,7 +1,15 @@
 <?php
 require_once __DIR__ . '/fia_auth.php';
-$_fia_is_ajax = isset($_GET['ajax']) || isset($_GET['event_id']);
-if (!fia_logged_in() && !$_fia_is_ajax) {
+$_fia_is_ajax = isset($_GET['ajax']) || isset($_GET['event_id']) || isset($_GET['action']);
+if (!fia_logged_in()) {
+    // Data requests (live positions, SOS alerts, acknowledging alerts, saving
+    // routes) need a signed-in user too — FIA 2.3.3/2.3.4. Pages go to the login.
+    if ($_fia_is_ajax) {
+        http_response_code(401);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'error' => 'Not signed in']);
+        exit;
+    }
     // One sign-in page for the whole system (admin, organiser, marshal and Race Control/COC accounts)
     header('Location: login.php?redirect=index.php');
     exit;
@@ -484,9 +492,13 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'leader') {
     header('Content-Type: application/json');
     header('Cache-Control: no-cache');
     try {
-        $er  = $pdo->query("SELECT event_id FROM section_times WHERE event_id IS NOT NULL ORDER BY id DESC LIMIT 1");
-        $ev  = $er->fetch(PDO::FETCH_ASSOC);
-        $eid = $ev ? intval($ev['event_id']) : 0;
+        // Event chosen in the dashboard's event selector; otherwise the latest event with times.
+        $eid = intval($_GET['event_id'] ?? 0);
+        if (!$eid) {
+            $er  = $pdo->query("SELECT event_id FROM section_times WHERE event_id IS NOT NULL ORDER BY id DESC LIMIT 1");
+            $ev  = $er->fetch(PDO::FETCH_ASSOC);
+            $eid = $ev ? intval($ev['event_id']) : 0;
+        }
 
         // overall leader
         $stmt = $pdo->prepare("
@@ -495,7 +507,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'leader') {
                    COUNT(st.id) AS stages_completed
             FROM devices d JOIN section_times st ON st.device_id=d.id
             WHERE st.event_id=? AND st.status IN ('completed','penalty','notional') AND st.total_seconds>0
-            GROUP BY d.id ORDER BY total_time ASC LIMIT 3
+            GROUP BY d.id ORDER BY total_time ASC LIMIT 30
         ");
         $stmt->execute([$eid]);
         $leaders = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -514,11 +526,70 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'leader') {
         $cur->execute([$eid]);
         $in_progress = $cur->fetchAll(PDO::FETCH_ASSOC);
 
+        // ── Results captured by the marshal app (rhl_ff_times) ──
+        // Last stage with marshal finish times, its stage result, and the
+        // overall classification across that event's stages up to it.
+        $last_stage = null; $stage_results = []; $overall = [];
+        try {
+            // marshal-app stages that belong to this event (linked stage, or same event name)
+            $inEvent = "(s.rally_section_id IN (SELECT id FROM rally_sections WHERE event_id = :e1)
+                         OR s.event_name = (SELECT event_name FROM rally_events WHERE id = :e2))";
+            $lsq = $pdo->prepare("
+                SELECT s.id, s.section_code, s.section_name, s.event_name, MAX(f.ff_time) AS last_ff
+                FROM rhl_ff_times f JOIN rhl_sections s ON s.id = f.section_id
+                WHERE f.status <> 'cancelled' AND $inEvent
+                GROUP BY s.id ORDER BY last_ff DESC LIMIT 1
+            ");
+            $lsq->execute(['e1' => $eid, 'e2' => $eid]);
+            $ls = $lsq->fetch(PDO::FETCH_ASSOC);
+            if ($ls) {
+                $last_stage = ['code' => $ls['section_code'], 'name' => $ls['section_name'], 'event' => $ls['event_name']];
+                // name / nationality per car number (cars table first, then the tracker device)
+                $who = function ($col) {
+                    return "COALESCE("
+                         . "(SELECT c.driver_name FROM cars c WHERE c.car_number = $col AND c.driver_name <> '' LIMIT 1),"
+                         . "(SELECT d.driver_name FROM devices d WHERE d.car_number = $col AND d.driver_name <> '' LIMIT 1),"
+                         . "CONCAT('Car #', $col)) AS driver_name, "
+                         . "COALESCE((SELECT d.nationality FROM devices d WHERE d.car_number = $col AND d.nationality <> '' LIMIT 1), 'UG') AS nationality";
+                };
+                $sr = $pdo->prepare("
+                    SELECT f.car_number, {$who('f.car_number')}, f.elapsed_seconds, f.is_dnf
+                    FROM rhl_ff_times f
+                    WHERE f.section_id = ? AND f.status <> 'cancelled'
+                    ORDER BY f.is_dnf ASC, f.elapsed_seconds ASC
+                ");
+                $sr->execute([$ls['id']]);
+                $stage_results = $sr->fetchAll(PDO::FETCH_ASSOC);
+
+                // overall: every stage of the same event, finished (not DNF) times summed;
+                // cars with more stages completed rank ahead.
+                $ov = $pdo->prepare("
+                    SELECT g.car_number, {$who('g.car_number')}, g.total_time, g.stages
+                    FROM (
+                        SELECT f.car_number, SUM(f.elapsed_seconds) AS total_time, COUNT(*) AS stages
+                        FROM rhl_ff_times f JOIN rhl_sections s ON s.id = f.section_id
+                        WHERE f.status <> 'cancelled' AND f.is_dnf = 0 AND f.elapsed_seconds > 0
+                          AND $inEvent
+                        GROUP BY f.car_number
+                    ) g
+                    ORDER BY g.stages DESC, g.total_time ASC
+                ");
+                $ov->execute(['e1' => $eid, 'e2' => $eid]);
+                $overall = $ov->fetchAll(PDO::FETCH_ASSOC);
+                foreach ($stage_results as &$r) { $r['elapsed_seconds'] = (float)$r['elapsed_seconds']; $r['is_dnf'] = (int)$r['is_dnf']; } unset($r);
+                foreach ($overall as &$r) { $r['total_time'] = (float)$r['total_time']; $r['stages'] = (int)$r['stages']; } unset($r);
+            }
+        } catch (Exception $e) { /* marshal tables not present yet: fall back to timing system */ }
+
         echo json_encode([
-            'success'     => true,
-            'leaders'     => $leaders,
-            'in_progress' => $in_progress,
-            'server_time' => time()
+            'success'       => true,
+            'leaders'       => $leaders,
+            'in_progress'   => $in_progress,
+            'event_id'      => $eid,
+            'last_stage'    => $last_stage,
+            'stage_results' => $stage_results,
+            'overall'       => $overall,
+            'server_time'   => time()
         ]);
     } catch (Exception $e) {
         echo json_encode(['success'=>false,'error'=>$e->getMessage()]);
@@ -848,7 +919,29 @@ try {
         .lb-name { font-weight: 600; font-size: 0.85rem; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .lb-sub  { font-size: 0.7rem; color: var(--mist); margin-top: 1px; }
         .lb-content { flex:1; overflow:hidden; position:relative; display:flex; align-items:center; height:100%; }
-        .lb-scroll-inner { display:inline-flex; align-items:center; gap:24px; white-space:nowrap; will-change:transform; animation:lbTicker 40s linear infinite; }
+        /* Results ticker bar (last stage result / overall / on stage) */
+        .leader-bar { display:flex; align-items:center; height:44px; background:#fff; border-bottom:1px solid var(--border); box-shadow:0 1px 6px rgba(0,0,0,.05); overflow:hidden; position:relative; z-index:90; }
+        .leader-bar .lb-label { flex-shrink:0; height:100%; display:flex; align-items:center; padding:0 16px; font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:.85rem; letter-spacing:.08em; text-transform:uppercase; color:#fff; background:#C9A227; white-space:nowrap; }
+        .leader-bar .lb-label-stage { background:var(--amber); }
+        .leader-bar .lb-label-overall { background:#111318; }
+        .leader-bar .lb-label-live { background:#D7263D; }
+        .leader-bar .lb-content { padding-left:14px; }
+        .leader-bar .lb-clock { flex-shrink:0; height:100%; display:flex; align-items:center; padding:0 16px; font-family:'JetBrains Mono',monospace; font-weight:700; font-size:.9rem; color:var(--heading); background:var(--surface2); border-left:1px solid var(--border); }
+        .leader-bar .lb-loading { color:var(--mist); font-size:.85rem; }
+        .leader-bar .lb-item { display:inline-flex; align-items:center; gap:8px; }
+        .leader-bar .lb-pos { width:auto; min-width:30px; height:24px; padding:0 6px; border-radius:5px; font-size:.72rem; }
+        .leader-bar .lb-pos.live { background:#D7263D; }
+        .leader-bar .lb-pos.dnf { background:#6B7280; }
+        .leader-bar .lb-flag { font-size:1rem; line-height:1; }
+        .leader-bar .lb-car { font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:.95rem; color:var(--heading); }
+        .leader-bar .lb-name { flex:none; font-weight:600; font-size:.9rem; color:var(--text); }
+        .leader-bar .lb-time { font-size:.92rem; color:var(--green); }
+        .leader-bar .lb-time.dnf { color:var(--mist); }
+        .leader-bar .lb-gap { font-family:'JetBrains Mono',monospace; font-size:.78rem; color:var(--mist); }
+        .leader-bar .lb-meta { font-size:.78rem; color:var(--mist); }
+        .leader-bar .lb-sep { display:inline-block; width:1px; height:18px; background:var(--border); margin:0 4px; }
+        .lb-scroll-inner { display:inline-flex; align-items:center; gap:22px; white-space:nowrap; will-change:transform; }
+        .lb-scroll-inner.lb-run { animation:lbTicker 40s linear infinite; }
         .lb-scroll-inner:hover { animation-play-state:paused; }
         @keyframes lbTicker { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
         .lb-time {
@@ -892,12 +985,14 @@ try {
         .alert-banner.type-overtake { border-left-color: var(--amber); }
         .alert-banner.type-danger   { border-left-color: #F57F17; }
         .alert-banner.type-ok       { border-left-color: var(--green); }
+        .alert-banner.type-impact   { border-left-color: #6D28D9; background: #F5F3FF; }
         .alert-banner .alert-icon { font-size: 1.1rem; margin-top: 1px; color: var(--green); flex-shrink: 0; }
         .alert-banner.type-section_stopped .alert-icon,
         .alert-banner.type-sos .alert-icon { color: var(--red); }
         .alert-banner.type-overtake .alert-icon { color: var(--amber); }
         .alert-banner.type-danger .alert-icon   { color: #F57F17; }
         .alert-banner.type-ok .alert-icon       { color: var(--green); }
+        .alert-banner.type-impact .alert-icon   { color: #6D28D9; }
         .alert-banner .alert-text { flex: 1; font-size: 0.82rem; line-height: 1.35; }
         .alert-banner .alert-time { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--mist); margin-top: 3px; }
         .alert-banner .alert-dismiss { background: none; border: none; color: var(--mist); cursor: pointer; padding: 0 2px; font-size: 0.9rem; }
@@ -1581,6 +1676,7 @@ try {
             </div>
             <div style="position:relative;">
                 <div id="map"></div>
+                <div id="vehicleLegend" title="Vehicle icon colours (FIA table 2-6)" style="position:absolute;left:10px;bottom:10px;z-index:5;display:flex;flex-wrap:wrap;gap:6px 12px;max-width:calc(100% - 20px);background:rgba(255,255,255,.95);border:1px solid rgba(0,0,0,.1);border-radius:8px;padding:6px 10px;font:600 11px Barlow,system-ui,sans-serif;color:#1A1D23;box-shadow:0 2px 8px rgba(0,0,0,.12)"></div>
 
                 <div class="speed-badge">
                     <i class="fas fa-tachometer-alt"></i>
@@ -1716,6 +1812,8 @@ function playAlertTone(type) {
         const t = ctx.currentTime;
         if (type === 'sos') {
             beep(1200, t, 0.18, 0.5); beep(1200, t+0.22, 0.18, 0.5); beep(1200, t+0.44, 0.28, 0.6);
+        } else if (type === 'impact') {
+            beep(500, t, 0.3, 0.6); beep(1400, t+0.32, 0.3, 0.6); beep(500, t+0.64, 0.3, 0.6); beep(1400, t+0.96, 0.3, 0.6);
         } else if (type === 'danger') {
             beep(900, t, 0.22, 0.4); beep(900, t+0.28, 0.22, 0.4);
         } else if (type === 'overtake') {
@@ -1744,25 +1842,25 @@ function sendBrowserNotif(type, who, message) {
         danger:   { title: '⚠️ DANGER reported',   tag: 'danger'   },
         overtake: { title: '⏩ Overtake request',   tag: 'overtake' },
         ok:       { title: '✅ All clear — OK',     tag: 'ok'       },
+        impact:   { title: '💥 IMPACT DETECTED',   tag: 'impact'   },
     };
     const c = cfg[type] || { title: 'Rally Hub Alert', tag: 'alert' };
     try {
         const n = new Notification(c.title, {
             body: who + '\n' + message, tag: c.tag,
-            requireInteraction: (type === 'sos' || type === 'danger'),
+            requireInteraction: (type === 'sos' || type === 'danger' || type === 'impact'),
         });
         n.onclick = () => { window.focus(); n.close(); };
     } catch(e) {}
 }
 
 function flashScreen(type) {
-    const colors = { sos:'rgba(198,40,40,0.88)', danger:'rgba(245,127,23,0.82)' };
+    const colors = { sos:'rgba(198,40,40,0.88)', danger:'rgba(245,127,23,0.82)', impact:'rgba(109,40,217,0.88)' };
     if (!colors[type]) return;
     const el = document.createElement('div');
     el.style.cssText = `position:fixed;inset:0;background:${colors[type]};z-index:9999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;animation:flashFade 2.5s forwards;pointer-events:none;`;
-    el.innerHTML = type === 'sos'
-        ? '<div style="font-size:5rem;">??</div><div style="font-family:Barlow Condensed,sans-serif;font-size:2.5rem;font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:0.1em;">SOS ALERT</div>'
-        : '<div style="font-size:5rem;">??</div><div style="font-family:Barlow Condensed,sans-serif;font-size:2.5rem;font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:0.1em;">DANGER</div>';
+    const flashTxt = { sos: ['🆘', 'SOS ALERT'], danger: ['⚠️', 'DANGER'], impact: ['💥', 'IMPACT DETECTED'] }[type] || ['⚠️', 'ALERT'];
+    el.innerHTML = '<div style="font-size:5rem;">' + flashTxt[0] + '</div><div style="font-family:Barlow Condensed,sans-serif;font-size:2.5rem;font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:0.1em;">' + flashTxt[1] + '</div>';
     if (!document.getElementById('flashKF')) {
         const s = document.createElement('style'); s.id = 'flashKF';
         s.textContent = '@keyframes flashFade{0%{opacity:1}70%{opacity:1}100%{opacity:0}}';
@@ -1782,7 +1880,7 @@ function renderNewAlerts(alerts) {
     alerts.slice().reverse().forEach(a => {
         if (shownAlertIds.has(a.id)) return;
         shownAlertIds.add(a.id);
-        const iconMap = { sos:'fa-circle-exclamation', danger:'fa-triangle-exclamation', overtake:'fa-forward', ok:'fa-circle-check', section_stopped:'fa-triangle-exclamation' };
+        const iconMap = { sos:'fa-circle-exclamation', danger:'fa-triangle-exclamation', overtake:'fa-forward', ok:'fa-circle-check', impact:'fa-car-burst', section_stopped:'fa-triangle-exclamation' };
         const icon = iconMap[a.alert_type] || 'fa-flag-checkered';
         const who  = a.driver_name || a.vehicle_name || ('Device ' + a.device_id);
         const el = $(`
@@ -1799,7 +1897,7 @@ function renderNewAlerts(alerts) {
         $('#alertStack').prepend(el);
         playAlertTone(a.alert_type);
         sendBrowserNotif(a.alert_type, who, a.alert_value);
-        if (a.alert_type === 'sos' || a.alert_type === 'danger' || a.alert_type === 'section_stopped') flashScreen(a.alert_type);
+        if (a.alert_type === 'sos' || a.alert_type === 'danger' || a.alert_type === 'impact' || a.alert_type === 'section_stopped') flashScreen(a.alert_type);
     });
 }
 
@@ -1813,8 +1911,9 @@ function formatTime(seconds) {
 // ============================================================
 // CAR ICON — top-down rally car (assets/rally-car-icon.js), turns with the heading
 // ============================================================
-function createCarIcon(carNumber, driverName, angle) {
-    return rallyCarMapIcon(carNumber, angle || 0);
+// Colour = vehicle state per FIA table 2-6 (white/grey transport, black/yellow stage, green OK, red SOS)
+function createCarIcon(carNumber, driverName, angle, state) {
+    return rallyCarMapIcon(carNumber, angle || 0, rallyCarStateColour(state));
 }
 
 function getCarLabel(carNumber) {
@@ -1983,12 +2082,12 @@ function animateMarker(marker, fromPos, toPos, duration) {
     requestAnimationFrame(step);
 }
 
-function updateCarMarker(devId, lat, lng, speed, carNum, driverNm, angle) {
+function updateCarMarker(devId, lat, lng, speed, carNum, driverNm, angle, state) {
     if (!map) return;
     const newPos = { lat: parseFloat(lat), lng: parseFloat(lng) };
     carNum = carNum || '44';
     driverNm = driverNm || 'Driver';
-    const icon = createCarIcon(carNum, driverNm, angle || 0);
+    const icon = createCarIcon(carNum, driverNm, angle || 0, state);
 
     if (carMarkers[devId]) {
         const fromPos = carMarkerPositions[devId] || newPos;
@@ -2096,7 +2195,7 @@ function fetchAndUpdate() {
                     let carNum = v.car_number || (idx === 0 ? '44' : String(45+idx));
                     let driverNm = v.driver_name || 'Driver';
                     if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
-                        updateCarMarker(devId, lat, lng, speed, carNum, driverNm, parseFloat(v.angle)||0);
+                        updateCarMarker(devId, lat, lng, speed, carNum, driverNm, parseFloat(v.angle)||0, v.state);
                         if (firstLoad && idx === 0 && map) { map.setCenter({ lat: lat, lng: lng }); map.setZoom(14); firstLoad = false; }
                     }
                 });
@@ -2167,6 +2266,7 @@ function initMap() {
 }
 
 $(document).ready(function() {
+    if (window.rallyCarLegend) rallyCarLegend(document.getElementById('vehicleLegend'));
     let _currentStageId = null;
     // Seed with the PHP-rendered event id so first load is correct
     if (!currentEventId) currentEventId = $('#eventSelector').val() || '';
@@ -2640,11 +2740,12 @@ setInterval(updateClock, 1000);
 updateClock();
 
 // leader bar polling
-let lbMode = 'overall'; // alternates 'overall' / 'stage'
 let lbData = null;
 
 function refreshLeaderBar() {
-    fetch('index.php?ajax=leader', {cache:'no-store'})
+    const sel = document.getElementById('eventSelector');
+    const eid = sel && sel.value ? sel.value : '';
+    fetch('index.php?ajax=leader' + (eid ? '&event_id=' + encodeURIComponent(eid) : ''), {cache:'no-store'})
         .then(r=>r.json())
         .then(d=>{
             if (!d.success) return;
@@ -2655,58 +2756,88 @@ function refreshLeaderBar() {
 
 function renderLeaderBar() {
     if (!lbData) return;
-    const label = document.getElementById('lbLabel');
+    const label   = document.getElementById('lbLabel');
     const content = document.getElementById('lbContent');
+    const modes   = lbModes();
+    if (!modes.length) { label.textContent = 'RESULTS'; label.className = 'lb-label'; content.innerHTML = '<span class="lb-loading">No results captured yet</span>'; return; }
+    if (lbModeIdx >= modes.length) lbModeIdx = 0;
+    const mode = modes[lbModeIdx];
+    const st   = lbData.last_stage;
+    let items = [];
 
-    // alternate mode every 8 seconds if there are in_progress cars
-    const hasLive = lbData.in_progress && lbData.in_progress.length > 0;
-
-    if (lbMode === 'stage' && hasLive) {
-        // Stage status mode
-        label.style.background = '#B91C1C';
-        label.textContent = 'ON STAGE';
-        const items = lbData.in_progress.map(car => {
-            const flag = countryFlagLB(car.nationality||'UG');
-            const elapsed = car.start_time ? Math.round((Date.now()/1000) - new Date(car.start_time).getTime()/1000) : 0;
-            return `<span class="lb-item">
-                <span class="lb-live">LIVE</span>
-                <span class="lb-flag">${flag}</span>
-                <span class="lb-car">#${escH(car.car_number||'?')}</span>
-                <span class="lb-name">${escH(car.driver_name||'?')}</span>
-                <span style="color:rgba(255,255,255,0.4);font-size:0.65rem;">${escH(car.section_code||'')} · ${fmtElapsed(elapsed)}</span>
-            </span>`;
-        }).join('<span class="lb-sep">|</span>');
-        content.innerHTML = '<div class="lb-scroll-inner">' + items + items + '</div>';
+    if (mode === 'stage') {
+        label.className = 'lb-label lb-label-stage';
+        label.textContent = (st.code || 'STAGE') + ' · RESULT';
+        let lead = null, pos = 0;
+        items = lbData.stage_results.map(r => {
+            if (r.is_dnf) return lbItem('DNF', 'dnf', r, '<span class="lb-time dnf">DNF</span>');
+            pos++; if (lead === null) lead = r.elapsed_seconds;
+            const gap = pos > 1 ? `<span class="lb-gap">+${fmtGapLB(r.elapsed_seconds - lead)}</span>` : '';
+            return lbItem('P' + pos, posClass(pos), r, `<span class="lb-time">${fmtStageLB(r.elapsed_seconds)}</span>${gap}`);
+        });
+    } else if (mode === 'overall') {
+        label.className = 'lb-label lb-label-overall';
+        const useMarshal = lbData.overall && lbData.overall.length;
+        label.textContent = useMarshal && st ? 'OVERALL · AFTER ' + (st.code || 'LAST STAGE') : 'OVERALL';
+        const rows = useMarshal ? lbData.overall : lbData.leaders;
+        const lead = rows.length ? rows[0].total_time : 0;
+        items = rows.map((r, i) => {
+            const gap = i > 0 ? `<span class="lb-gap">+${fmtGapLB(r.total_time - lead)}</span>` : '';
+            return lbItem('P' + (i + 1), posClass(i + 1), r, `<span class="lb-time">${fmtOverallLB(r.total_time)}</span>${gap}`);
+        });
     } else {
-        // Overall standings mode
-        label.style.background = '#C9A227';
-        label.textContent = 'OVERALL';
-        if (!lbData.leaders || !lbData.leaders.length) {
-            content.innerHTML = '<span class="lb-loading">No data yet</span>';
-            return;
-        }
-        const items = lbData.leaders.map((r,i) => {
-            const flag = countryFlagLB(r.nationality||'UG');
-            const pClass = i===0?'':i===1?'p2':'p3';
-            const gap = i===0 ? '' : (r.gap ? `<span style="color:rgba(255,255,255,0.35);"> +${fmtOverallLB(r.gap)}</span>` : '');
-            return `<span class="lb-item">
-                <span class="lb-pos ${pClass}">P${i+1}</span>
-                <span class="lb-flag">${flag}</span>
-                <span class="lb-car">#${escH(r.car_number||'?')}</span>
-                <span class="lb-name">${escH(r.driver_name||'?')}</span>
-                <span class="lb-time ${pClass}">${fmtOverallLB(r.total_time)}</span>${gap}
-            </span>`;
-        }).join('<span class="lb-sep">|</span>');
-        content.innerHTML = '<div class="lb-scroll-inner">' + items + items + '</div>';
+        label.className = 'lb-label lb-label-live';
+        label.textContent = 'ON STAGE';
+        items = lbData.in_progress.map(car => {
+            const elapsed = car.start_time ? Math.max(0, Math.round(Date.now() / 1000 - new Date(car.start_time.replace(' ', 'T')).getTime() / 1000)) : 0;
+            return lbItem('LIVE', 'live', car, `<span class="lb-meta">${escH(car.section_code || '')} · ${fmtElapsed(elapsed)}</span>`);
+        });
     }
-
-    // flip mode for next render
-    if (hasLive) lbMode = lbMode==='overall' ? 'stage' : 'overall';
+    lbTicker(content, items.join('<span class="lb-sep"></span>'));
 }
 
-// refresh leader bar every 15s, flip display every 8s
+// which views have data right now: last stage result, overall, cars on stage
+function lbModes() {
+    const m = [];
+    if ((lbData.overall && lbData.overall.length) || (lbData.leaders && lbData.leaders.length)) m.push('overall');
+    if (lbData.last_stage && lbData.stage_results && lbData.stage_results.length) m.push('stage');
+    if (lbData.in_progress && lbData.in_progress.length) m.push('live');
+    return m;
+}
+function posClass(p) { return p === 1 ? 'p1' : p === 2 ? 'p2' : p === 3 ? 'p3' : ''; }
+function lbItem(tag, cls, r, tail) {
+    return `<span class="lb-item"><span class="lb-pos ${cls}">${tag}</span>` +
+           `<span class="lb-flag">${countryFlagLB(r.nationality || 'UG')}</span>` +
+           `<span class="lb-car">#${escH(r.car_number || '?')}</span>` +
+           `<span class="lb-name">${escH(r.driver_name || '?')}</span>${tail}</span>`;
+}
+function fmtStageLB(s) {
+    if (!s) return '--';
+    const m = Math.floor(s / 60), sec = s - m * 60;
+    return m + ':' + sec.toFixed(1).padStart(4, '0');
+}
+function fmtGapLB(g) {
+    if (!(g > 0)) return '0.0';
+    return g < 60 ? g.toFixed(1) : Math.floor(g / 60) + ':' + (g % 60).toFixed(1).padStart(4, '0');
+}
+// scroll only when the list is wider than the bar (no duplicated "P1" on short lists)
+function lbTicker(content, html) {
+    content.innerHTML = '<div class="lb-scroll-inner">' + html + '</div>';
+    const inner = content.firstChild;
+    if (inner.scrollWidth > content.clientWidth) {
+        inner.innerHTML = html + '<span class="lb-sep"></span>' + html + '<span class="lb-sep"></span>';
+        const pxPerSec = 70;
+        inner.style.animationDuration = Math.max(15, (inner.scrollWidth / 2) / pxPerSec) + 's';
+        inner.classList.add('lb-run');
+    }
+}
+
+// refresh data every 15s; switch view (overall → last stage result → on stage) every 20s
+let lbModeIdx = 0;
 setInterval(refreshLeaderBar, 15000);
-setInterval(() => { if(lbData){lbMode=lbMode==='overall'?'stage':'overall';renderLeaderBar();}}, 8000);
+// switching event in the dashboard selector reloads the bar for that event (overall first)
+document.addEventListener('change', e => { if (e.target && e.target.id === 'eventSelector') { lbModeIdx = 0; lbData = null; document.getElementById('lbContent').innerHTML = '<span class="lb-loading">Loading results…</span>'; refreshLeaderBar(); } });
+setInterval(() => { if (lbData) { lbModeIdx++; renderLeaderBar(); } }, 20000);
 setTimeout(refreshLeaderBar, 1500);
 
 // ── standings tab switching ───────────────────────────────────

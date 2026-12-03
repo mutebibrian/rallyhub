@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_require_staff([], ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST');
 require_once 'config/database.php';
 $sectionId = intval($_GET['section_id'] ?? 0);
 if (!$sectionId) { http_response_code(400); die('Missing section_id'); }

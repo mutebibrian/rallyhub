@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/rh_guard.php'; rh_cli_or_local();   // cron / maintenance only
 /**
  * db_check.php — quick, read-only schema diagnostic.
  *

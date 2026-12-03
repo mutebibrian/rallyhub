@@ -4,10 +4,11 @@ header("Access-Control-Allow-Origin: *");
 header("Access-Control-Allow-Headers: X-Marshal-Token, Content-Type");
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit; }
 
-$token = $_SERVER['HTTP_X_MARSHAL_TOKEN'] ?? '';
-if ($token !== 'RallyHub2026!') { http_response_code(401); echo json_encode(['ok'=>false,'error'=>'Unauthorized']); exit; }
+require_once __DIR__ . '/../rh_secrets.php';
+if (!rh_marshal_token_ok()) { http_response_code(401); echo json_encode(['ok'=>false,'error'=>'Unauthorized']); exit; }
 
-$pdo = new PDO("mysql:host=127.0.0.1;dbname=waltvdzj_timing;charset=utf8mb4","walts_user","WaltsRally2026!");
+require_once __DIR__ . '/../rh_db.php';
+$pdo = rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
 $action = $_GET['action'] ?? 'save_start';

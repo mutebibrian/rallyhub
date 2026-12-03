@@ -1,13 +1,14 @@
 <?php
 require_once __DIR__ . '/config/database.php';
 
-$token = 'RallyHub2026!';
+require_once __DIR__ . '/rh_secrets.php';
+$token = (string)rh_secret('admin_password');   // from config/secrets.php
 session_start();
-$auth = ($_GET['token'] ?? '') === $token || ($_SESSION['rhl_admin'] ?? false)
+$auth = hash_equals($token, (string)($_GET['token'] ?? '')) || ($_SESSION['rhl_admin'] ?? false)
      || (!empty($_SESSION['logged_in']) && in_array($_SESSION['role'] ?? '', ['admin', 'coc'], true));
 
 if ($_POST['action'] ?? '' === 'login') {
-    if (($_POST['token'] ?? '') === $token) {
+    if (hash_equals($token, (string)($_POST['token'] ?? ''))) {
         $_SESSION['rhl_admin'] = true;
         header('Location: ?'); exit;
     }
@@ -42,9 +43,11 @@ if ($_POST['action'] ?? '' === 'add') {
     $cp = $_POST['checkpoint_type'] ?? 'flying_finish';
     if ($name && $username && $password) {
         try {
-            $pdo->prepare("INSERT INTO rhl_marshal_users (name, username, password_md5, role, checkpoint_type) VALUES (?, ?, MD5(?), 'marshal', ?)")
-                ->execute([$name, $username, $password, $cp]);
-            $msg = "<div class='success'>✅ Marshal <strong>$name</strong> added. Username: <strong>$username</strong>, Password: <strong>$password</strong></div>";
+            require_once __DIR__ . '/rh_passwords.php';
+            rh_pw_widen($pdo, 'rhl_marshal_users', 'password_md5');
+            $pdo->prepare("INSERT INTO rhl_marshal_users (name, username, password_md5, role, checkpoint_type) VALUES (?, ?, ?, 'marshal', ?)")
+                ->execute([$name, $username, rh_pw_hash($password), $cp]);
+            $msg = "<div class='success'>✅ Marshal <strong>" . htmlspecialchars($name) . "</strong> added. Username: <strong>" . htmlspecialchars($username) . "</strong>. Give them the password you entered.</div>";
         } catch (Exception $e) {
             $msg = "<div class='error'>❌ Error: " . htmlspecialchars($e->getMessage()) . "</div>";
         }
