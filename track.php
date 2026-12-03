@@ -213,6 +213,24 @@ if ($api !== '') {
                     'speed' => $onStage ? round((float)$pos['speed']) : null,
                 ];
             }
+            // Team alert: on a stage and not moving for 60 s or more (same rule as Race Control).
+            // Only for cars on a stage — a car parked in service or on a road section is not an alert.
+            $out['stage_alert'] = null;
+            if ($onStage && $pos) {
+                if ((int)$pos['seconds_ago'] > 90) {
+                    $out['stage_alert'] = ['type' => 'no_signal', 'seconds' => (int)$pos['seconds_ago']];
+                } elseif ((float)$pos['speed'] < 3) {
+                    $run = array_values(array_filter($prog, fn($p) => $p['state'] === 'running'))[0] ?? null;
+                    $st = $pdo->prepare("SELECT UNIX_TIMESTAMP(MAX(created_at)) FROM gps_data
+                                         WHERE device_id = ? AND speed >= 3 AND created_at > NOW() - INTERVAL 30 MINUTE");
+                    $st->execute([(int)$pos['device_id']]);
+                    $lastMoving = (int)$st->fetchColumn();
+                    $since = max($lastMoving ?: 0, (int)($run['started'] ?? 0));   // stopped since (not before the stage start)
+                    if (!$since) $since = time() - 1800;
+                    $stopped = time() - $since;
+                    if ($stopped >= 60) $out['stage_alert'] = ['type' => 'stopped', 'seconds' => $stopped, 'since' => $since];
+                }
+            }
             echo json_encode($out);
             exit;
         }
@@ -368,6 +386,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ios-help{position:fixed;inset:0;background:rgba(20,22,27,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center}
 .ios-help .box{background:#fff;border-radius:18px 18px 0 0;padding:20px 20px calc(env(safe-area-inset-bottom) + 20px);max-width:520px;width:100%}
 .ios-help ol{margin:12px 0 16px 20px;line-height:1.7}
+.stop-alert{position:absolute;left:12px;right:12px;top:62px;z-index:6;background:#FFF8DB;border:2px solid #F2C200;border-radius:14px;box-shadow:0 10px 30px rgba(20,22,27,.25);padding:12px 14px;display:flex;gap:12px;align-items:center;max-width:560px;margin:0 auto}
+.stop-alert.vibrate{animation:rhShake .55s ease-in-out 3}
+.stop-alert.nosig{background:#F3F4F6;border-color:#9CA3AF}
+.stop-alert .ic{flex:0 0 auto;width:42px;height:42px;border-radius:50%;background:#F2C200;display:flex;align-items:center;justify-content:center;font-size:1.3rem}
+.stop-alert.nosig .ic{background:#D1D5DB}
+.stop-alert .t{font-family:var(--cond);font-weight:800;font-size:1.15rem;text-transform:uppercase;letter-spacing:.02em}
+.stop-alert .s{font-size:.82rem;color:#4B5563}
+.stop-alert .grow{flex:1;min-width:0}
+@keyframes rhShake{0%,100%{transform:translateX(0)}15%{transform:translateX(-7px)}30%{transform:translateX(6px)}45%{transform:translateX(-5px)}60%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
+body.rh-screen-shake #screen-track{animation:rhShake .45s ease-in-out 2}
+.alerts-btn.on{background:var(--green);color:#fff}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:.85rem;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 
@@ -435,6 +464,12 @@ button{font:inherit;color:inherit;cursor:pointer}
     <div class="map-tools">
       <button id="followBtn" class="on" title="Keep the car in view">&#127919;<span class="txt"> Follow car</span></button>
       <button id="fitBtn" title="Show the stage the car is on">&#128506;<span class="txt"> Show stage</span></button>
+      <button id="alertsBtn" class="alerts-btn" title="Vibrate and beep if the car stops on a stage">&#128276;<span class="txt"> Alerts</span></button>
+    </div>
+    <div class="stop-alert hidden" id="stopAlert" role="alert">
+      <div class="ic">&#9888;&#65039;</div>
+      <div class="grow"><div class="t" id="saT">Car stopped on stage</div><div class="s" id="saS"></div></div>
+      <button class="btn primary" id="saAck">Seen</button>
     </div>
     <div class="legend">
       <span><i style="background:var(--green)"></i>Done</span>
@@ -530,13 +565,14 @@ function openCar(num, push){
   if (push) history.pushState({car:num}, '', '?car=' + encodeURIComponent(num) + EVENT_Q);
   if (carMarker) { carMarker.setMap(null); carMarker = null; }
   if (infoWin) infoWin.close();
+  stopAlarm(); ackedKey = null; $('stopAlert').classList.add('hidden'); if (pulse) { pulse.setMap(null); pulse = null; }
   firstFix = true; lastData = null; progress = [];
   loadStages(); ensureMap(); poll();
   clearInterval(pollTimer); pollTimer = setInterval(poll, 3000);
   clearInterval(tickTimer); tickTimer = setInterval(tick, 1000);
 }
 function closeCar(push){
-  clearInterval(pollTimer); clearInterval(tickTimer); current = null;
+  clearInterval(pollTimer); clearInterval(tickTimer); stopAlarm(); current = null;
   $('screen-track').classList.add('hidden'); $('screen-list').classList.remove('hidden');
   document.title = <?= json_encode($ev['name'] . ' · Live Tracking — Rally Hub') ?>;
   if (push) history.pushState({}, '', '?' + EVENT_Q.replace(/^&/, ''));
@@ -557,7 +593,7 @@ function poll(){
   api('car&car=' + encodeURIComponent(num)).then(d => {
     if (!current || current.car_number !== num) return;
     lastData = d; lastData._recv = Date.now(); progress = d.progress || [];
-    renderProgress(); renderPosition(); renderLocation(); drawStageStyles();
+    renderProgress(); renderPosition(); renderLocation(); drawStageStyles(); handleStageAlert(d);
   }).catch(() => { $('tLive').className = 'pill stale'; $('tLive').innerHTML = '<span class="dot"></span>Connection lost'; });
 }
 
@@ -745,6 +781,74 @@ function openInfo(){
   infoWin.setContent(infoHtml());
   infoWin.open({ map, anchor: carMarker });
 }
+
+// ── Team alert: car stopped on a stage (vibrate, beep, shake, notification) ──
+// Phones only vibrate while this page is open on screen; iPhones never vibrate for
+// web pages (they get the sound, the shaking card and the notification instead).
+let alertsOn = store.get('rh_alerts') !== '0', ackedKey = null, repeatTimer = null, pulse = null, audioCtx = null;
+function setAlertsBtn(){ $('alertsBtn').classList.toggle('on', alertsOn); }
+setAlertsBtn();
+$('alertsBtn').onclick = () => {
+  alertsOn = !alertsOn; store.set('rh_alerts', alertsOn ? '1' : '0'); setAlertsBtn();
+  if (alertsOn) {
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+    toast('Alerts on: your phone vibrates if the car stops on a stage');
+  } else { toast('Alerts off'); stopAlarm(); }
+};
+function beep(){
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = audioCtx.currentTime;
+    [0, .25, .5].forEach(d => { const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.connect(g); g.connect(audioCtx.destination); o.frequency.value = 880;
+      g.gain.setValueAtTime(.0001, t + d); g.gain.exponentialRampToValueAtTime(.4, t + d + .02); g.gain.exponentialRampToValueAtTime(.0001, t + d + .2);
+      o.start(t + d); o.stop(t + d + .22); });
+  } catch (e) {}
+}
+function buzz(strong){
+  try { if (navigator.vibrate) navigator.vibrate(strong ? [400, 150, 400, 150, 800] : [200, 100, 200]); } catch (e) {}
+  document.body.classList.remove('rh-screen-shake'); void document.body.offsetWidth; document.body.classList.add('rh-screen-shake');
+  setTimeout(() => document.body.classList.remove('rh-screen-shake'), 1000);
+}
+function notify(title, body){
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+    const opts = { body, icon:'assets/icons/track-192.png', tag:'rh-stop', renotify:true, vibrate:[400,150,400] };
+    navigator.serviceWorker && navigator.serviceWorker.getRegistration('track.php').then(r => r ? r.showNotification(title, opts) : new Notification(title, opts));
+  } catch (e) {}
+}
+function startPulse(){
+  if (!map || !lastData || !lastData.position) return;
+  const ll = { lat:lastData.position.lat, lng:lastData.position.lng };
+  if (pulse) { pulse.setPosition(ll); return; }
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='130' height='130'><circle cx='65' cy='65' r='16' fill='#F2C200' fill-opacity='.35' stroke='#F2C200' stroke-width='3'><animate attributeName='r' values='16;60' dur='1.2s' repeatCount='indefinite'/><animate attributeName='opacity' values='1;0' dur='1.2s' repeatCount='indefinite'/></circle><circle cx='65' cy='65' r='16' fill='none' stroke='#F2C200' stroke-width='3'><animate attributeName='r' values='16;60' dur='1.2s' begin='.6s' repeatCount='indefinite'/><animate attributeName='opacity' values='1;0' dur='1.2s' begin='.6s' repeatCount='indefinite'/></circle></svg>";
+  pulse = new google.maps.Marker({ map, position:ll, clickable:false, optimized:false, zIndex:15,
+    icon:{ url:'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg), scaledSize:new google.maps.Size(130,130), anchor:new google.maps.Point(65,65) } });
+}
+function stopAlarm(){ clearInterval(repeatTimer); repeatTimer = null; $('stopAlert').classList.remove('vibrate'); }
+function handleStageAlert(d){
+  const a = d.stage_alert, box = $('stopAlert');
+  if (!a) { box.classList.add('hidden'); stopAlarm(); if (pulse) { pulse.setMap(null); pulse = null; } ackedKey = null; return; }
+  const run = progress.find(p => p.state === 'running'), s = run ? stageOf(run.key) : {};
+  const where = (s.section_code ? s.section_code + ' ' + (s.section_name || '') : 'the stage');
+  const stopped = a.type === 'stopped';
+  box.classList.remove('hidden'); box.classList.toggle('nosig', !stopped);
+  $('saT').textContent = stopped ? 'Car stopped on stage' : 'No signal on stage';
+  $('saS').textContent = stopped ? `#${current.car_number} has not moved for ${fmtClock(a.seconds)} on ${where}. Tap the car for its location.`
+                                 : `No position from #${current.car_number} for ${fmtClock(a.seconds)} on ${where} (often a coverage black spot).`;
+  if (stopped) startPulse();
+  const key = current.car_number + ':' + a.type + ':' + (a.since || '');
+  if (key === ackedKey || !alertsOn) { stopAlarm(); return; }
+  if (!repeatTimer) {
+    const fire = () => { buzz(stopped); if (stopped) beep();
+      box.classList.remove('vibrate'); void box.offsetWidth; box.classList.add('vibrate'); };   // short shake burst, so "Seen" stays tappable
+    fire(); notify(stopped ? '#' + current.car_number + ' stopped on stage' : '#' + current.car_number + ' no signal on stage', $('saS').textContent);
+    repeatTimer = setInterval(fire, stopped ? 10000 : 30000);   // keep reminding until "Seen"
+  }
+  box.dataset.key = key;
+}
+$('saAck').onclick = () => { ackedKey = $('stopAlert').dataset.key; stopAlarm(); };
 
 // ── Installable app ────────────────────────────────────────────────────────
 let installEvt = null;
