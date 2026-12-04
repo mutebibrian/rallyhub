@@ -10,7 +10,7 @@ $secondary=$branding['secondary_color']??'#003087';
 $champName=$branding['championship_name']??'Uganda National Rally Championship';
 $venue=$branding['venue']??$event['location'];
 $dateRange=$branding['date_range']??date('d M Y',strtotime($event['event_date']));
-$sections=$pdo->prepare("SELECT * FROM rally_sections WHERE event_id=? ORDER BY day_number,sort_order,section_code");
+$sections=$pdo->prepare("SELECT * FROM rally_sections WHERE event_id=? ORDER BY day_number,sort_order,CAST(SUBSTRING(section_code,3) AS UNSIGNED),section_code");
 $sections->execute([$eventId]);$sections=$sections->fetchAll();
 $days=[];foreach($sections as $s)$days[$s['day_number']??1][]=$s;
 $devices=$pdo->query("SELECT * FROM devices WHERE status='active' ORDER BY CAST(car_number AS UNSIGNED)")->fetchAll();
@@ -186,21 +186,55 @@ function stageRows($results,$sid,$cls){
     usort($rows,function($a,$b){if($a["status"]!=="classified")return 1;if($b["status"]!=="classified")return -1;return($a["time_seconds"]+$a["penalty_seconds"])<=>($b["time_seconds"]+$b["penalty_seconds"]);});
     return array_values($rows);
 }
-function overallRows($results,$sections,$devices,$cls,$selSid=0){
+/**
+ * Overall standings after a stage: for every car, the sum of its times (plus
+ * penalties) on ALL stages from the first one up to and including $selSid
+ * (all stages when $selSid is 0). Results are matched by CAR NUMBER, so a car
+ * with two trackers, or a marshal-app time with no tracker, still adds up.
+ * Only cars with a time on every one of those stages are ranked; a car with a
+ * missing stage time is listed after them ("missing SSx") instead of looking
+ * faster than everyone else. DNF / DNS / DSQ on any stage = out.
+ */
+function overallRows($results,$sections,$devices,$cls,$selSid=0,$requireCurrent=true){
     $secsToUse=[];foreach($sections as $s){$secsToUse[]=$s;if($selSid&&$s["id"]==$selSid)break;}
-    $t=[];
-    foreach($devices as $d){
-        if($cls&&$cls!=="All"&&$d["class"]!==$cls)continue;
-        if(strpos($d["class"]??"","CRC")===0)continue;
-        $tot=0;$pen=0;$st=0;$out=false;if($selSid&&(!isset($results[$selSid][$d["id"]])||in_array($results[$selSid][$d["id"]]["status"]??"",["dnf","dns","dsq"])))continue;
-        foreach($secsToUse as $s){$r=$results[$s["id"]][$d["id"]]??null;if(!$r)continue;$st++;if(in_array($r["status"],["dnf","dns","dsq"])){$out=true;break;}$tot+=$r["time_seconds"];$pen+=$r["penalty_seconds"];}
-        $t[]=array_merge($d,["total"=>$tot,"penalty"=>$pen,"grand_total"=>$tot+$pen,"stages"=>$st,"out"=>$out||($st===0)]);
+    // Results by stage and car number
+    $byCar=[];
+    foreach($results as $sid=>$rows)foreach($rows as $r){
+        $n=(string)($r["car_number"]??"");if($n==="")continue;
+        $prev=$byCar[$sid][$n]??null;
+        // two rows for one car on one stage (two trackers): keep the classified / fastest one
+        if(!$prev||($prev["status"]!=="classified"&&$r["status"]==="classified")||($r["status"]==="classified"&&$prev["status"]==="classified"&&($r["time_seconds"]+$r["penalty_seconds"])<($prev["time_seconds"]+$prev["penalty_seconds"])))$byCar[$sid][$n]=$r;
     }
-    usort($t,fn($a,$b)=>$a["out"]<=>$b["out"]?:$a["grand_total"]<=>$b["grand_total"]);
+    // One entry per car: its tracker record if it has one, else the result row
+    $cars=[];
+    foreach($devices as $d){$n=(string)$d["car_number"];if($n!==""&&!isset($cars[$n]))$cars[$n]=$d;}
+    foreach($byCar as $rows)foreach($rows as $n=>$r){if(!isset($cars[$n]))$cars[$n]=$r;}
+    $t=[];
+    foreach($cars as $n=>$d){
+        $n=(string)$n;
+        if($cls&&$cls!=="All"&&($d["class"]??"")!==$cls)continue;
+        if(strpos($d["class"]??"","CRC")===0)continue;
+        if($selSid&&$requireCurrent){$cur=$byCar[$selSid][$n]??null;if(!$cur||in_array($cur["status"],["dnf","dns","dsq"]))continue;}
+        $tot=0;$pen=0;$st=0;$out=false;$missing=[];
+        foreach($secsToUse as $s){
+            $r=$byCar[$s["id"]][$n]??null;
+            if(!$r||$r["status"]!=="classified"&&!in_array($r["status"],["dnf","dns","dsq"])||($r["status"]==="classified"&&$r["time_seconds"]===null)){$missing[]=$s["section_code"];continue;}
+            if(in_array($r["status"],["dnf","dns","dsq"])){$out=true;break;}
+            $st++;$tot+=(float)$r["time_seconds"];$pen+=(float)$r["penalty_seconds"];
+        }
+        $t[]=array_merge($d,["car_number"=>$n,"total"=>$tot,"penalty"=>$pen,"grand_total"=>$tot+$pen,"stages"=>$st,
+                             "missing"=>$missing,"out"=>$out||($st===0)]);
+    }
+    // Complete cars first (by total), then cars with missing stage times (most stages first), out at the end
+    usort($t,fn($a,$b)=>$a["out"]<=>$b["out"]?:(count($a["missing"])>0)<=>(count($b["missing"])>0)?:$b["stages"]<=>$a["stages"]?:$a["grand_total"]<=>$b["grand_total"]);
     return $t;
 }
 $sRows=stageRows($results,$selSection,$selClass);
 $oRows=overallRows($results,$sections,$devices,$selClass,$selSection);
+// "Result All SS": every stage run so far (up to the last stage with a classified time)
+$lastRunSid=0;foreach($sections as $_s){foreach($results[$_s["id"]]??[] as $_r){if(($_r["status"]??"")==="classified"){$lastRunSid=$_s["id"];break;}}}
+$oRowsAll=$lastRunSid?overallRows($results,$sections,$devices,$selClass,$lastRunSid,false):[];
+$lastRunSec=null;foreach($sections as $_s)if($_s["id"]==$lastRunSid)$lastRunSec=$_s;
 // Cars that started the current stage but have no finish time yet (live on stage).
 // Marshal-app stages are matched by their link to this event's stage; an unlinked
 // marshal stage with the same code counts only for starts on the event's dates.
@@ -522,14 +556,14 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
 <table class="rt">
 <thead><tr><th scope="col">Pos</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th><th scope="col">Pen</th><th scope="col">Total</th><th scope="col">Diff</th></tr></thead>
 <tbody>
-<?php $ol=null;$op=0;foreach($oRows as $r):if(!empty($r["out"]))continue;$op++;if($op===1)$ol=$r["grand_total"];$df2=$op>1?$r["grand_total"]-$ol:null;?>
+<?php $ol=null;$op=0;foreach($oRows as $r):if(!empty($r["out"]))continue;$_inc=!empty($r["missing"]);if(!$_inc){$op++;if($op===1)$ol=$r["grand_total"];$df2=$op>1?$r["grand_total"]-$ol:null;}else{$df2=null;}?>
 <tr>
-<td><div class="pn <?=$op===1?"p1":""?>"><?=$op?></div></td>
+<td><div class="pn <?=!$_inc&&$op===1?"p1":""?>"><?=$_inc?"&ndash;":$op?></div></td>
 <td><div class="dc"><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span><div class="di"><div class="dn"><?=flagForDriver($r)?><?=htmlspecialchars($r["driver_name"])?><?php if(!empty($r["co_driver"])):?><span class="co"> / <?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></div><?php if(!empty($r["team_name"])):?><div class="tsm"><?=htmlspecialchars($r["team_name"]??"")?></div><?php endif;?></div></div></td>
 <td><span class="cls cls-<?=htmlspecialchars($r["class"]??"NRC")?>"><?=htmlspecialchars(classLabel($r["class"]))?></span></td>
 <td style="font-size:12px;font-weight:600"><?=carLogoHtml($r["car_model"]??$r["vehicle_name"]??"")?><?=htmlspecialchars($r["car_model"]??"")?></td>
 <td><?=$r["penalty"]>0?"<span class='pen'>+".intval($r["penalty"])."s</span>":"<span style='color:var(--text3)'>&mdash;</span>"?></td>
-<td><div class="tv <?=$op===1?"b":""?>"><?=fmtT($r["grand_total"])?></div></td>
+<td><div class="tv <?=!$_inc&&$op===1?"b":""?>"><?=fmtT($r["grand_total"])?></div><?php if($_inc):?><div class="spd" style="color:#D7263D">No time: <?=htmlspecialchars(implode(", ",$r["missing"]))?></div><?php endif;?></td>
 <td class="dv"><?=$df2?fmtD($df2):""?></td>
 </tr>
 <?php endforeach;?>
@@ -540,21 +574,21 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
 </div>
 <?php else:?>
 <div class="rp">
-<div class="ph"><div class="pt">Result All SS &mdash; <?=htmlspecialchars($event["event_name"])?></div></div>
-<?php if(empty($oRows)):?><div class="nr">No standings yet</div>
+<div class="ph"><div class="pt">Result All SS &mdash; <?=htmlspecialchars($event["event_name"])?><?php if($lastRunSec):?> &nbsp;(after <?=htmlspecialchars($lastRunSec["section_code"])?>)<?php endif;?></div></div>
+<?php if(empty($oRowsAll)):?><div class="nr">No standings yet</div>
 <?php else:?>
 <div class="tw wide">
 <table class="rt">
 <thead><tr><th scope="col">Pos</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th><th scope="col">Penalties</th><th scope="col">Total</th><th scope="col">Diff</th></tr></thead>
 <tbody>
-<?php $ol2=null;$op2=0;foreach($oRows as $r):if(!empty($r["out"]))continue;$op2++;if($op2===1)$ol2=$r["grand_total"];$df3=$op2>1?$r["grand_total"]-$ol2:null;?>
+<?php $ol2=null;$op2=0;foreach($oRowsAll as $r):if(!empty($r["out"]))continue;$_inc=!empty($r["missing"]);if(!$_inc){$op2++;if($op2===1)$ol2=$r["grand_total"];$df3=$op2>1?$r["grand_total"]-$ol2:null;}else{$df3=null;}?>
 <tr>
-<td><div class="pn <?=$op2===1?"p1":""?>"><?=$op2?></div></td>
+<td><div class="pn <?=!$_inc&&$op2===1?"p1":""?>"><?=$_inc?"&ndash;":$op2?></div></td>
 <td><div class="dc"><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span><div class="di"><div class="dn"><?=flagForDriver($r)?><?=htmlspecialchars($r["driver_name"])?><?php if(!empty($r["co_driver"])):?><span class="co"> / <?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></div><?php if(!empty($r["team_name"])):?><div class="tsm"><?=htmlspecialchars($r["team_name"]??"")?></div><?php endif;?></div></div></td>
 <td><span class="cls cls-<?=htmlspecialchars($r["class"]??"NRC")?>"><?=htmlspecialchars(classLabel($r["class"]))?></span></td>
 <td style="font-size:12px;font-weight:600"><?=carLogoHtml($r["car_model"]??$r["vehicle_name"]??"")?><?=htmlspecialchars($r["car_model"]??"")?></td>
 <td><?=$r["penalty"]>0?"<span class='pen'>+".intval($r["penalty"])."s</span>":"<span style='color:var(--text3)'>&mdash;</span>"?></td>
-<td><div class="tv <?=$op2===1?"b":""?>"><?=fmtT($r["grand_total"])?></div></td>
+<td><div class="tv <?=!$_inc&&$op2===1?"b":""?>"><?=fmtT($r["grand_total"])?></div><?php if($_inc):?><div class="spd" style="color:#D7263D">No time: <?=htmlspecialchars(implode(", ",$r["missing"]))?></div><?php endif;?></td>
 <td class="dv"><?=$df3?fmtD($df3):""?></td>
 </tr>
 <?php endforeach;?>
