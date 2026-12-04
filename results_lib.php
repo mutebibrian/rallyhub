@@ -119,7 +119,136 @@ function rh_results_load(PDO $pdo, int $eventId): array {
             }
         }
     }
-    return [$sections, $devices, $results];
+    $orphans = rh_apply_penalties($pdo, $eventId, $sections, $devices, $results);
+    return [$sections, $devices, $results, $orphans];
+}
+
+// ── Penalties (2026 FMU National Competition Rules) ─────────────────────────
+
+/** Penalty catalogue: key => [label, NCR article, how it is worked out]. */
+function rh_penalty_rules(): array {
+    return [
+        'tc_late'     => ['label' => 'Late at time control',            'art' => 'Art. 44.2.10 a)', 'unit' => 'minutes late',  'per' => 10,  'help' => '10 s per minute or part of a minute late'],
+        'tc_early'    => ['label' => 'Early at time control',           'art' => 'Art. 44.2.10 b)', 'unit' => 'minutes early', 'per' => 60,  'help' => '1 min per minute or part of a minute early'],
+        'max_late'    => ['label' => 'Maximum lateness exceeded',       'art' => 'Art. 45.1',       'fixed' => 300,                       'help' => 'Retired; penalty = 30 min lateness (5 min). Restart under Art. 54'],
+        'start_delay' => ['label' => 'Stage start delayed by crew',     'art' => 'Art. 48.4.1',     'unit' => 'minutes late',  'per' => 60,  'help' => '1 min per minute or part of a minute'],
+        'false_start' => ['label' => 'False start',                     'art' => 'Art. 48.6',       'offence' => [1 => 10, 2 => 60, 3 => 180], 'help' => '1st 10 s, 2nd 1 min, 3rd 3 min; more: Stewards'],
+        'speeding'    => ['label' => 'Speeding (competition)',          'art' => 'Art. 34.3.4',     'unit' => 'km/h over',     'offence_per' => [1 => 60, 2 => 120, 3 => 180], 'help' => '1st 1 min, 2nd 2 min, 3rd 3 min per km/h over; 4th: disqualification'],
+        'route_dev'   => ['label' => 'Off route on liaison section',    'art' => 'Art. 53.6.1',     'fixed' => 300,                       'help' => '5 min (more than 10 m off the route)'],
+        'shortcut'    => ['label' => 'Shortcut / deviation on a stage', 'art' => 'Art. 53.6.2 b)',  'unit' => 'incidents',     'per' => 600, 'help' => '10 min per incident'],
+        'engine'      => ['label' => 'Engine replacement',              'art' => 'Art. 16.1.1',     'fixed' => 900,                       'help' => '15 min'],
+        'restart_ss'  => ['label' => 'Restart after retirement (stage)',         'art' => 'Art. 54.2', 'fixed' => 600, 'restart' => true, 'help' => 'Stage time = fastest time of the category on this stage + 10 min'],
+        'restart_sss' => ['label' => 'Restart after retirement (super special)', 'art' => 'Art. 54.2', 'fixed' => 300, 'restart' => true, 'help' => 'Stage time = fastest time of the category on this stage + 5 min'],
+        'stewards'    => ['label' => "Stewards' / Clerk of Course decision", 'art' => '',           'free' => true,                       'help' => 'Enter the time given in the decision'],
+        'retired'     => ['label' => 'Retired (DNF) on this stage',      'art' => 'Art. 45 / 54',    'status' => 'dnf',                    'help' => 'Car is out from this stage on, unless it restarts (Art. 54)'],
+        'dsq'         => ['label' => 'Disqualified',                     'art' => 'Art. 34.3.4 / Stewards', 'status' => 'dsq',             'help' => "Stewards' decision; car is out from this stage on"],
+    ];
+}
+
+/** Category for Art. 54.2.2 (fastest time of the 4WD, 2WD or CRC category). */
+function rh_penalty_category(?string $class): string {
+    $c = strtoupper((string)$class);
+    if (strpos($c, 'CRC') === 0) return 'CRC';
+    return strpos($c, '2WD') !== false ? '2WD' : '4WD';
+}
+
+function rh_penalty_schema(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $pdo->exec("CREATE TABLE IF NOT EXISTS rally_penalties (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        event_id INT NOT NULL,
+        section_id INT NOT NULL,
+        car_number VARCHAR(10) NOT NULL,
+        rule VARCHAR(20) NOT NULL,
+        quantity DECIMAL(8,2) NULL,
+        seconds DECIMAL(8,1) NOT NULL,
+        reason VARCHAR(255) NOT NULL DEFAULT '',
+        decision_ref VARCHAR(60) NOT NULL DEFAULT '',
+        entered_by VARCHAR(60) NOT NULL DEFAULT '',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        voided_at DATETIME NULL,
+        voided_by VARCHAR(60) NULL,
+        KEY idx_ev (event_id, section_id, car_number)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $done = true;
+}
+
+/**
+ * Adds the event's penalties (rally_penalties) to $results, in place:
+ *  - time penalties are added to the car's penalty on that stage (penalty_items
+ *    lists them for the sheets);
+ *  - a restart (Art. 54.2) gives the car the fastest stage time of its category
+ *    on that stage, classified, plus 10 min (5 min on a super special).
+ * Returns the penalties that could not be applied (car has no result on that stage).
+ */
+function rh_apply_penalties(PDO $pdo, int $eventId, array $sections, array $devices, array &$results): array {
+    try { rh_penalty_schema($pdo); } catch (Throwable $e) { return []; }
+    $q = $pdo->prepare("SELECT * FROM rally_penalties WHERE event_id = ? AND voided_at IS NULL ORDER BY id");
+    $q->execute([$eventId]);
+    $pens = $q->fetchAll(PDO::FETCH_ASSOC);
+    if (!$pens) return [];
+    $rules = rh_penalty_rules();
+    $secIds = array_map('intval', array_column($sections, 'id'));
+    $devByCar = [];
+    foreach ($devices as $d) { $n = (string)$d['car_number']; if ($n !== '' && !isset($devByCar[$n])) $devByCar[$n] = $d; }
+    $find = function (int $sid, string $car) use (&$results) {
+        foreach ($results[$sid] ?? [] as $k => $r) if ((string)($r['car_number'] ?? '') === $car) return $k;
+        return null;
+    };
+    // Fastest classified stage time per stage and category, before any restart is applied
+    $fastest = [];
+    foreach ($results as $sid => $rows) foreach ($rows as $r) {
+        if (($r['status'] ?? '') !== 'classified' || $r['time_seconds'] === null) continue;
+        $cat = rh_penalty_category($r['class'] ?? '');
+        $t = (float)$r['time_seconds'];
+        if (!isset($fastest[$sid][$cat]) || $t < $fastest[$sid][$cat]) $fastest[$sid][$cat] = $t;
+    }
+    $orphans = [];
+    foreach ($pens as $p) {
+        $sid = (int)$p['section_id']; $car = (string)$p['car_number'];
+        if (!in_array($sid, $secIds, true)) continue;
+        $rule = $rules[$p['rule']] ?? null;
+        $item = ['id' => (int)$p['id'], 'rule' => $p['rule'], 'label' => $rule['label'] ?? $p['rule'], 'art' => $rule['art'] ?? '',
+                 'seconds' => (float)$p['seconds'], 'reason' => $p['reason'], 'decision_ref' => $p['decision_ref']];
+        $k = $find($sid, $car);
+        if (!empty($rule['status'])) {
+            if ($k === null) {
+                $d = $devByCar[$car] ?? [];
+                $k = 'pen_' . $car;
+                $results[$sid][$k] = $d + ['car_number' => $car, 'driver_name' => 'Car ' . $car, 'device_id' => $k,
+                                           'time_seconds' => null, 'penalty_seconds' => 0, 'section_id' => $sid];
+            }
+            $results[$sid][$k]['status'] = $rule['status'];
+            $results[$sid][$k]['penalty_items'][] = $item;
+            continue;
+        }
+        if (!empty($rule['restart'])) {
+            $d = $devByCar[$car] ?? null;
+            $row = $k !== null ? $results[$sid][$k] : null;
+            $cat = rh_penalty_category($row['class'] ?? ($d['class'] ?? ''));
+            $base = $fastest[$sid][$cat] ?? ($fastest[$sid] ? min($fastest[$sid]) : null);
+            if ($base === null) { $orphans[] = $p + ['why' => 'no classified time on this stage to base the restart time on']; continue; }
+            if ($row === null) {
+                $row = ($d ?: []) + ['car_number' => $car, 'driver_name' => 'Car ' . $car, 'device_id' => 'pen_' . $car];
+                $k = 'pen_' . $car;
+            }
+            $row['section_id'] = $sid;
+            $row['status'] = 'classified';
+            $row['time_seconds'] = $base;
+            $row['penalty_seconds'] = (float)($row['penalty_seconds'] ?? 0) + (float)$p['seconds'];
+            $row['time_source'] = 'restart';
+            $row['restart'] = true;
+            $item['note'] = 'stage time = fastest ' . $cat . ' time';
+            $row['penalty_items'][] = $item;
+            $results[$sid][$k] = $row;
+            continue;
+        }
+        if ($k === null) { $orphans[] = $p + ['why' => 'car has no result on this stage']; continue; }
+        $results[$sid][$k]['penalty_seconds'] = (float)($results[$sid][$k]['penalty_seconds'] ?? 0) + (float)$p['seconds'];
+        $results[$sid][$k]['penalty_items'][] = $item;
+    }
+    return $orphans;
 }
 
 /**
@@ -131,6 +260,11 @@ function rh_results_load(PDO $pdo, int $eventId): array {
  * missing stage time is listed after them ("missing SSx") instead of looking
  * faster than everyone else. DNF / DNS / DSQ on any stage = out.
  */
+/** Super special stage: code SSS… or "super special" in the name. */
+function rh_is_super_special(array $s): bool {
+    return stripos((string)($s["section_code"]??""),"SSS")===0 || stripos((string)($s["section_name"]??""),"super special")!==false;
+}
+
 function overallRows($results,$sections,$devices,$cls,$selSid=0,$requireCurrent=true){
     $secsToUse=[];foreach($sections as $s){$secsToUse[]=$s;if($selSid&&$s["id"]==$selSid)break;}
     // Results by stage and car number
@@ -151,17 +285,31 @@ function overallRows($results,$sections,$devices,$cls,$selSid=0,$requireCurrent=
         if($cls&&$cls!=="All"&&($d["class"]??"")!==$cls)continue;
         if(strpos($d["class"]??"","CRC")===0)continue;
         if($selSid&&$requireCurrent){$cur=$byCar[$selSid][$n]??null;if(!$cur||in_array($cur["status"],["dnf","dns","dsq"]))continue;}
-        $tot=0;$pen=0;$st=0;$out=false;$missing=[];
+        $tot=0;$pen=0;$st=0;$out=false;$missing=[];$times=[];$items=[];$outStatus="";$outAt="";
         foreach($secsToUse as $s){
             $r=$byCar[$s["id"]][$n]??null;
             if(!$r||$r["status"]!=="classified"&&!in_array($r["status"],["dnf","dns","dsq"])||($r["status"]==="classified"&&$r["time_seconds"]===null)){$missing[]=$s["section_code"];continue;}
-            if(in_array($r["status"],["dnf","dns","dsq"])){$out=true;break;}
+            foreach($r["penalty_items"]??[] as $it)$items[]=$it+["section_code"=>$s["section_code"]];
+            if(in_array($r["status"],["dnf","dns","dsq"])){$out=true;$outStatus=$r["status"];$outAt=$s["section_code"];break;}
             $st++;$tot+=(float)$r["time_seconds"];$pen+=(float)$r["penalty_seconds"];
+            $times[$s["id"]]=["time"=>(float)$r["time_seconds"],"penalty"=>(float)$r["penalty_seconds"]];
         }
         $t[]=array_merge($d,["car_number"=>$n,"total"=>$tot,"penalty"=>$pen,"grand_total"=>$tot+$pen,"stages"=>$st,
-                             "missing"=>$missing,"out"=>$out||($st===0)]);
+                             "missing"=>$missing,"out"=>$out||($st===0),"out_status"=>$outStatus,"out_at"=>$outAt,
+                             "stage_times"=>$times,"penalty_items"=>$items]);
     }
+    // Dead heat (NCR Art. 64.3): best time on the first stage that is not a super special, then the 2nd, ...
+    $tieStages=[];foreach($secsToUse as $s)if(!rh_is_super_special($s))$tieStages[]=$s["id"];
+    $tie=function($a,$b)use($tieStages){
+        foreach($tieStages as $sid){
+            $x=$a["stage_times"][$sid]["time"]??null;$y=$b["stage_times"][$sid]["time"]??null;
+            if($x===null||$y===null)continue;
+            if(abs($x-$y)>0.0001)return $x<=>$y;
+        }
+        return 0;
+    };
     // Complete cars first (by total), then cars with missing stage times (most stages first), out at the end
-    usort($t,fn($a,$b)=>$a["out"]<=>$b["out"]?:(count($a["missing"])>0)<=>(count($b["missing"])>0)?:$b["stages"]<=>$a["stages"]?:$a["grand_total"]<=>$b["grand_total"]);
+    usort($t,fn($a,$b)=>$a["out"]<=>$b["out"]?:(count($a["missing"])>0)<=>(count($b["missing"])>0)?:$b["stages"]<=>$a["stages"]
+        ?:(abs($a["grand_total"]-$b["grand_total"])<0.0001?$tie($a,$b):$a["grand_total"]<=>$b["grand_total"]));
     return $t;
 }
