@@ -2165,18 +2165,9 @@ function updateCarMarker(devId, lat, lng, speed, carNum, driverNm, angle, state)
 }
 
 function updateLeaderboard(sections) {
-    const rallyRunning = true;
-    if (rallyRunning) {
-        const active = [...sections].filter(s => s.fastest_time && s.fastest_time > 0).sort((a, b) => a.fastest_time - b.fastest_time);
-        if (!active.length) { $('#leaderboard').html('<div style="color:var(--mist);text-align:center;padding:20px 0;">Stage in progress...</div>'); return; }
-        const lbPos = ['p1','p2','p3'];
-        let html = '<div style="font-size:10px;text-transform:uppercase;color:var(--mist);margin-bottom:6px;">Current Stage Results</div>';
-        active.slice(0,8).forEach((s,i) => { const pc=lbPos[i]||''; html += `<div class="lb-row"><div class="lb-pos ${pc}">${i+1}</div><div><div class="lb-name">${escapeHtml(s.section_name)}</div><div class="lb-sub">${escapeHtml(s.fastest_driver||'')} - ${s.distance_km}km</div></div><div class="lb-time">${formatTime(s.fastest_time)}</div></div>`; });
-        $('#leaderboard').html(html);
-    } else {
-        let url = '?ajax=overall'; if (currentEventId && parseInt(currentEventId)!==0) url+='&event_id='+currentEventId;
-        $.getJSON(url,function(data){ if(!data.success||!data.classification||!data.classification.length){$('#leaderboard').html('<div style="color:var(--mist);text-align:center;padding:20px 0;">No overall results yet</div>');return;} const lbPos=['p1','p2','p3']; let html='<div style="font-size:10px;text-transform:uppercase;color:var(--mist);margin-bottom:6px;">Overall Results</div>'; data.classification.slice(0,10).forEach((r,i)=>{const pc=lbPos[i]||'';html+=`<div class="lb-row"><div class="lb-pos ${pc}">${i+1}</div><div><div class="lb-name">${escapeHtml(r.driver_name||r.vehicle_name||'Car '+r.car_number)}</div><div class="lb-sub">Car #${escapeHtml(r.car_number||'')} - ${r.stages_completed||0} stages</div></div><div class="lb-time">${formatTime(r.total_time)}</div></div>`;});$('#leaderboard').html(html);}).fail(function(){$('#leaderboard').html('<div style="color:var(--mist);text-align:center;padding:20px 0;">Could not load results</div>');});
-    }
+    // The Stage Leaderboard panel is filled by the overall leaderboard below
+    // (loadMarshalLeaderboard); just refresh it with the live data cycle.
+    if (window.refreshOverallLeaderboard) window.refreshOverallLeaderboard();
 }
 
 function escapeHtml(text) { if (!text) return ''; return $('<div>').text(text).html(); }
@@ -2210,7 +2201,6 @@ function fetchAndUpdate() {
                 updateLeaderboard(response.sections);
             } else {
                 clearSections();
-                $('#leaderboard').html('<p class="text-muted text-center my-3">No stages available for this event</p>');
             }
             
             const vehicles = response.vehicles || [];
@@ -3269,116 +3259,81 @@ function switchSpTab(tab) {
 </script>
 
 <script>
-// Marshal Stage Leaderboard (right sidebar)
+// Stage Leaderboard (right sidebar): overall standings after the latest stage
+// with times (all stages added up, same calculation as the public results page),
+// with a switch to that stage's own times.
 (function(){
+  var state = { eventId: null, sectionId: 0, mode: 'overall', busy: false };
+  function esc(t){ var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
 
-  function fmtTime(secs) {
-    if (!secs) return "--:--";
-    var s = parseFloat(secs);
-    var m = Math.floor(s / 60);
-    var sec = (s - m * 60).toFixed(2);
-    return m + ":" + (sec < 10 ? "0" : "") + sec;
+  function render(d){
+    var lb = document.getElementById('leaderboard'); if (!lb) return;
+    var stages = d.stages || [];
+    if (!stages.length) { lb.innerHTML = '<div style="color:var(--mist);text-align:center;padding:20px 0">No stage times yet</div>'; return; }
+    var latest = stages[stages.length - 1].id;
+    var cur = stages.filter(function(s){ return s.id === d.section_id; })[0] || stages[stages.length - 1];
+    var h = '<div style="display:flex;gap:6px;margin-bottom:8px">';
+    h += '<select id="lb-stage-sel" style="flex:1;min-width:0;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px">';
+    stages.forEach(function(s){ h += '<option value="' + s.id + '"' + (s.id === cur.id ? ' selected' : '') + '>' + esc(s.section_code) + ' ' + esc(s.section_name) + (s.id === latest ? ' (latest)' : '') + '</option>'; });
+    h += '</select></div>';
+    h += '<div style="display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:8px;font-size:11px;font-weight:700">';
+    ['overall','stage'].forEach(function(m){
+      var on = state.mode === m;
+      h += '<button type="button" data-lbmode="' + m + '" style="flex:1;border:0;padding:6px 4px;cursor:pointer;background:' + (on ? 'var(--rally-orange)' : 'transparent') + ';color:' + (on ? '#fff' : 'var(--text)') + '">'
+         + (m === 'overall' ? 'Overall after ' + esc(cur.section_code) : esc(cur.section_code) + ' times') + '</button>';
+    });
+    h += '</div>';
+    var rows = state.mode === 'overall' ? (d.overall || []) : (d.stage || []);
+    if (!rows.length) { h += '<div style="color:var(--mist);text-align:center;padding:16px">No results yet</div>'; lb.innerHTML = h; wire(); return; }
+    h += '<div style="overflow-y:auto;max-height:320px"><table style="width:100%;border-collapse:collapse;font-size:11px">';
+    h += '<thead><tr style="background:var(--surface-alt,#f5f5f5)"><th style="padding:5px 4px;text-align:left">#</th><th style="padding:5px 4px;text-align:left">Car</th><th style="padding:5px 4px;text-align:left">Driver</th><th style="padding:5px 4px;text-align:right">' + (state.mode === 'overall' ? 'Total' : 'Time') + '</th><th style="padding:5px 4px;text-align:right">Gap</th></tr></thead><tbody>';
+    rows.forEach(function(r){
+      var ranked = r.pos != null, col = ranked ? 'var(--rally-orange)' : '#ef5350';
+      h += '<tr style="border-bottom:1px solid var(--border)">';
+      h += '<td style="padding:4px;font-weight:800;color:' + (r.pos === 1 ? '#D4A017' : 'var(--rally-orange)') + '">' + (ranked ? r.pos : '&ndash;') + '</td>';
+      h += '<td style="padding:4px;font-weight:700">' + esc(r.car_number) + '</td>';
+      h += '<td style="padding:4px">' + esc(r.driver_name) + (r.class ? '<div style="color:var(--mist);font-size:10px">' + esc(r.class) + '</div>' : '')
+         + (state.mode === 'overall' && r.missing && r.missing.length ? '<div style="color:#ef5350;font-size:10px">No time: ' + esc(r.missing.join(', ')) + '</div>' : '') + '</td>';
+      h += '<td style="padding:4px;text-align:right;font-weight:700;font-family:monospace;color:' + col + '">' + esc(state.mode === 'overall' ? r.total_str : r.time_str)
+         + (r.penalty > 0 ? '<div style="color:#ef5350;font-size:10px">+' + r.penalty + 's pen</div>' : '') + '</td>';
+      h += '<td style="padding:4px;text-align:right;color:var(--mist);font-family:monospace">' + esc(r.gap_str) + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+    if (state.mode === 'overall') h += '<div style="color:var(--mist);font-size:10px;margin-top:6px">Sum of all stages up to ' + esc(cur.section_code) + ', penalties included.</div>';
+    lb.innerHTML = h; wire();
   }
-
-  function renderLeaderboard(sectionId) {
-    var lb = document.getElementById("leaderboard");
-    if (!lb || !sectionId) return;
-    lb.innerHTML = '<div style="color:var(--mist);text-align:center;padding:16px">Loading...</div>';
-    fetch("/get_stage_leaderboard.php?action=leaderboard&section_id=" + sectionId)
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        var rows = d.results || [];
-        var html = '<select id="lb-stage-sel" style="width:100%;margin-bottom:8px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;">';
-        // re-use existing options (preserve select)
-        var existingSel = document.getElementById("lb-stage-sel");
-        var existingOpts = existingSel ? existingSel.innerHTML : "";
-        html = '<select id="lb-stage-sel" style="width:100%;margin-bottom:8px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;">' + existingOpts + '</select>';
-        if (!rows.length) {
-          lb.innerHTML = html + '<div style="color:var(--mist);text-align:center;padding:16px">No results for this stage</div>';
-          rewireSel(sectionId);
-          return;
-        }
-        html += '<div style="overflow-y:auto;max-height:280px;">';
-        html += '<table style="width:100%;border-collapse:collapse;font-size:11px;">';
-        html += '<thead><tr style="background:var(--surface-alt,#f5f5f5);">';
-        html += '<th style="padding:5px 4px;text-align:left">#</th>';
-        html += '<th style="padding:5px 4px;text-align:left">Car</th>';
-        html += '<th style="padding:5px 4px;text-align:left">Driver</th>';
-        html += '<th style="padding:5px 4px;text-align:left">Class</th>';
-        html += '<th style="padding:5px 4px;text-align:right">Time</th>';
-        html += '<th style="padding:5px 4px;text-align:right">Gap</th>';
-        html += '</tr></thead><tbody>';
-        rows.forEach(function(r){
-          var dnf = r.is_dnf ? 'style="color:#ef5350"' : "";
-          html += "<tr>";
-          html += '<td style="padding:4px;font-weight:700;color:var(--rally-orange)">' + (r.is_dnf ? "-" : r.pos) + '</td>';
-          html += '<td style="padding:4px;font-weight:600">' + r.car_number + '</td>';
-          html += '<td style="padding:4px;' + (r.is_dnf ? 'color:#ef5350' : '') + '">' + r.driver_name;
-          if (r.co_driver_name) html += '<br><span style="color:var(--mist);font-size:10px">' + r.co_driver_name + '</span>';
-          html += '</td>';
-          html += '<td style="padding:4px;font-size:10px;color:var(--mist)">' + r.class_cat + '</td>';
-          html += '<td style="padding:4px;text-align:right;font-weight:600;font-family:monospace;' + (r.is_dnf ? 'color:#ef5350' : 'color:var(--rally-orange)') + '">' + r.time_str + '</td>';
-          html += '<td style="padding:4px;text-align:right;color:var(--mist)">' + r.gap_str + '</td>';
-          html += "</tr>";
-        });
-        html += '</tbody></table></div>';
-        lb.innerHTML = html;
-        rewireSel(sectionId);
-      })
-      .catch(function(){ lb.innerHTML = '<div style="color:#ef5350;text-align:center;padding:16px">Error loading results</div>'; });
+  function wire(){
+    var sel = document.getElementById('lb-stage-sel');
+    if (sel) sel.onchange = function(){ state.sectionId = parseInt(this.value, 10); load(); };
+    document.querySelectorAll('#leaderboard [data-lbmode]').forEach(function(b){ b.onclick = function(){ state.mode = this.dataset.lbmode; render(state.last); }; });
   }
-
-  function rewireSel(activeSectionId) {
-    var sel = document.getElementById("lb-stage-sel");
-    if (!sel) return;
-    if (activeSectionId) {
-      Array.from(sel.options).forEach(function(o){ if (o.value == activeSectionId) o.selected = true; });
-    }
-    sel.onchange = function(){ renderLeaderboard(this.value); };
+  function load(){
+    if (!state.eventId || state.busy) return;
+    state.busy = true;
+    // follow the latest stage unless a stage was picked by hand
+    fetch('get_stage_leaderboard.php?action=overall&event_id=' + encodeURIComponent(state.eventId) + (state.sectionId ? '&section_id=' + state.sectionId : ''), { cache: 'no-store' })
+      .then(function(r){ if (!r.ok) throw r; return r.json(); })
+      .then(function(d){ state.last = d; render(d); })
+      .catch(function(){ var lb = document.getElementById('leaderboard'); if (lb && !state.last) lb.innerHTML = '<div style="color:#ef5350;text-align:center;padding:16px">Could not load results</div>'; })
+      .then(function(){ state.busy = false; });
   }
-
-  window.loadMarshalLeaderboard = function(eventId) {
-    var lb = document.getElementById("leaderboard");
-    if (!lb) return;
-    if (!eventId) {
-      lb.innerHTML = '<div style="color:var(--mist);text-align:center;padding:20px 0">Select an event</div>';
-      return;
-    }
-    lb.innerHTML = '<div style="color:var(--mist);text-align:center;padding:16px">Loading stages...</div>';
-    fetch("/get_stage_leaderboard.php?action=sections&event_id=" + eventId)
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        var secs = d.sections || [];
-        if (!secs.length) {
-          lb.innerHTML = '<div style="color:var(--mist);text-align:center;padding:16px">No marshal results yet</div>';
-          return;
-        }
-        var html = '<select id="lb-stage-sel" style="width:100%;margin-bottom:8px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;">';
-        html += '<option value="">-- Select Stage --</option>';
-        secs.forEach(function(s){
-          html += '<option value="' + s.id + '">' + s.section_code + ' - ' + s.section_name + ' (' + s.result_count + ' cars)</option>';
-        });
-        html += '</select>';
-        html += '<div style="color:var(--mist);text-align:center;font-size:11px;padding:12px">Select a stage above</div>';
-        lb.innerHTML = html;
-        rewireSel(null);
-        // Auto-load first stage
-        renderLeaderboard(secs[0].id);
-      })
-      .catch(function(){
-        lb.innerHTML = '<div style="color:#ef5350;text-align:center;padding:16px">Error loading stages</div>';
-      });
+  window.loadMarshalLeaderboard = function(eventId){
+    state.eventId = eventId; state.sectionId = 0; state.last = null;
+    var lb = document.getElementById('leaderboard');
+    if (!eventId || eventId === '0') { if (lb) lb.innerHTML = '<div style="color:var(--mist);text-align:center;padding:20px 0">Select an event</div>'; return; }
+    if (lb) lb.innerHTML = '<div style="color:var(--mist);text-align:center;padding:16px">Loading results...</div>';
+    load();
   };
-
-  // Hook into event selector
-  document.addEventListener("DOMContentLoaded", function(){
-    var evSel = document.getElementById("eventSelector");
+  var lastRefresh = 0;
+  window.refreshOverallLeaderboard = function(){ if (Date.now() - lastRefresh > 8000) { lastRefresh = Date.now(); load(); } };
+  setInterval(load, 15000);
+  document.addEventListener('DOMContentLoaded', function(){
+    var evSel = document.getElementById('eventSelector');
     if (evSel) {
-      evSel.addEventListener("change", function(){ window.loadMarshalLeaderboard(this.value); });
+      evSel.addEventListener('change', function(){ window.loadMarshalLeaderboard(this.value); });
       setTimeout(function(){ window.loadMarshalLeaderboard(evSel.value); }, 800);
     }
   });
-
 })();
 // End Marshal Stage Leaderboard
 </script>

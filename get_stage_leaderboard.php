@@ -38,6 +38,53 @@ if ($action === 'sections') {
     exit;
 }
 
+// Overall standings after a stage + that stage's times, from the same
+// calculation as the public results page (results_lib.php).
+//   ?action=overall&event_id=14               latest stage with times
+//   ?action=overall&event_id=14&section_id=141 after that stage (rally_sections id)
+if ($action === 'overall' && $event_id) {
+    require_once __DIR__ . '/results_lib.php';
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    [$sections, $devices, $results] = rh_results_load($pdo, $event_id);
+    $done = [];   // stages with at least one classified time, in running order
+    foreach ($sections as $s) {
+        $n = 0;
+        foreach ($results[$s['id']] ?? [] as $r) if (($r['status'] ?? '') === 'classified') $n++;
+        if ($n) $done[] = ['id' => (int)$s['id'], 'section_code' => $s['section_code'], 'section_name' => $s['section_name'], 'cars' => $n];
+    }
+    $sel = 0;
+    foreach ($done as $d) if ($d['id'] === $section_id) $sel = $section_id;
+    if (!$sel && $done) $sel = end($done)['id'];
+    $out = ['success' => true, 'stages' => $done, 'section_id' => $sel, 'overall' => [], 'stage' => []];
+    if ($sel) {
+        $fmt = function ($t) { if ($t === null) return ''; $t = (float)$t; $h = intdiv((int)$t, 3600); $m = intdiv((int)$t % 3600, 60);
+                               $x = $t - $h * 3600 - $m * 60; return ($h ? $h . ':' . str_pad((string)$m, 2, '0', STR_PAD_LEFT) : $m) . ':' . str_pad(number_format($x, 1), 4, '0', STR_PAD_LEFT); };
+        $lead = null; $pos = 0;
+        foreach (overallRows($results, $sections, $devices, 'All', $sel) as $r) {
+            if (!empty($r['out'])) continue;
+            $inc = !empty($r['missing']);
+            if (!$inc) { $pos++; if ($lead === null) $lead = $r['grand_total']; }
+            $out['overall'][] = ['pos' => $inc ? null : $pos, 'car_number' => $r['car_number'], 'driver_name' => $r['driver_name'] ?? ('Car ' . $r['car_number']),
+                'co_driver' => $r['co_driver'] ?? '', 'class' => $r['class'] ?? '', 'total' => round($r['grand_total'], 2), 'total_str' => $fmt($r['grand_total']),
+                'penalty' => (int)$r['penalty'], 'gap_str' => (!$inc && $pos > 1) ? '+' . $fmt($r['grand_total'] - $lead) : '',
+                'stages' => $r['stages'], 'missing' => $r['missing']];
+        }
+        $lead = null; $pos = 0;
+        $rows = array_values($results[$sel] ?? []);
+        usort($rows, fn($a, $b) => ($a['status'] !== 'classified') <=> ($b['status'] !== 'classified')
+                                  ?: ($a['time_seconds'] + $a['penalty_seconds']) <=> ($b['time_seconds'] + $b['penalty_seconds']));
+        foreach ($rows as $r) {
+            $ok = $r['status'] === 'classified' && $r['time_seconds'] !== null;
+            $t = $ok ? $r['time_seconds'] + $r['penalty_seconds'] : null;
+            if ($ok) { $pos++; if ($lead === null) $lead = $t; }
+            $out['stage'][] = ['pos' => $ok ? $pos : null, 'car_number' => $r['car_number'], 'driver_name' => $r['driver_name'] ?? '', 'class' => $r['class'] ?? '',
+                'time_str' => $ok ? $fmt($t) : strtoupper((string)$r['status']), 'gap_str' => ($ok && $pos > 1) ? '+' . $fmt($t - $lead) : '', 'penalty' => (int)$r['penalty_seconds']];
+        }
+    }
+    echo json_encode($out);
+    exit;
+}
+
 // Return leaderboard for a section
 if ($action === 'leaderboard' && $section_id) {
     $sql = "
