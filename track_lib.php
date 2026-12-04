@@ -73,7 +73,7 @@ function trk_devices(PDO $pdo, string $car): array {
 function trk_position(PDO $pdo, array $devs): ?array {
     if (!$devs) return null;
     $in = implode(',', $devs);
-    $r = $pdo->query("SELECT device_id, latitude, longitude, speed, angle, updated_at,
+    $r = $pdo->query("SELECT device_id, latitude, longitude, speed, angle, satellites, updated_at,
                              TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS seconds_ago
                       FROM latest_gps WHERE device_id IN ($in) AND latitude <> 0 AND longitude <> 0
                       ORDER BY updated_at DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);

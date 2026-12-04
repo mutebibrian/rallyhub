@@ -7,8 +7,7 @@
  *   track.php?event=12     a specific event instead of the active one
  *
  * Shows the car on the map, the stages it has done (with times), the stage it is
- * on now and the next one. Public page: speed is shown only while the car is on a
- * competitive stage, never on road sections (FIA 2.3.3 / 2.3.5); no alerts, SOS or
+ * on now and the next one, with the car's live GPS speed. Public page: no alerts, SOS or
  * crew messages are exposed here.
  */
 require_once 'config/database.php';
@@ -79,8 +78,9 @@ if ($api !== '') {
                 $out['position'] = [
                     'lat' => (float)$pos['latitude'], 'lng' => (float)$pos['longitude'],
                     'angle' => (int)$pos['angle'], 'seconds_ago' => (int)$pos['seconds_ago'],
-                    // Public page: speed only on a competitive stage (FIA 2.3.3 / 2.3.5)
-                    'speed' => $onStage ? round((float)$pos['speed']) : null,
+                    // Live GPS speed (shown on stages and road sections, by the organiser's choice)
+                    'speed' => round((float)$pos['speed']),
+                    'sats'  => isset($pos['satellites']) ? (int)$pos['satellites'] : null,
                 ];
             }
             $out['stage_alert'] = trk_stage_alert($pdo, $prog, $pos);
@@ -385,7 +385,7 @@ body.rh-screen-shake #screen-track{animation:rhShake .45s ease-in-out 2}
         <circle cx="80" cy="80" r="6" fill="#fff"/>
         <text id="gVal" x="80" y="126" text-anchor="middle" font-family="JetBrains Mono,monospace" font-weight="700" font-size="22" fill="#fff">–</text>
       </svg>
-      <div class="g-note" id="gNote">km/h · on stages only</div>
+      <div class="g-note" id="gNote">km/h</div>
     </div>
     <div class="legend">
       <span><i style="background:var(--green)"></i>Done</span>
@@ -424,7 +424,7 @@ body.rh-screen-shake #screen-track{animation:rhShake .45s ease-in-out 2}
       <div class="label"><span>Stages</span><span id="stCount"></span></div>
       <div id="stList"></div>
     </div>
-    <div class="foot">Speed is shown only on competitive stages. Times are provisional until published by the organiser.</div>
+    <div class="foot">Speed comes from the car's GPS tracker. Times are provisional until published by the organiser.</div>
   </aside>
 </section>
 <div class="arm hidden" id="arm" role="dialog" aria-modal="true" aria-labelledby="armT">
@@ -494,7 +494,7 @@ function openCar(num, push){
   stopAlarm(); ackedKey = null; $('stopAlert').classList.add('hidden'); if (pulse) { pulse.setMap(null); pulse = null; }
   firstFix = true; lastData = null; progress = [];
   loadStages(); ensureMap(); poll();
-  clearInterval(pollTimer); pollTimer = setInterval(poll, 3000);
+  clearInterval(pollTimer); pollTimer = setInterval(poll, 2000);
   clearInterval(tickTimer); tickTimer = setInterval(tick, 1000);
   setTimeout(maybeArm, 400);
 }
@@ -546,7 +546,7 @@ function renderProgress(){
     $('nowTitle').textContent = !progress.length ? 'Stages not published yet' : (nxt ? (done ? 'Between stages' : 'Waiting to start') : (done ? 'All stages done' : 'Waiting to start'));
   }
   $('mElapsed').classList.toggle('hidden', !run);
-  $('mSpeed').classList.toggle('hidden', !run);
+  $('mSpeed').classList.remove('hidden');
   if (nxt) {
     const s = stageOf(nxt.key);
     $('nextCard').classList.remove('hidden');
@@ -655,7 +655,7 @@ function drawTCs(tcs){
       icon:{ path:google.maps.SymbolPath.CIRCLE, scale:5, fillColor:'#fff', fillOpacity:1, strokeColor:'#14161B', strokeWeight:2 } });
   });
 }
-// ── Speedometer (0–200 km/h over a 270° dial; speed is public on stages only) ──
+// ── Speedometer (0–200 km/h over a 270° dial), live from the GPS tracker ──
 const G_MAX = 200;
 (function buildTicks(){
   let h = '';
@@ -667,11 +667,11 @@ const G_MAX = 200;
   }
   $('gTicks').innerHTML = h;
 })();
-function renderGauge(speed){
+function renderGauge(speed, note){
   const on = speed != null, v = on ? Math.max(0, Math.min(G_MAX, +speed)) : 0;
   $('gauge').classList.toggle('off', !on);
   $('gVal').textContent = on ? Math.round(speed) : '–';
-  $('gNote').textContent = on ? 'km/h' : 'km/h · on stages only';
+  $('gNote').textContent = note || 'km/h';
   $('gNeedle').style.transform = `rotate(${-135 + 270 * v / G_MAX}deg)`;
   $('gArc').style.strokeDashoffset = 100 - 100 * v / G_MAX;
   $('gArc').style.stroke = v >= 150 ? '#D7263D' : v >= 100 ? '#F2A100' : '#D9831E';
@@ -680,8 +680,14 @@ renderGauge(null);
 function renderPosition(){
   if (!lastData) return;
   const pos = lastData.position;
-  $('vSpeed').textContent = pos && pos.speed != null ? pos.speed : '–';
-  renderGauge(pos && pos.speed != null && pos.seconds_ago <= 90 ? pos.speed : null);   // stale speed is not shown
+  const goodSpeed = pos && pos.speed != null && pos.seconds_ago <= 15 && !(pos.sats != null && pos.sats < 4);
+  $('vSpeed').textContent = goodSpeed ? pos.speed : '–';
+  // Only a fresh speed from a good GPS fix is shown: older than 15 s or fewer
+  // than 4 satellites and the GPS speed is not reliable.
+  if (!pos || pos.speed == null) renderGauge(null, 'km/h · no position yet');
+  else if (pos.seconds_ago > 15) renderGauge(null, 'km/h · no signal ' + ago(pos.seconds_ago));
+  else if (pos.sats != null && pos.sats < 4) renderGauge(null, 'km/h · weak GPS (' + pos.sats + ' sat)');
+  else renderGauge(pos.speed, 'km/h · ' + (pos.seconds_ago <= 2 ? 'live' : pos.seconds_ago + 's ago'));
   if (!pos || !map) return;
   const ll = { lat:pos.lat, lng:pos.lng }, n = current.car_number;
   const icon = rallyCarMapIcon(n, pos.angle || 0, rallyCarColour(n), 112);
