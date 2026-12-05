@@ -342,7 +342,8 @@ function overallRows($results,$sections,$devices,$cls,$selSid=0,$requireCurrent=
     foreach($cars as $n=>$d){
         $n=(string)$n;
         if($cls&&$cls!=="All"&&($d["class"]??"")!==$cls)continue;
-        if(strpos($d["class"]??"","CRC")===0)continue;
+        // CRC cars have their own classification: only in the overall when CRC is the class picked
+        if((strpos($d["class"]??"","CRC")===0)!==($cls&&strpos($cls,"CRC")===0))continue;
         if($selSid&&$requireCurrent){$cur=$byCar[$selSid][$n]??null;if(!$cur||in_array($cur["status"],["dnf","dns","dsq"]))continue;}
         $tot=0;$pen=0;$st=0;$out=false;$missing=[];$times=[];$items=[];$outStatus="";$outAt="";
         foreach($secsToUse as $s){
