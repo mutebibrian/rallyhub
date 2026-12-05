@@ -92,7 +92,14 @@ function entryListHtml(){global $pdo,$selCat;$e=array_values(array_filter(rh_ent
 usort($e,fn($a,$b)=>[($a['seeding']?:9999),(int)$a['car_number']]<=>[($b['seeding']?:9999),(int)$b['car_number']]);
 $h='<div class="tw"><table class="rt elist"><thead><tr><th scope="col">No</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th></tr></thead><tbody>';
 foreach($e as $r){$h.='<tr><td><span class="cn2">'.htmlspecialchars($r['car_number']).'</span></td><td><div class="dn">'.flagForDriver($r).htmlspecialchars($r['driver_name']).($r['co_driver']!==''?'<span class="co"> / '.htmlspecialchars($r['co_driver']).'</span>':'').'</div>'.($r['team_name']!==''?'<div class="tsm">'.htmlspecialchars($r['team_name']).'</div>':'').'<div class="em">'.clsBadge($r).'<span class="emc">'.carLogoHtml($r['car_model']).htmlspecialchars($r['car_model']).'</span></div></td><td>'.clsBadge($r).'</td><td style="font-size:12px;font-weight:600">'.carLogoHtml($r['car_model']).htmlspecialchars($r['car_model']).'</td></tr>';}
-return $h.'</tbody></table></div>';}
+$h.='</tbody></table></div>';
+// Phones: two lines per crew — No | Drivers | Class | Car/Team
+$c='<div class="ct ce"><table><colgroup><col class="e1"><col class="e2"><col class="e3"><col class="e4"></colgroup><thead><tr><th>No</th><th>Drivers</th><th>Class</th><th>Car/Team</th></tr></thead>';$i=0;
+foreach($e as $r){$i++;$cls=trim((string)$r['class']);$div=trim((string)$r['division']);$crc=stripos($cls,'CRC')===0;
+  $c1=$div!==''&&$div!=='—'?$div:($crc?'CRC':'NRC');$c2=$crc?'':trim(preg_replace('/^NRC\s*/i','',$cls));
+  $c.='<tbody'.($i%2?'':' class="z"').'><tr><td class="r">'.htmlspecialchars($r['car_number']).'</td><td class="nm">'.flagForDriver($r).htmlspecialchars($r['driver_name']).'</td><td>'.htmlspecialchars($c1).'</td><td class="car">'.carLogoHtml($r['car_model']).htmlspecialchars(strtoupper($r['car_model'])).'</td></tr>'
+    .'<tr><td></td><td class="nm">'.($r['co_driver']!==''?flagForDriver(['nationality'=>$r['nationality'],'driver_name'=>$r['co_driver']]).htmlspecialchars($r['co_driver']):'').'</td><td>'.htmlspecialchars($c2).'</td><td>'.htmlspecialchars(strtoupper($r['team_name'])).'</td></tr></tbody>';}
+return $h.$c.'</table></div>';}
 // Phones: two lines per crew — Pos/N | Drivers | Class | Car/Team | Time/Speed | Diff/Diff
 function ctT($s){if($s===null||$s<=0)return "";$t=round($s,1);$h=intdiv((int)$t,3600);$m=intdiv((int)$t%3600,60);$sec=fmod($t,60);$ss=str_pad(number_format($sec,1,'.',''),4,"0",STR_PAD_LEFT);return ($h?$h.":".str_pad($m,2,"0",STR_PAD_LEFT):str_pad($m,2,"0",STR_PAD_LEFT)).":".$ss;}
 function ctTable($rows,$timeHead="Time/Speed"){
@@ -317,12 +324,13 @@ a{color:inherit;}
 .ct .car img{width:16px !important;height:8px !important;margin-right:2px !important;vertical-align:-1px;}
 
 .ct .cp{color:#c62828;font-weight:700;}
+.ct col.e1{width:8%}.ct col.e2{width:42%}.ct col.e3{width:10%}.ct col.e4{width:40%}
 .emc{font-size:12px;font-weight:600;color:var(--text);display:inline-flex;align-items:center;}
 @media(max-width:600px){
   .elist th:nth-child(3),.elist td:nth-child(3),.elist th:nth-child(4),.elist td:nth-child(4){display:none;}
   .elist .em{display:flex;}
   /* Results on phones: the two-line table (Pos/N | Drivers | Class | Car/Team | Time/Speed | Diff/Diff) replaces the wide one */
-  .tw:has(> table.res){display:none;}
+  .tw:has(> table.res),.tw:has(> table.elist){display:none;}
   .ct{display:block;}
   .rp:has(.ct){overflow:visible;}
   .tw table.rt.res{min-width:0;}
