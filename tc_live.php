@@ -11,6 +11,7 @@ if (isset($_GET['api']) || ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json
  * Also serves as the JSON API endpoint for the iOS app.
  */
 require_once 'config/database.php';
+require_once __DIR__ . '/tc_lib.php';   // NCR due times from actual times (leg start = first car captured)
 
 // ── Helper: calculate penalty ─────────────────────────────────────────────────
 function calcPenalty($actualDT, $dueDT, $graceSec, $ratePerMin) {
@@ -51,12 +52,13 @@ if($isApi){
         if($type==='arrival'){
             $due=$row['due_arrival']??null;
             $pen=calcPenalty($timeStr,$due,$graceSec,$earlyRate);
-            // Check max lateness
-            if($pen['diff']>$maxLate){$pen['status']='dsq';}
             $st=$pen['status'];
             $s=$pdo->prepare("INSERT INTO rhl_tc_times (event_id,tc_id,device_id,arrival_time,due_arrival,arrival_status,arrival_penalty_sec) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE arrival_time=VALUES(arrival_time),arrival_status=VALUES(arrival_status),arrival_penalty_sec=VALUES(arrival_penalty_sec)");
             $s->execute([$eventId,$tcId,$deviceId,$timeStr,$due,$st,$pen['penalty']]);
-            echo json_encode(['ok'=>true,'status'=>$st,'penalty_sec'=>$pen['penalty'],'diff_sec'=>$pen['diff']]);
+            rh_tc_sync_live($pdo,$eventId);
+            $r=$pdo->prepare("SELECT due_arrival,arrival_status,arrival_penalty_sec FROM rhl_tc_times WHERE tc_id=? AND device_id=?");$r->execute([$tcId,$deviceId]);$r=$r->fetch(PDO::FETCH_ASSOC);
+            if($r){$st=$r['arrival_status'];$pen['penalty']=(int)$r['arrival_penalty_sec'];$pen['diff']=$r['due_arrival']?intdiv(strtotime($timeStr),60)*60-intdiv(strtotime($r['due_arrival']),60)*60:0;}
+            echo json_encode(['ok'=>true,'status'=>$st,'penalty_sec'=>$pen['penalty'],'diff_sec'=>$pen['diff'],'due_arrival'=>$r['due_arrival']??null]);
         } else {
             $s=$pdo->prepare("INSERT INTO rhl_tc_times (event_id,tc_id,device_id,departure_time) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE departure_time=VALUES(departure_time)");
             $s->execute([$eventId,$tcId,$deviceId,$timeStr]);
@@ -68,6 +70,7 @@ if($isApi){
     if($apiAction === 'cars'){
         $tcId=intval($_GET['tc_id']??0);
         if(!$tcId){echo json_encode(['ok'=>false,'error'=>'Missing tc_id']);exit;}
+        rh_tc_sync_live($pdo,$eventId);
         $q=$pdo->prepare("
             SELECT d.id AS device_id, d.car_number, d.driver_name, d.co_driver, d.class,
                    t.arrival_time, t.departure_time, t.due_arrival, t.arrival_status, t.arrival_penalty_sec
@@ -110,7 +113,6 @@ if($webAction==='record' && $tcId){
     if($type==='arrival'){
         $due=$row['due_arrival']??null;
         $pen=calcPenalty($timeStr,$due,$graceSec,$earlyRate);
-        if($pen['diff']>$maxLate) $pen['status']='dsq';
         $s=$pdo->prepare("INSERT INTO rhl_tc_times (event_id,tc_id,device_id,arrival_time,due_arrival,arrival_status,arrival_penalty_sec) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE arrival_time=VALUES(arrival_time),arrival_status=VALUES(arrival_status),arrival_penalty_sec=VALUES(arrival_penalty_sec)");
         $s->execute([$eventId,$tcId,$deviceId,$timeStr,$due,$pen['status'],$pen['penalty']]);
         $msg="Car #".intval($_POST['car_num']??0)." arrival recorded.";
@@ -129,6 +131,9 @@ if($webAction==='dnf' && $tcId){
 }
 
 // ── Fetch data ────────────────────────────────────────────────────────────────
+// Due times per the NCR: from each car's actual time at the previous control; leg start = the first car's
+// start as captured (not the itinerary), the others following at the start interval in start order.
+if($eventId) rh_tc_sync_live($pdo,$eventId);
 $event=$pdo->prepare("SELECT * FROM rally_events WHERE id=?");$event->execute([$eventId]);$event=$event->fetch();
 $tcs=$pdo->prepare("SELECT * FROM rally_time_controls WHERE event_id=? ORDER BY sort_order");$tcs->execute([$eventId]);$tcs=$tcs->fetchAll();
 $penRules=$pdo->prepare("SELECT * FROM rally_penalty_rules WHERE event_id=?");$penRules->execute([$eventId]);$penRules=$penRules->fetch();
@@ -288,7 +293,8 @@ foreach($cars as $c){
     // compute live penalty info
     $penInfo=['status'=>$c['arrival_status']??'pending','penalty'=>$c['arrival_penalty_sec']??0,'diff'=>0];
     if($hasArrived && $c['due_arrival']){
-        $penInfo=calcPenalty($c['arrival_time'],$c['due_arrival'],$grace,$earlyRate);
+        // status and penalty already worked out per the NCR (whole minutes, Art. 44.2.10); diff for display
+        $penInfo['diff']=intdiv(strtotime($c['arrival_time']),60)*60-intdiv(strtotime($c['due_arrival']),60)*60;
     }
 ?>
 <div class="car-card <?=$isDnf?'card-dnf':''?>">

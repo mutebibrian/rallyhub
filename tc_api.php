@@ -13,6 +13,7 @@
 require_once __DIR__ . '/rh_secrets.php';
 define('MARSHAL_SECRET', (string)rh_secret('marshal_token'));   // from config/secrets.php
 require_once 'config/database.php';
+require_once __DIR__ . '/tc_lib.php';   // NCR due times from actual times (leg start = first car captured)
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Headers: Content-Type, X-Marshal-Token');
@@ -134,13 +135,13 @@ if($action==='cars'){
         WHERE d.status='active'
         ORDER BY t.due_arrival ASC, CAST(d.car_number AS UNSIGNED)
     ");
+    if($eid) rh_tc_sync_live($pdo,(int)$eid);
     $q->execute([$tcId,$eid]);
     $cars=$q->fetchAll();
     foreach($cars as &$c){
         if($c['arrival_time'] && $c['due_arrival']){
-            $p=calcPenalty($c['arrival_time'],$c['due_arrival'],$c['grace_seconds']??15,$c['early_penalty_per_min']??10);
-            $c['live_status']=$p['status'];
-            $c['live_diff_sec']=$p['diff_sec'];
+            $c['live_status']=$c['arrival_status'];
+            $c['live_diff_sec']=intdiv(strtotime($c['arrival_time']),60)*60-intdiv(strtotime($c['due_arrival']),60)*60;
         }
     }
     ok(['cars'=>$cars]);
@@ -164,7 +165,6 @@ if($action==='arrive'){
     $due=$row['due_arrival']??null;
 
     $pen=calcPenalty($timeStr,$due,$grace,$earlyRate);
-    if($pen['diff_sec']>$maxLate) $pen['status']='dsq';
 
     $s=$pdo->prepare("INSERT INTO rhl_tc_times (event_id,tc_id,device_id,arrival_time,due_arrival,arrival_status,arrival_penalty_sec,recorded_by,marshal_note) VALUES (?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE arrival_time=VALUES(arrival_time),arrival_status=VALUES(arrival_status),arrival_penalty_sec=VALUES(arrival_penalty_sec),recorded_by=VALUES(recorded_by),marshal_note=COALESCE(VALUES(marshal_note),marshal_note)");
     $s->execute([$eid,$tcId,$deviceId,$timeStr,$due,$pen['status'],$pen['penalty_sec'],$marshalId,$note]);
@@ -172,6 +172,10 @@ if($action==='arrive'){
     // Sync to results if this is a FF
     if($tc['tc_type']==='ff') syncTcToSectionTimes($pdo, $eid, $deviceId);
 
+    // Due time, status and penalty per the NCR (from the actual times; leg start = first car captured)
+    rh_tc_sync_live($pdo,(int)$eid);
+    $r=$pdo->prepare("SELECT due_arrival,arrival_status,arrival_penalty_sec FROM rhl_tc_times WHERE tc_id=? AND device_id=?");$r->execute([$tcId,$deviceId]);$r=$r->fetch();
+    if($r){$due=$r['due_arrival'];$pen['status']=$r['arrival_status'];$pen['penalty_sec']=(int)$r['arrival_penalty_sec'];$pen['diff_sec']=$due?intdiv(strtotime($timeStr),60)*60-intdiv(strtotime($due),60)*60:0;}
     ok(['status'=>$pen['status'],'penalty_sec'=>$pen['penalty_sec'],'diff_sec'=>$pen['diff_sec'],'due_arrival'=>$due,'arrival_time'=>$timeStr]);
 }
 

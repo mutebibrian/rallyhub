@@ -128,6 +128,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $msgOk = !$bad;
             }
         }
+    } elseif ($_POST['action'] === 'set_interval') {
+        $gap = (int)round(max(0, min(10, (float)($_POST['interval'] ?? 1))) * 60);
+        $pdo->prepare("UPDATE rally_time_controls SET start_interval = ? WHERE id = ? AND event_id = ?")->execute([$gap, (int)($_POST['control_id'] ?? 0), $eventId]);
+        $msg = 'Start interval saved: ' . ($gap % 60 ? round($gap / 60, 1) : $gap / 60) . ' min. Start times are worked out from the first car captured.';
     } elseif ($_POST['action'] === 'save_itin') {
         $upd = $pdo->prepare("UPDATE rally_time_controls SET target_seconds = ?, early_ok = ?, tc_name = ? WHERE id = ? AND event_id = ?");
         $bad = [];
@@ -707,7 +711,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
   <input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="save_itin"><input type="hidden" name="event_id" value="<?= $eventId ?>"><input type="hidden" name="back" value="<?= h($backQS) ?>">
   <div class="card-head"><span>Itinerary — target times</span><button class="add-main">Save itinerary</button></div>
   <div class="tw"><table class="admin-tbl">
-    <thead><tr><th>Leg</th><th>TC</th><th>Location</th><th>Type</th><th class="r">Target time</th><th class="r">1st car (itinerary)</th><th class="r">1st car due (from times)</th><th class="r">Cars in</th><th>Early OK</th></tr></thead>
+    <thead><tr><th>Leg</th><th>TC</th><th>Location</th><th>Type</th><th class="r">Target time</th><th class="r">1st car due (from the start captured)</th><th class="r">Itinerary (guide)</th><th class="r">Cars in</th><th>Early OK</th></tr></thead>
     <tbody>
     <?php foreach ($TC['controls'] as $c): $cid = (int)$c['id']; $st = $stat[$cid]; ?>
       <tr>
@@ -716,8 +720,8 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
         <td><input name="nm[<?= $cid ?>]" value="<?= h($c['tc_name']) ?>" style="width:100%;min-width:180px;padding:5px 7px;border:1px solid #d0d7de;border-radius:5px"></td>
         <td class="note"><?= h($c['is_start'] ? 'Leg start' : ($TYPE[$c['tc_type']] ?? $c['tc_type'])) ?></td>
         <td class="r"><?php if ($c['tc_type'] === 'sc'): ?><span class="note">stage start</span><input type="hidden" name="tg[<?= $cid ?>]" value=""><?php else: ?><input name="tg[<?= $cid ?>]" value="<?= h(rh_tc_dur($c['target_seconds'] === null ? null : (int)$c['target_seconds'])) ?>" placeholder="start" style="width:64px;text-align:right;padding:5px 7px;border:1px solid #d0d7de;border-radius:5px;font-family:monospace"><?php endif; ?></td>
-        <td class="r time" style="color:#57606a"><?= h($c['plan_due'] ? substr($c['plan_due'], 0, 5) : '') ?></td>
-        <td class="r time"><?= h(rh_tc_hm($st['first'])) ?></td>
+        <td class="r time"><strong><?= h(rh_tc_hm($st['first'])) ?></strong></td>
+        <td class="r time" style="color:#8c959f"><?= h($c['plan_due'] ? substr($c['plan_due'], 0, 5) : '') ?></td>
         <td class="r note"><?= $st['got'] ?>/<?= count($devices) ?></td>
         <td><?php if ($c['tc_type'] !== 'sc' && !$c['is_start']): ?><input type="checkbox" name="eo[<?= $cid ?>]" value="1" <?= $c['early_ok'] ? 'checked' : '' ?> title="Early check-in allowed without penalty (only if the Supplementary Regulations or a bulletin say so — Art. 44.2.11)"><?php endif; ?></td>
       </tr>
@@ -746,16 +750,16 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
     <span><?= h($c['tc_code'] . ' — ' . $c['tc_name']) ?></span>
     <?= h($c['is_start'] ? 'Leg ' . $c['leg'] . ' start' : ($TYPE[$c['tc_type']] ?? '')) ?> · <?= h(date('D j M', strtotime($c['date']))) ?>
     <?php if (!$isSc && !$c['is_start']): ?> · target <?= h(rh_tc_dur((int)$c['target_seconds'])) ?> from <?= h($prev ? ($prev['tc_type'] === 'sc' ? $prev['tc_code'] . ' start' : 'TC ' . $prev['tc_code']) : '?') ?><?php endif; ?>
-    · 1st car: itinerary <?= h($c['plan_due'] ? substr($c['plan_due'], 0, 5) : '–') ?>, from times <strong><?= h(rh_tc_hm($stat[$cid]['first']) ?: '–') ?></strong>
+    · 1st car due <strong><?= h(rh_tc_hm($stat[$cid]['first']) ?: '–') ?></strong> <span style="opacity:.6">(itinerary <?= h($c['plan_due'] ? substr($c['plan_due'], 0, 5) : '–') ?>)</span>
   </div>
-  <?php if ($c['is_start']): ?>
+  <?php if ($c['is_start']): $gapMin = $c['start_interval'] !== null ? (int)$c['start_interval'] / 60 : 1; ?>
   <form method="post" style="padding:12px 16px;border-bottom:1px solid #eaeef2;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px">
-    <input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="fill_start"><input type="hidden" name="event_id" value="<?= $eventId ?>"><input type="hidden" name="control_id" value="<?= $cid ?>"><input type="hidden" name="back" value="<?= h($backQS) ?>">
-    <?php foreach ($tcCars as $car): ?><input type="hidden" name="order[]" value="<?= h($car) ?>"><?php endforeach; ?>
-    <strong>Fill start times:</strong> first car actually started at <input name="first" placeholder="10:00" style="width:70px;padding:5px;border:1px solid #d0d7de;border-radius:5px;font-family:monospace"> then every
-    <input name="interval" type="number" value="1" min="0" max="10" style="width:52px;padding:5px;border:1px solid #d0d7de;border-radius:5px"> min, in the order below
-    <button class="edit-btn">Fill empty times</button>
-    <span class="note">Only cars without a time are filled. Correct any car that started at a different time.</span>
+    <input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="set_interval"><input type="hidden" name="event_id" value="<?= $eventId ?>"><input type="hidden" name="control_id" value="<?= $cid ?>"><input type="hidden" name="back" value="<?= h($backQS) ?>">
+    <strong>Start times follow the first car captured, not the itinerary.</strong>
+    Capture the first car's start (here, on the TC screen or from the time card): every other car then starts
+    <input name="interval" type="number" value="<?= h(rtrim(rtrim(number_format($gapMin, 1, '.', ''), '0'), '.')) ?>" min="0" max="10" step="0.5" style="width:56px;padding:5px;border:1px solid #d0d7de;border-radius:5px"> min after the car before it, in start order.
+    <button class="edit-btn">Save interval</button>
+    <span class="note">Itinerary 1st car: <?= h($c['plan_due'] ? substr($c['plan_due'], 0, 5) : '–') ?> (guide only). Any car whose own start is captured keeps it, and the cars after it follow it.</span>
   </form>
   <?php endif; ?>
   <form method="post">

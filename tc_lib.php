@@ -47,7 +47,7 @@ function rh_tc_schema(PDO $pdo): void {
     )");
     $have = $pdo->query("SHOW COLUMNS FROM rally_time_controls")->fetchAll(PDO::FETCH_COLUMN);
     $add = ['target_seconds' => 'INT NULL', 'plan_due' => 'TIME NULL', 'early_ok' => 'TINYINT NOT NULL DEFAULT 0',
-            'section_id' => 'INT NULL', 'leg_date' => 'DATE NULL'];
+            'section_id' => 'INT NULL', 'leg_date' => 'DATE NULL', 'start_interval' => 'INT NULL'];
     foreach ($add as $c => $def) if (!in_array($c, $have, true)) $pdo->exec("ALTER TABLE rally_time_controls ADD COLUMN `$c` $def");
     $pdo->exec("CREATE TABLE IF NOT EXISTS rally_tc_entries (
         id          INT AUTO_INCREMENT PRIMARY KEY,
@@ -127,6 +127,72 @@ function rh_tc_actuals(PDO $pdo, int $eventId, array $controls): array {
     return $out;
 }
 
+/** Start order (start number / seeding) from the entry list: [car_number => position]. */
+function rh_tc_start_order(PDO $pdo): array {
+    $o = [];
+    try {
+        $rows = $pdo->query("SELECT car_number, seeding_number FROM cars WHERE status = 'active' ORDER BY (seeding_number IS NULL OR seeding_number = 0), seeding_number, CAST(car_number AS UNSIGNED)")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $i => $r) $o[trim((string)$r['car_number'])] = $i;
+    } catch (Throwable $e) {}
+    return $o;
+}
+
+/**
+ * Leg starts follow the FIRST CAR'S START AS CAPTURED by the system (time card, TC screen, start marshal),
+ * not the itinerary: every car without its own captured start gets
+ *   start of the car captured before it in the start order + its gap in the order x the start interval (default 1 min).
+ * A car whose own start is captured always keeps it (and the cars after it follow it).
+ */
+function rh_tc_fill_leg_starts(PDO $pdo, array $controls, array &$act): void {
+    $order = null;
+    foreach ($controls as $c) {
+        if (empty($c['is_start'])) continue;
+        $cid = (int)$c['id'];
+        if (empty($act[$cid])) continue;   // nothing captured yet: no start times at all
+        $order ??= rh_tc_start_order($pdo);
+        if (!$order) return;
+        $gap = $c['start_interval'] !== null && $c['start_interval'] !== '' ? max(0, (int)$c['start_interval']) : 60;
+        $last = null;   // [ts, position] of the last captured car
+        foreach ($order as $car => $pos) {
+            $car = (string)$car;
+            $a = $act[$cid][$car] ?? null;
+            if ($a && $a['ts'] !== null) { $last = [$a['ts'], $pos]; continue; }
+            if ($last === null) continue;   // before the first captured car: not worked out
+            $act[$cid][$car] = ['ts' => $last[0] + ($pos - $last[1]) * $gap, 'src' => 'from 1st car', 'waived' => $a['waived'] ?? false, 'note' => $a['note'] ?? ''];
+        }
+    }
+}
+
+/**
+ * Bring the TC marshal screen (rhl_tc_times) in line: due times from each car's actual times
+ * (leg start = first car's captured start), status and NCR penalty (Art. 44.2.10, whole minutes).
+ */
+function rh_tc_sync_live(PDO $pdo, int $eventId): void {
+    try {
+        $dev = [];
+        foreach ($pdo->query("SELECT id, car_number FROM devices WHERE status = 'active'")->fetchAll(PDO::FETCH_ASSOC) as $d) $dev[trim((string)$d['car_number'])] = (int)$d['id'];
+        if (!$dev) return;
+        $TC = rh_tc_compute($pdo, $eventId, array_keys($dev));
+        $byId = []; foreach ($TC['controls'] as $c) $byId[(int)$c['id']] = $c;
+        $up = $pdo->prepare("INSERT INTO rhl_tc_times (event_id, tc_id, device_id, due_arrival, arrival_status, arrival_penalty_sec) VALUES (?,?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE due_arrival = VALUES(due_arrival),
+                arrival_status = IF(arrival_status IN ('dnf','dsq'), arrival_status, VALUES(arrival_status)),
+                arrival_penalty_sec = IF(arrival_status IN ('dnf','dsq'), arrival_penalty_sec, VALUES(arrival_penalty_sec))");
+        foreach ($TC['grid'] as $car => $g) {
+            $did = $dev[(string)$car] ?? null; if (!$did) continue;
+            foreach ($g as $cid => $cell) {
+                $c = $byId[$cid] ?? null; if (!$c || $c['tc_type'] === 'sc') continue;
+                $due = $c['is_start'] ? $cell['actual'] : $cell['due'];
+                if ($due === null) continue;
+                $st = 'pending';
+                if ($cell['actual'] !== null && !$c['is_start']) $st = $cell['diff'] > 0 ? 'late' : ($cell['diff'] < 0 && !$c['early_ok'] ? 'early' : 'ok');
+                elseif ($c['is_start'] && $cell['src'] !== 'from 1st car') $st = 'ok';
+                $up->execute([$eventId, $cid, $did, date('Y-m-d H:i:s', $due), $st, (int)$cell['pen']]);
+            }
+        }
+    } catch (Throwable $e) { error_log('[tc sync] ' . $e->getMessage()); }
+}
+
 /** Stage a control's penalty is filed under: the next stage of the same leg, else the stage before it. */
 function rh_tc_attach_sections(array $controls): array {
     $map = [];
@@ -150,6 +216,7 @@ function rh_tc_compute(PDO $pdo, int $eventId, array $cars = []): array {
     $res = ['controls' => $controls, 'grid' => [], 'penalties' => [], 'maxlate' => []];
     if (!$controls) return $res;
     $act = rh_tc_actuals($pdo, $eventId, $controls);
+    rh_tc_fill_leg_starts($pdo, $controls, $act);
     foreach ($act as $cid => $rows) foreach ($rows as $car => $a) if (!in_array((string)$car, $cars, true)) $cars[] = (string)$car;
     $attach = rh_tc_attach_sections($controls);
     foreach ($cars as $car) {
