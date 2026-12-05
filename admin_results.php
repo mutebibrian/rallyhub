@@ -207,8 +207,18 @@ function brandingImgSrc($filename) {
     if (empty($filename) || !preg_match('/^[A-Za-z0-9._-]+$/', $filename)) return null;
     return is_file(__DIR__ . '/uploads/' . $filename) ? 'uploads/' . rawurlencode($filename) : null;
 }
-$rallyLogo = brandingImgSrc($branding['logo_path'] ?? '') ?: LOGO_SMC;
-$champLogo = brandingImgSrc($branding['championship_logo_path'] ?? '') ?: LOGO_NRC;
+// The same three logos as the public results page: rally, organising club, championship.
+// Each: the file saved in branding, else the event's own file in uploads/ (as Results Entry saves it).
+function eventLogo(array $names) {
+    foreach ($names as $f) { $src = brandingImgSrc($f); if ($src) return $src . '?v=' . filemtime(__DIR__ . '/uploads/' . $f); }
+    return null;
+}
+$_ext = ['png', 'jpg', 'jpeg', 'webp'];
+$_byEvent = fn($prefix) => array_map(fn($e) => $prefix . $eventId . '.' . $e, $_ext);
+$rallyLogo = eventLogo(array_merge([$branding['logo_path'] ?? ''], $_byEvent('rally_logo_'))) ?: LOGO_NRC;
+$clubLogo  = eventLogo(array_merge([$branding['club_logo_path'] ?? ''], $_byEvent('club_logo_'),
+                 stripos((string)($event['event_name'] ?? ''), 'MOSAC') !== false ? ['club_logo_mosac.png'] : []));
+$champLogo = eventLogo(array_merge([$branding['championship_logo_path'] ?? ''], $_byEvent('champ_logo_'))) ?: LOGO_FMU;
 
 // --- Formatting ---
 function ofmt($sec) {   // 0:02:16.20
@@ -378,6 +388,9 @@ body{font-family:'Barlow','Segoe UI',sans-serif;background:#F0EDE6;color:#1A1D23
 header{background:#fff;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid rgba(0,0,0,.08);box-shadow:0 1px 8px rgba(0,0,0,.05);position:sticky;top:0;z-index:50}
 header h1{font-family:'Barlow Condensed',sans-serif;font-size:19px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#111318;display:flex;align-items:center;gap:14px}
 header h1 img{height:32px;width:auto}
+header .ev-logos{display:flex;align-items:center;gap:12px}
+header .ev-logos img{height:40px;width:auto;max-width:90px;object-fit:contain}
+@media (max-width:700px){header .ev-logos img{height:30px}}
 header .hbtns{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 header a{color:#6B7280;font-family:'Barlow Condensed',sans-serif;font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:13px;text-decoration:none}
 header a:hover{color:#D9831E}
@@ -446,7 +459,7 @@ table.admin-tbl .r{text-align:right}
 @media screen{.sheet{width:272mm;max-width:100%;min-height:186mm;margin:0 auto 28px;padding:10mm 14mm;box-shadow:0 2px 10px rgba(0,0,0,.3);overflow-x:auto}}
 .page-hdr{display:flex;align-items:center;gap:8px;border-bottom:2.5px solid #000;padding-bottom:6px;margin-bottom:5px}
 .logo-box{width:90px;text-align:center;flex-shrink:0}
-.logo-box img{max-height:56px;max-width:88px;object-fit:contain}
+.logo-box img{max-height:64px;max-width:88px;object-fit:contain}
 .logo-ctr{flex:1;text-align:center;font-family:Arial,sans-serif}
 .logo-ctr img{max-height:50px;max-width:170px;object-fit:contain;display:block;margin:0 auto 2px}
 .rally-name{font-size:13pt;font-weight:bold;text-transform:uppercase;letter-spacing:.5px}
@@ -479,6 +492,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
 
 <header>
   <h1><a href="index.php" style="display:flex"><img src="uploads/rallyhublogo.png" alt="Rally Hub"></a><?= $view === 'print' ? 'Official Results' : 'Results &amp; Penalties' ?></h1>
+  <div class="ev-logos"><img src="<?= h($rallyLogo) ?>" alt="Rally logo"><?php if ($clubLogo): ?><img src="<?= h($clubLogo) ?>" alt="Organising club"><?php endif; ?><img src="<?= h($champLogo) ?>" alt="Championship logo"></div>
   <div class="hbtns">
     <form method="get" style="display:flex">
       <?php if ($view !== 'stage'): ?><input type="hidden" name="view" value="<?= h($view) ?>"><?php endif; ?>
@@ -519,12 +533,12 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
 <div class="sheet">
   <div class="page-hdr">
     <div class="logo-box"><img src="<?= h($rallyLogo) ?>" alt="Rally logo"></div>
+    <?php if ($clubLogo): ?><div class="logo-box"><img src="<?= h($clubLogo) ?>" alt="Organising club"></div><?php endif; ?>
     <div class="logo-ctr">
-      <img src="<?= h($champLogo) ?>" alt="Championship logo">
       <div class="rally-name"><?= h($RALLY_NAME) ?></div>
       <?php if ($RALLY_SUB): ?><div class="rally-sub"><?= h($RALLY_SUB) ?></div><?php endif; ?>
     </div>
-    <div class="logo-box"><img src="<?= LOGO_FMU ?>" alt="FMU"></div>
+    <div class="logo-box"><img src="<?= h($champLogo) ?>" alt="Championship logo"></div>
   </div>
   <div class="sheet-title"><?= h($sh['title']) ?></div>
   <?php if ($sh['sub']): ?><div class="sheet-sub"><?= h($sh['sub']) ?></div><?php endif; ?>
