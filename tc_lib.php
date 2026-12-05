@@ -127,6 +127,15 @@ function rh_tc_actuals(PDO $pdo, int $eventId, array $controls): array {
     return $out;
 }
 
+/** Gap between the TC before a stage and its start: as in the itinerary (e.g. TC1 10:15 -> SS1 10:17 = 2 min), else 3 min (Art. 44.3.1). */
+function rh_tc_ss_gap(?array $prev, array $sc): int {
+    if ($prev && !empty($prev['plan_due']) && !empty($sc['plan_due'])) {
+        $g = strtotime('2000-01-01 ' . $sc['plan_due']) - strtotime('2000-01-01 ' . $prev['plan_due']);
+        if ($g > 0 && $g <= 900) return $g;
+    }
+    return 180;
+}
+
 /** Start order (start number / seeding) from the entry list: [car_number => position]. */
 function rh_tc_start_order(PDO $pdo): array {
     $o = [];
@@ -142,7 +151,7 @@ function rh_tc_start_order(PDO $pdo): array {
  * never the itinerary's 1st-car time. This applies to every start: the leg starts (e.g. TC 0, 4E) and every
  * special stage start (SS1, SS2 ...). A car without its own captured start gets
  *   start of the car captured before it in the running order + the start interval (default 1 min) per car,
- * and, at a stage start, never earlier than its own check-in at the TC before + 3 min (Art. 44.3.1).
+ * and, at a stage start, never earlier than its own check-in at the TC before + the itinerary's TC-to-start gap (2 min here; 3 min if none, Art. 44.3.1).
  * Running order: leg start = start order (entry list); stage start = order of check-in at the TC before.
  * A car whose own start is captured always keeps it, and the cars after it follow it.
  */
@@ -161,9 +170,10 @@ function rh_tc_fill_leg_starts(PDO $pdo, array $controls, array &$act): void {
             // order of check-in at the TC before (ties: start order); cars not checked in there are not worked out
             $pid = (int)$prev['id']; $order = [];
             foreach ($act[$pid] ?? [] as $car => $a) if ($a['ts'] !== null) $order[(string)$car] = [$a['ts'], $start[(string)$car] ?? 9999];
-            foreach ($act[$cid] as $car => $a) if ($a['ts'] !== null && !isset($order[(string)$car])) $order[(string)$car] = [$a['ts'] - 180, $start[(string)$car] ?? 9999];
+            foreach ($act[$cid] as $car => $a) if ($a['ts'] !== null && !isset($order[(string)$car])) $order[(string)$car] = [$a['ts'] - rh_tc_ss_gap($prev, $c), $start[(string)$car] ?? 9999];
             uasort($order, fn($x, $y) => $x <=> $y);
-            $cars = array_keys($order); $minStart = fn($car) => intdiv($order[$car][0], 60) * 60 + 180;
+            $ssGap = rh_tc_ss_gap($prev, $c);
+            $cars = array_keys($order); $minStart = fn($car) => intdiv($order[$car][0], 60) * 60 + $ssGap;
         } else {
             if (!$start) continue;
             $cars = array_keys($start); $minStart = fn($car) => null;

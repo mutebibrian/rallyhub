@@ -7,7 +7,7 @@
  *
  * Found here, each with the evidence, for the Clerk of the Course to apply with one click
  * (or applied straight away when "apply automatically" is on for the event):
- *   start_delay  Art. 48.4.1  stage start later than the provisional start (TC check-in + 3 min, Art. 44.3.1),
+ *   start_delay  Art. 48.4.1  stage start later than the provisional start (TC check-in + the itinerary's gap, 2 min here; Art. 44.3.1),
  *                             more than the delay the whole field had at that start (organiser delays are not the crew's fault)
  *   false_start  Art. 48.6    tracker shows the car moving away from the start line before its start time
  *   speeding     Art. 34.3.4  tracker speed above the limit of a speed-controlled zone (slow zones)
@@ -82,11 +82,11 @@ function rh_auto_detect(PDO $pdo, int $eventId, array $sections, array $devices,
     foreach ($ctrls as $i => $c) {
         $prev = $ctrls[$i - 1] ?? null;
         if ($c['tc_type'] === 'sc' && !empty($c['section_id']) && isset($secById[(int)$c['section_id']]) && $prev && $prev['leg'] == $c['leg'] && $prev['tc_type'] !== 'sc') {
-            $delays = [];
+            $delays = []; $ssGap = rh_tc_ss_gap($prev, $c);
             foreach ($TC['grid'] as $car => $g) {
                 $p = $g[$prev['id']] ?? null; $a = $g[$c['id']] ?? null;
                 if (!$p || !$a || $p['actual'] === null || $a['actual'] === null || !in_array($a['src'], $manual, true)) continue;
-                $prov = intdiv($p['actual'], 60) * 60 + 180;   // provisional start = check-in minute + 3 min (Art. 44.3.1)
+                $prov = intdiv($p['actual'], 60) * 60 + $ssGap;   // provisional start = check-in minute + the itinerary's gap (Art. 44.3.1)
                 $delays[(string)$car] = ['d' => $a['actual'] - $prov, 'prov' => $prov, 'act' => $a['actual'], 'tc' => $p['actual']];
             }
             if (count($delays) >= 1) {
@@ -97,7 +97,7 @@ function rh_auto_detect(PDO $pdo, int $eventId, array $sections, array $devices,
                     if ($over < 60) continue;
                     $min = (int)ceil($over / 60);
                     $add("start_delay:{$c['section_id']}:$car", ['rule' => 'start_delay', 'section_id' => (int)$c['section_id'], 'car' => $car, 'qty' => $min, 'seconds' => $min * 60, 'at' => $x['act'],
-                        'reason' => "Started {$secById[(int)$c['section_id']]['section_code']} at {$hm($x['act'])}; provisional start " . date('H:i', $x['prov']) . " (TC {$prev['tc_code']} " . date('H:i', $x['tc']) . " + 3 min)",
+                        'reason' => "Started {$secById[(int)$c['section_id']]['section_code']} at {$hm($x['act'])}; provisional start " . date('H:i', $x['prov']) . " (TC {$prev['tc_code']} " . date('H:i', $x['tc']) . " + " . ($ssGap / 60) . " min)",
                         'evidence' => ($field > 0 ? 'Field delay of ' . round($field / 60, 1) . ' min not counted. ' : '') . 'Check the delay was the crew\'s fault.']);
                 }
             }

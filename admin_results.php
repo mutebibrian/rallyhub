@@ -757,7 +757,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
     <input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="set_interval"><input type="hidden" name="event_id" value="<?= $eventId ?>"><input type="hidden" name="control_id" value="<?= $cid ?>"><input type="hidden" name="back" value="<?= h($backQS) ?>">
     <strong>Start times follow the first car captured, not the itinerary.</strong>
     <?= $isSc ? 'Capture the first car\'s stage start (start marshal app or here): every other car then starts' : 'Capture the first car\'s start (here, on the TC screen or from the time card): every other car then starts' ?>
-    <input name="interval" type="number" value="<?= h(rtrim(rtrim(number_format($gapMin, 1, '.', ''), '0'), '.')) ?>" min="0" max="10" step="0.5" style="width:56px;padding:5px;border:1px solid #d0d7de;border-radius:5px"> min after the car before it, <?= $isSc ? 'in the order they checked in at the TC before (never earlier than their own check-in + 3 min, Art. 44.3.1)' : 'in start order' ?>.
+    <input name="interval" type="number" value="<?= h(rtrim(rtrim(number_format($gapMin, 1, '.', ''), '0'), '.')) ?>" min="0" max="10" step="0.5" style="width:56px;padding:5px;border:1px solid #d0d7de;border-radius:5px"> min after the car before it, <?= $isSc ? 'in the order they checked in at the TC before (never earlier than their own check-in + ' . (rh_tc_ss_gap($prev, $c) / 60) . ' min, as in the itinerary)' : 'in start order' ?>.
     <button class="edit-btn">Save interval</button>
     <span class="note">Itinerary 1st car: <?= h($c['plan_due'] ? substr($c['plan_due'], 0, 5) : '–') ?> (guide only). Any car whose own start is captured keeps it, and the cars after it follow it.</span>
   </form>
@@ -814,7 +814,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
       <span class="note"><?= $autoSet['auto_apply'] ? 'ON — each penalty below is applied as soon as it is found (within a minute). Remove any wrong one in the Penalties tab.' : 'OFF — penalties wait here: press Apply (or Apply all) after checking.' ?></span>
     </form>
     <div class="note">Always automatic: late / early at time controls (Art. 44.2.10) and maximum lateness (Art. 45.1), worked out in ⏱ Time controls.
-    Found here: stage start delayed by the crew (Art. 48.4.1, from the TC check-in + 3 min), false start (Art. 48.6, tracker moving before the start time),
+    Found here: stage start delayed by the crew (Art. 48.4.1, from the TC check-in + the itinerary's gap to the start), false start (Art. 48.6, tracker moving before the start time),
     speeding in speed-controlled zones (Art. 34.3.4, tracker), and controls with no time. Offence numbers (1st, 2nd, 3rd) are counted per car.</div>
   </div>
   <?php if ($autoPending): ?><form method="post" style="padding:0 16px 12px" onsubmit="return confirm('Apply all <?= $autoPending ?> penalties found?')"><?= $hidden ?><input type="hidden" name="action" value="auto_apply_all"><button class="add-main" style="margin:0">Apply all (<?= $autoPending ?>)</button></form><?php endif; ?>
