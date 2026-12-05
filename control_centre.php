@@ -33,6 +33,7 @@ $groups = [
         ['results.php',       'Results',         'Stage and overall results',          'fa-list-ol'],
         ['admin_results.php', 'Results Admin',   'Penalties and results export',       'fa-scale-balanced'],
         ['log_export.php',    'Tracking Log Export', 'CSV logs for Stewards (FIA format)', 'fa-file-csv'],
+        ['driver_report.php', 'Driver Tracking Report', 'PDF for Stewards: best speeds, times, coordinates', 'fa-file-pdf'],
         ['coverage_report.php', 'Coverage Report', 'Network coverage of the stages (FIA 2.2.4)', 'fa-signal'],
         ['time_controls.php', 'Time Controls',   'TC list for the event',              'fa-clock'],
         ['tc_setup.php',      'TC Setup',        'Configure time controls',            'fa-sliders'],
