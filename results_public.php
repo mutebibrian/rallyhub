@@ -4,7 +4,7 @@ $eventId=intval($_GET['event_id']??0);
 if(!$eventId){$ev=$pdo->query("SELECT id FROM rally_events WHERE status='active' ORDER BY event_date DESC LIMIT 1")->fetch();$eventId=$ev['id']??0;}
 $event=$pdo->prepare("SELECT * FROM rally_events WHERE id=?");$event->execute([$eventId]);$event=$event->fetch();
 if(!$event)die('Event not found');
-$branding=$pdo->prepare("SELECT * FROM rally_branding WHERE event_id=?");$branding->execute([$eventId]);$branding=$branding->fetch();
+$branding=$pdo->prepare("SELECT * FROM rally_branding WHERE event_id=?");$branding->execute([$eventId]);$branding=$branding->fetch()?:[];
 $primary=$branding['primary_color']??'#1565C0';
 $secondary=$branding['secondary_color']??'#003087';
 $champName=$branding['championship_name']??'Uganda National Rally Championship';
@@ -167,6 +167,14 @@ if($selSection && $selSec){
     foreach($startedNotFinished as &$_r){$_e=$_ent[(string)$_r['car_number']]??null;if($_e)foreach($_e as $_k=>$_v)if($_v!==''&&$_v!==null)$_r[$_k]=$_v;}unset($_r);
     if($selCat!=='All')$startedNotFinished=array_values(array_filter($startedNotFinished,fn($r)=>rh_in_category($r,$selCat)));
 }
+// Header logos: the uploaded branding file, else the event's file in uploads/, else the built-in logo
+function rh_pub_logo(array $names){foreach($names as $f){if(!$f||!preg_match('/^[A-Za-z0-9._-]+$/',$f))continue;if(is_file(__DIR__.'/uploads/'.$f))return 'uploads/'.rawurlencode($f);}return null;}
+$_ext=['png','jpg','jpeg','webp'];
+$_logoL=rh_pub_logo(array_merge([$branding['logo_path']??''],array_map(fn($e)=>"rally_logo_{$eventId}.$e",$_ext)));
+$_logoR=rh_pub_logo(array_merge([$branding['championship_logo_path']??''],array_map(fn($e)=>"champ_logo_{$eventId}.$e",$_ext)));
+// Organising club logo: club_logo_<event id>.png in uploads/, else the MOSAC logo for MOSAC events
+$_logoClub=rh_pub_logo(array_merge([$branding['club_logo_path']??''],array_map(fn($e)=>"club_logo_{$eventId}.$e",$_ext),stripos((string)$event['event_name'],'MOSAC')!==false?['club_logo_mosac.png']:[]));
+if(!$_logoL||!$_logoR){require_once __DIR__.'/rh_logos.php';$_logoL=$_logoL?:LOGO_NRC;$_logoR=$_logoR?:LOGO_FMU;}
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
@@ -200,6 +208,8 @@ a{color:inherit;}
 .rh{background:#fff;border-bottom:3px solid var(--green);box-shadow:0 1px 0 var(--grey2);}
 .hm{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 16px;max-width:1400px;margin:0 auto;flex-wrap:wrap;}
 .ll img,.rl img{height:52px;object-fit:contain;display:block;}
+.ll{display:flex;align-items:center;gap:10px;}
+.ll img.club{height:44px;padding-left:10px;border-left:1px solid var(--grey3);}
 .ll-ph{width:52px;height:52px;background:var(--grey);border:1px solid var(--grey3);border-radius:var(--radius);display:flex;align-items:center;justify-content:center;font-size:1.4rem;}
 .rl-ph{background:var(--grey);border:1px solid var(--grey3);border-radius:var(--radius);padding:6px 10px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:13px;color:var(--text);letter-spacing:1px;text-align:center;}
 .hc{text-align:center;flex:1;padding:0 12px;min-width:200px;}
@@ -323,6 +333,8 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 @media(max-width:600px){
   .hm{padding:11px;gap:10px;}
   .ll img,.rl img{height:40px;}
+  .ll img.club{height:32px;padding-left:8px;}
+  .hc{order:3;flex-basis:100%;padding:0;}   /* phones: logos on one row, rally name below */
   .ll-ph{width:40px;height:40px;font-size:1.1rem;}
   .en{font-size:18px;}
   .es{font-size:11px;}
@@ -346,13 +358,13 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 <body>
 <div class="rh" style="position:relative;"><img src="uploads/rallyhublogo.png" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:400px;opacity:0.08;pointer-events:none;z-index:0;" alt=""><img src="uploads/rallyhub_logo.png" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:380px;opacity:0.06;pointer-events:none;z-index:0;user-select:none;" alt="">
 <div class="hm">
-<div class="ll"><?php if(!empty($branding["logo_path"])&&file_exists(__DIR__."/uploads/".$branding["logo_path"])):?><img src="uploads/<?=htmlspecialchars($branding["logo_path"])?>" alt=""><?php else:?><div class="ll-ph">&#x1F3C1;</div><?php endif;?></div>
+<div class="ll"><?php if($_logoL):?><img src="<?=htmlspecialchars($_logoL)?>" alt="Rally logo"><?php else:?><div class="ll-ph">&#x1F3C1;</div><?php endif;?><?php if($_logoClub):?><img class="club" src="<?=htmlspecialchars($_logoClub)?>" alt="Organising club"><?php endif;?></div>
 <div class="hc">
 <div class="cn"><?=htmlspecialchars($champName)?></div>
 <div class="en"><?=htmlspecialchars($event["event_name"])?></div>
 <div class="es"><?=htmlspecialchars($venue)?> &nbsp;&middot;&nbsp; <?=htmlspecialchars($dateRange)?></div>
 </div>
-<div class="rl"><?php if(!empty($branding["championship_logo_path"])&&file_exists(__DIR__."/uploads/".$branding["championship_logo_path"])):?><img src="uploads/<?=htmlspecialchars($branding["championship_logo_path"])?>" alt=""><?php else:?><div class="rl-ph">FMU</div><?php endif;?></div>
+<div class="rl"><?php if($_logoR):?><img src="<?=htmlspecialchars($_logoR)?>" alt="Championship logo"><?php else:?><div class="rl-ph">FMU</div><?php endif;?></div>
 </div>
 <div class="ntabs">
 <a class="ntab live">LIVE</a>
