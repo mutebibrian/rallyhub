@@ -180,6 +180,23 @@ function rh_penalty_rules(): array {
     ];
 }
 
+/** Public results categories, in the order shown: All, NRC, Prem, Div.1, Div.2, 2WD, CRC. */
+function rh_result_categories(): array { return ['All','NRC','Prem','Div.1','Div.2','2WD','CRC']; }
+function rh_in_category(array $d, string $cat): bool {
+    $crc = stripos(trim((string)($d['class'] ?? '')), 'CRC') === 0;
+    $div = strtolower(preg_replace('/[^a-z0-9]/i', '', (string)($d['division'] ?? '')));   // "Div 1" / "Div.1" -> div1
+    switch ($cat) {
+        case 'All':   return true;
+        case 'NRC':   return !$crc;                                   // championship cars (every division)
+        case 'Prem':  return !$crc && strpos($div, 'prem') === 0;
+        case 'Div.1': return !$crc && $div === 'div1';
+        case 'Div.2': return !$crc && $div === 'div2';
+        case '2WD':   return !$crc && rh_penalty_category($d['class'] ?? '') === '2WD';
+        case 'CRC':   return $crc;
+    }
+    return true;
+}
+
 /** Category for Art. 54.2.2 (fastest time of the 4WD, 2WD or CRC category). */
 function rh_penalty_category(?string $class): string {
     $c = strtoupper((string)$class);
@@ -341,9 +358,12 @@ function overallRows($results,$sections,$devices,$cls,$selSid=0,$requireCurrent=
     $t=[];
     foreach($cars as $n=>$d){
         $n=(string)$n;
-        if($cls&&$cls!=="All"&&($d["class"]??"")!==$cls)continue;
-        // CRC cars have their own classification: only in the overall when CRC is the class picked
-        if((strpos($d["class"]??"","CRC")===0)!==($cls&&strpos($cls,"CRC")===0))continue;
+        // "*" = everyone in one classification (CRC included)
+        if($cls!=="*"){
+            if($cls&&$cls!=="All"&&($d["class"]??"")!==$cls)continue;
+            // CRC cars have their own classification: only in the overall when CRC is the class picked
+            if((strpos($d["class"]??"","CRC")===0)!==($cls&&strpos($cls,"CRC")===0))continue;
+        }
         if($selSid&&$requireCurrent){$cur=$byCar[$selSid][$n]??null;if(!$cur||in_array($cur["status"],["dnf","dns","dsq"]))continue;}
         $tot=0;$pen=0;$st=0;$out=false;$missing=[];$times=[];$items=[];$outStatus="";$outAt="";
         foreach($secsToUse as $s){

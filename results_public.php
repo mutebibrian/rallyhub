@@ -12,20 +12,20 @@ $venue=$branding['venue']??$event['location'];
 $dateRange=$branding['date_range']??date('d M Y',strtotime($event['event_date']));
 require_once __DIR__.'/results_lib.php';
 [$sections,$devices,$results]=rh_results_load($pdo,$eventId);
-// Division filter (Prem / Div 1 / Div 2 from the entry list)
-$divisions=[];foreach($devices as $d){$dv=trim((string)($d['division']??''));if($dv!==''&&$dv!=='—'&&!in_array($dv,$divisions))$divisions[]=$dv;}
-usort($divisions,fn($a,$b)=>(stripos($a,'prem')===0?0:1)<=>(stripos($b,'prem')===0?0:1)?:strnatcmp($a,$b));
-$selDiv=(string)($_GET['div']??'');if(!in_array($selDiv,$divisions,true))$selDiv='';
-if($selDiv!==''){
-    $devices=array_values(array_filter($devices,fn($d)=>($d['division']??'')===$selDiv));
-    foreach($results as $_sid=>$_rows)$results[$_sid]=array_filter($_rows,fn($r)=>($r['division']??'')===$selDiv);
+// Category filter: All, NRC, Prem, Div.1, Div.2, 2WD, CRC (from each car's division and class in the entry list)
+$cats=rh_result_categories();
+$selCat=(string)($_GET['cat']??'All');
+if(!in_array($selCat,$cats,true)){$selCat='All';$_old=strtolower(preg_replace('/[^a-z0-9]/i','',(string)($_GET['div']??$_GET['class']??'')));foreach($cats as $_c)if($_old!==''&&strtolower(preg_replace('/[^a-z0-9]/i','',$_c))===$_old)$selCat=$_c;}
+if($selCat!=='All'){
+    $devices=array_values(array_filter($devices,fn($d)=>rh_in_category($d,$selCat)));
+    foreach($results as $_sid=>$_rows)$results[$_sid]=array_filter($_rows,fn($r)=>rh_in_category($r,$selCat));
 }
+$selDiv='';
 $days=[];foreach($sections as $s)$days[$s['day_number']??1][]=$s;
-$classes=['All'];
-foreach($devices as $d){if(!empty($d['class'])&&!in_array($d['class'],$classes))$classes[]=$d['class'];}
 $selSection=intval($_GET['section_id']??($sections[0]['id']??0));
-$selClass=$_GET['class']??'All';if(!in_array($selClass,$classes,true))$selClass='All';
-function qs($over=[]){global $eventId,$view,$selSection,$selClass,$selDiv,$selLeg;$q=['event_id'=>$eventId,'view'=>$view,'section_id'=>$selSection,'leg'=>$selLeg,'class'=>$selClass,'div'=>$selDiv];foreach($over as $k=>$v)$q[$k]=$v;if(($q['div']??'')==='')unset($q['div']);if($q['view']!=='leg')unset($q['leg']);return '?'.http_build_query($q);}
+// cars are already filtered to the chosen category, so each tab ranks everyone left in one classification
+$selClass='*';
+function qs($over=[]){global $eventId,$view,$selSection,$selCat,$selLeg;$q=['event_id'=>$eventId,'view'=>$view,'section_id'=>$selSection,'leg'=>$selLeg,'cat'=>$selCat];foreach($over as $k=>$v)$q[$k]=$v;if(($q['cat']??'All')==='All')unset($q['cat']);if($q['view']!=='leg')unset($q['leg']);return '?'.http_build_query($q);}
 $view=$_GET['view']??'stage';
 if(!in_array($view,['stage','overall','leg','penalties'],true))$view='stage';
 $selLeg=intval($_GET['leg']??0);if(!isset($days[$selLeg]))$selLeg=(int)array_key_first($days);
@@ -92,7 +92,7 @@ function driverCountry($name){$map=["walter kibande"=>"UG","kibande"=>"UG","walt
 function flagForDriver($r){return flagE($r["nationality"]?:driverCountry($r["driver_name"]??''));}
 function stageRows($results,$sid,$cls){
     $rows=$results[$sid]??[];
-    if($cls&&$cls!=="All")$rows=array_filter($rows,fn($r)=>$r["class"]===$cls);
+    if($cls&&$cls!=="All"&&$cls!=="*")$rows=array_filter($rows,fn($r)=>$r["class"]===$cls);
     usort($rows,function($a,$b){if($a["status"]!=="classified")return 1;if($b["status"]!=="classified")return -1;return($a["time_seconds"]+$a["penalty_seconds"])<=>($b["time_seconds"]+$b["penalty_seconds"]);});
     return array_values($rows);
 }
@@ -118,7 +118,7 @@ if($view==='penalties'){
     }catch(Throwable $e){}
     try{require_once __DIR__.'/tc_lib.php';foreach(rh_tc_compute($pdo,$eventId)['penalties'] as $_t)$penPub[]=['where'=>'TC '.$_t['code'],'car'=>$_t['car_number'],'rule'=>$_t['rule'],'qty'=>$_t['minutes'],'sec'=>(float)$_t['seconds'],'note'=>$_t['flag']?'Maximum lateness (Art. 45.1)':''];}catch(Throwable $e){}
     $_inDiv=array_flip(array_map(fn($d)=>(string)$d['car_number'],$devices));
-    $penPub=array_values(array_filter($penPub,fn($x)=>$selDiv===''&&$selClass==='All'||isset($_inDiv[(string)$x['car']])&&($selClass==='All'||($_drv[(string)$x['car']]['class']??'')===$selClass)));
+    if($selCat!=='All')$penPub=array_values(array_filter($penPub,fn($x)=>isset($_inDiv[(string)$x['car']])));
     foreach($penPub as &$_x){$_x['rl']=$_rules[$_x['rule']]??['label'=>$_x['rule'],'art'=>''];}unset($_x);
 }
 // Cars that started the current stage but have no finish time yet (live on stage).
@@ -163,8 +163,7 @@ if($selSection && $selSec){
     // Crew from the entry list for cars without a tracker
     $_ent=rh_entry_list($pdo);
     foreach($startedNotFinished as &$_r){$_e=$_ent[(string)$_r['car_number']]??null;if($_e)foreach($_e as $_k=>$_v)if($_v!==''&&$_v!==null)$_r[$_k]=$_v;}unset($_r);
-    if($selClass!=='All')$startedNotFinished=array_values(array_filter($startedNotFinished,fn($r)=>($r['class']??'')===$selClass));
-    if($selDiv!=='')$startedNotFinished=array_values(array_filter($startedNotFinished,fn($r)=>($r['division']??'')===$selDiv));
+    if($selCat!=='All')$startedNotFinished=array_values(array_filter($startedNotFinished,fn($r)=>rh_in_category($r,$selCat)));
 }
 ?><!DOCTYPE html>
 <html lang="en">
@@ -373,10 +372,7 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 <?php endforeach;?>
 </div>
 <div class="cf">
-<?php if($divisions):?><a href="<?=htmlspecialchars(qs(['div'=>'']))?>" class="cb <?=$selDiv===''?"act":""?>">All divisions</a><?php foreach($divisions as $dv):?><a href="<?=htmlspecialchars(qs(['div'=>$dv]))?>" class="cb <?=$selDiv===$dv?"act":""?>"><?=htmlspecialchars($dv)?></a><?php endforeach;?><span class="cf-sep"></span><?php endif;?>
-<?php foreach($classes as $cl):?>
-<a href="<?=htmlspecialchars(qs(['class'=>$cl]))?>" class="cb <?=$selClass===$cl?"act":""?>"><?=htmlspecialchars($cl==='All'?'All classes':classLabel($cl))?></a>
-<?php endforeach;?>
+<?php foreach($cats as $_c):?><a href="<?=htmlspecialchars(qs(['cat'=>$_c]))?>" class="cb <?=$selCat===$_c?"act":""?>"><?=htmlspecialchars($_c)?></a><?php endforeach;?>
 </div>
 <div class="src-legend">
   <span><span class="leg-dot" style="background:var(--blue)"></span> System-timed</span>
@@ -495,7 +491,7 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
   $_legCols=(!$_isLeg&&$multiLeg)?array_keys($days):[];
 ?>
 <div class="rp">
-<div class="ph"><div class="pt"><?=$_isLeg?"Leg ".$selLeg." classification":"Result All SS"?> &mdash; <?=htmlspecialchars($event["event_name"])?><?php if($_after):?> &nbsp;(after <?=htmlspecialchars($_after["section_code"])?>)<?php endif;?><?=$selDiv!==''?' &middot; '.htmlspecialchars($selDiv):''?></div></div>
+<div class="ph"><div class="pt"><?=$_isLeg?"Leg ".$selLeg." classification":"Result All SS"?> &mdash; <?=htmlspecialchars($event["event_name"])?><?php if($_after):?> &nbsp;(after <?=htmlspecialchars($_after["section_code"])?>)<?php endif;?><?=$selCat!=='All'?' &middot; '.htmlspecialchars($selCat):''?></div></div>
 <?php if(empty($_rows)):?><div class="nr">No standings yet</div>
 <?php else:?>
 <div class="tw wide">
