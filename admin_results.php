@@ -14,6 +14,7 @@ require_once __DIR__ . '/rh_db.php';
 require_once __DIR__ . '/rh_secrets.php';
 require_once __DIR__ . '/results_lib.php';
 require_once __DIR__ . '/rh_logos.php';
+require_once __DIR__ . '/tc_lib.php';
 $ADMIN_PASS = (string)rh_secret('admin_password');
 
 // --- Auth ---
@@ -37,6 +38,7 @@ $pdo = rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 rh_penalty_schema($pdo);
+rh_tc_schema($pdo);
 $RULES = rh_penalty_rules();
 
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
@@ -86,6 +88,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $msg = "Saved: car $car, $code — " . $r['label'] . (!empty($r['status']) ? '' : ', ' . penfmt($seconds)) . '.';
             }
         }
+    } elseif ($_POST['action'] === 'save_tc' || $_POST['action'] === 'fill_start') {
+        $cid = (int)($_POST['control_id'] ?? 0);
+        $c = null; foreach (rh_tc_controls($pdo, $eventId) as $x) if ((int)$x['id'] === $cid) $c = $x;
+        if (!$c) { $msg = 'Pick a control.'; $msgOk = false; }
+        else {
+            $who = (string)($_SESSION['username'] ?? 'admin');
+            $up = $pdo->prepare("INSERT INTO rally_tc_entries (event_id, tc_id, car_number, actual_time, waived, note, entered_by) VALUES (?,?,?,?,?,?,?)
+                ON DUPLICATE KEY UPDATE actual_time = VALUES(actual_time), waived = VALUES(waived), note = VALUES(note), entered_by = VALUES(entered_by)");
+            $del = $pdo->prepare("DELETE FROM rally_tc_entries WHERE tc_id = ? AND car_number = ?");
+            $n = 0; $bad = [];
+            if ($_POST['action'] === 'fill_start') {
+                // Leg start: first car's actual start + interval, in start order, for cars with no time yet
+                $first = rh_tc_parse_time((string)($_POST['first'] ?? ''), $c['date']);
+                $gap = max(0, min(10, (int)($_POST['interval'] ?? 1)));
+                $have = $pdo->prepare("SELECT car_number FROM rally_tc_entries WHERE tc_id = ? AND actual_time IS NOT NULL"); $have->execute([$cid]);
+                $have = array_flip($have->fetchAll(PDO::FETCH_COLUMN));
+                if (!$first) { $msg = 'Type the first car\'s start time, e.g. 10:00.'; $msgOk = false; }
+                else {
+                    $order = array_values(array_filter(array_map('strval', (array)($_POST['order'] ?? [])), fn($x) => preg_match('/^[A-Za-z0-9]{1,10}$/', $x)));
+                    foreach ($order as $i => $car) {
+                        if (isset($have[$car])) continue;
+                        $up->execute([$eventId, $cid, $car, date('Y-m-d H:i:s', strtotime($first) + $i * $gap * 60), 0, '', $who]); $n++;
+                    }
+                    $msg = "$n start times filled from {$c['tc_code']} first car " . substr($first, 11, 5) . " every $gap min. Check them against the start list.";
+                }
+            } else {
+                foreach ((array)($_POST['t'] ?? []) as $car => $txt) {
+                    $car = (string)$car; if (!preg_match('/^[A-Za-z0-9]{1,10}$/', $car)) continue;
+                    $txt = trim((string)$txt); $waive = !empty($_POST['w'][$car]); $note = mb_substr(trim((string)($_POST['n'][$car] ?? '')), 0, 120);
+                    $t = $txt === '' ? null : rh_tc_parse_time($txt, $c['date']);
+                    if ($txt !== '' && !$t) { $bad[] = "#$car \"$txt\""; continue; }
+                    if ($t === null && !$waive && $note === '') { $del->execute([$cid, $car]); continue; }
+                    $up->execute([$eventId, $cid, $car, $t, $waive ? 1 : 0, $note, $who]); $n++;
+                }
+                $msg = "{$c['tc_code']}: saved." . ($bad ? ' Not understood (use 13:05): ' . implode(', ', $bad) : '');
+                $msgOk = !$bad;
+            }
+        }
+    } elseif ($_POST['action'] === 'save_itin') {
+        $upd = $pdo->prepare("UPDATE rally_time_controls SET target_seconds = ?, early_ok = ?, tc_name = ? WHERE id = ? AND event_id = ?");
+        $bad = [];
+        foreach ((array)($_POST['tg'] ?? []) as $id => $txt) {
+            $txt = trim((string)$txt); $tg = null;
+            if ($txt !== '') {
+                if (!preg_match('/^(\d{1,2}):(\d{2})$/', $txt, $m) || (int)$m[2] > 59) { $bad[] = $txt; continue; }
+                $tg = (int)$m[1] * 3600 + (int)$m[2] * 60;
+            }
+            $name = mb_substr(trim((string)($_POST['nm'][$id] ?? '')), 0, 100);
+            if ($name === '') continue;
+            $upd->execute([$tg, !empty($_POST['eo'][$id]) ? 1 : 0, $name, (int)$id, $eventId]);
+        }
+        $msg = 'Itinerary saved.' . ($bad ? ' Not understood (use h:mm, e.g. 0:40): ' . implode(', ', $bad) : '');
+        $msgOk = !$bad;
     } elseif ($_POST['action'] === 'void_penalty') {
         $pdo->prepare("UPDATE rally_penalties SET voided_at = NOW(), voided_by = ? WHERE id = ? AND event_id = ? AND voided_at IS NULL")
             ->execute([(string)($_SESSION['username'] ?? 'admin'), (int)$_POST['id'], $eventId]);
@@ -156,6 +211,7 @@ function nat_html($n) {
     $map = ['KE' => 'KEN', 'TZ' => 'TAN', 'RW' => 'RWA'];
     return h($map[$code] ?? $code);
 }
+function grpdiv($r) { return trim(implode(' / ', array_filter([(string)($r['class'] ?? ''), (string)($r['division'] ?? '')], fn($x) => $x !== '' && $x !== '—'))); }
 function vehicle($r) { return trim((string)($r['car_model'] ?? '') ?: (string)($r['vehicle_name'] ?? '')); }
 function statusText($st) { return $st === 'dnf' ? 'Retired' : ($st === 'classified' ? 'No time' : strtoupper((string)$st)); }
 function penItems($items) {   // small lines listing each penalty
@@ -223,7 +279,22 @@ function legsLabel($legs) { return implode(' + ', array_map(fn($l) => 'Leg ' . $
 
 // --- What to show ---
 $view = $_GET['view'] ?? 'stage';
-if (!in_array($view, ['stage', 'leg', 'final', 'penalties', 'print'], true)) $view = 'stage';
+if (!in_array($view, ['stage', 'leg', 'final', 'penalties', 'print', 'tc', 'itinerary'], true)) $view = 'stage';
+// Time controls: due times from each car's actual times
+$TC = $eventId ? rh_tc_compute($pdo, $eventId, array_map(fn($d) => (string)$d['car_number'], $devices)) : ['controls' => [], 'grid' => [], 'penalties' => [], 'maxlate' => []];
+$tcById = []; foreach ($TC['controls'] as $c) $tcById[(int)$c['id']] = $c;
+$selTc = (int)($_GET['tc'] ?? 0);
+if (!isset($tcById[$selTc])) {   // first control still missing times, else the first
+    $selTc = 0;
+    foreach ($TC['controls'] as $c) { $done = 0; foreach ($TC['grid'] as $g) if (($g[$c['id']]['actual'] ?? null) !== null) $done++; if ($done < count($devices)) { $selTc = (int)$c['id']; break; } }
+    if (!$selTc && $TC['controls']) $selTc = (int)$TC['controls'][0]['id'];
+}
+// TC penalties listed with the others (sheet and Penalties tab)
+$tcPenRows = [];
+foreach ($TC['penalties'] as $t) $tcPenRows[] = ['id' => 0, 'tc' => true, 'section_code' => 'TC ' . $t['code'], 'car_number' => $t['car_number'], 'rule' => $t['rule'],
+    'quantity' => $t['minutes'], 'seconds' => $t['seconds'], 'reason' => $t['flag'] ? 'Maximum lateness (Art. 45.1): ' . $t['flag'] . ' — lateness counted as 30 min' : '',
+    'decision_ref' => '', 'entered_by' => 'TC times', 'created_at' => null];
+$allPens = array_merge($tcPenRows, $penList);
 $selSid = (int)($_GET['section_id'] ?? 0);
 if (!isset($secById[$selSid])) {   // latest stage with results, else the first
     $selSid = 0;
@@ -249,7 +320,7 @@ if ($view === 'print') {
         return ['mode' => 'final', 'title' => 'Final Classification — Overall', 'sub' => $multiLeg ? legsLabel(array_keys($legs)) : implode(' · ', array_column($sections, 'section_code')),
                 'rows' => classRows($results, $sections, $devices, $legs), 'legs' => array_keys($legs)];
     };
-    $penSheet = ['mode' => 'penalties', 'title' => 'Penalties Applied', 'sub' => '2026 FMU National Competition Rules', 'rows' => $penList];
+    $penSheet = ['mode' => 'penalties', 'title' => 'Penalties Applied', 'sub' => '2026 FMU National Competition Rules', 'rows' => $allPens];
     if (preg_match('/^ss(\d+)$/', $ps, $m) && isset($secById[(int)$m[1]])) $sheets[] = $stageSheet($secById[(int)$m[1]]);
     elseif (preg_match('/^leg(\d+)$/', $ps, $m) && isset($legs[(int)$m[1]])) { foreach ($legs[(int)$m[1]] as $s) $sheets[] = $stageSheet($s); $sheets[] = $legSheet((int)$m[1]); }
     elseif (preg_match('/^legc(\d+)$/', $ps, $m) && isset($legs[(int)$m[1]])) $sheets[] = $legSheet((int)$m[1]);
@@ -259,7 +330,7 @@ if ($view === 'print') {
         $ps = 'all';
         foreach ($legs as $ln => $ls) { foreach ($ls as $s) $sheets[] = $stageSheet($s); if ($multiLeg) $sheets[] = $legSheet($ln); }
         $sheets[] = $finalSheet();
-        if ($penList) $sheets[] = $penSheet;
+        if ($allPens) $sheets[] = $penSheet;
     }
 }
 $base = 'event_id=' . $eventId;
@@ -476,7 +547,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
         <td><?= nat_html($r['nationality'] ?? '') ?></td>
         <td><?= h(strtoupper(trim((string)($r['co_driver'] ?? '')))) ?></td>
         <td><?= h(vehicle($r)) ?></td>
-        <td><?= h($r['class'] ?? '') ?></td>
+        <td><?= h(grpdiv($r)) ?></td>
         <?php if ($isStage): ?>
           <td class="t"><?= $r['ok'] ? ofmt((float)$r['time_seconds']) . (!empty($r['restart']) ? '*' : '') : h(statusText($r['status'])) ?></td>
         <?php elseif ($legCols): foreach ($legCols as $ln): ?><td class="t"><?= $r['ok'] ? ofmt($r['legs'][$ln]) : '' ?></td><?php endforeach; ?>
@@ -507,6 +578,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
 <div class="container">
 <?php if ($msg): ?><div class="msg <?= $msgOk ? 'ok' : 'err' ?>"><?= h($msg) ?></div><?php endif; ?>
 <?php if (!$sections): ?><div class="warn">This event has no stages yet. Add the stages first; results and penalties then appear here.</div><?php endif; ?>
+<?php foreach ($TC['maxlate'] as $car => $ml): ?><div class="msg err">⛔ Car <?= h($car) ?>: maximum lateness exceeded at <?= h($ml['control']['tc_code']) ?> (<?= h($ml['flag']) ?>). Under NCR Art. 45.1 the car is retired at that control; its lateness penalty is counted as 30 min (5:00 min). Add "Retired" and, if it restarts, "Restart after retirement" on its stages.</div><?php endforeach; ?>
 <?php if ($orphans): ?><div class="warn">⚠️ <?= count($orphans) ?> penalt<?= count($orphans) > 1 ? 'ies are' : 'y is' ?> not counted yet:
   <?php foreach ($orphans as $o): ?><br>· Car <?= h($o['car_number']) ?>, <?= h($secById[(int)$o['section_id']]['section_code'] ?? '?') ?> — <?= h($RULES[$o['rule']]['label'] ?? $o['rule']) ?> (<?= h($o['why']) ?>)<?php endforeach; ?></div><?php endif; ?>
 
@@ -520,7 +592,9 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
 <div class="tabs" style="margin-bottom:20px">
   <span class="lbl">Results</span>
   <a href="?<?= $base ?>&view=final" class="tab sum <?= $view === 'final' ? 'active' : '' ?>">Final overall<?= $multiLeg ? ' (' . h(legsLabel(array_keys($legs))) . ')' : '' ?></a>
-  <a href="?<?= $base ?>&view=penalties" class="tab sum <?= $view === 'penalties' ? 'active' : '' ?>">Penalties (<?= count($penList) ?>)</a>
+  <a href="?<?= $base ?>&view=penalties" class="tab sum <?= $view === 'penalties' ? 'active' : '' ?>">Penalties (<?= count($allPens) ?>)</a>
+  <a href="?<?= $base ?>&view=tc" class="tab sum <?= $view === 'tc' ? 'active' : '' ?>">⏱ Time controls</a>
+  <a href="?<?= $base ?>&view=itinerary" class="tab sum <?= $view === 'itinerary' ? 'active' : '' ?>">Itinerary</a>
   <?php if ($sections): ?><button type="button" class="add-main" onclick="openPen('', <?= (int)$selSid ?>)">+ Add penalty</button><?php endif; ?>
 </div>
 
@@ -536,9 +610,9 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
         <td class="pos"><?= h($r['pos']) ?></td>
         <td class="car">#<?= h($r['car_number']) ?></td>
         <td><?= h($r['driver_name'] ?? '') ?><?= !empty($r['co_driver']) ? '<br><span class="note">' . h($r['co_driver']) . '</span>' : '' ?></td>
-        <td><?= h($r['class'] ?? '') ?></td>
+        <td><?= h(grpdiv($r)) ?></td>
         <td class="r time"><?= $r['ok'] ? ofmt((float)$r['time_seconds']) : h(statusText($r['status'])) ?><?= !empty($r['restart']) ? '<br><span class="note">restart: fastest time</span>' : '' ?></td>
-        <td class="r"><span class="pen"><?= (float)$r['penalty_seconds'] > 0 ? penfmt($r['penalty_seconds']) : '' ?></span><?= penItems($r['penalty_items'] ?? []) ?></td>
+        <td class="r"><span class="pen"><?= (float)$r['penalty_seconds'] > 0 ? penfmt($r['penalty_seconds']) : '' ?></span><?= penItems(array_filter($r['penalty_items'] ?? [], fn($i) => empty($i['road']))) ?></td>
         <td class="r time"><?= $r['ok'] ? ofmt($r['grand']) : '' ?></td>
         <td class="r gap"><?= $r['ok'] ? odiff($r['dfl'] ?? null) : '' ?></td>
         <td><button type="button" class="edit-btn" onclick="openPen('<?= h($r['car_number']) ?>', <?= $selSid ?>)">+ Penalty</button></td>
@@ -569,7 +643,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
         <td class="pos"><?= h($r['pos']) ?></td>
         <td class="car">#<?= h($r['car_number']) ?></td>
         <td><?= h($r['driver_name'] ?? '') ?><?= !empty($r['co_driver']) ? '<br><span class="note">' . h($r['co_driver']) . '</span>' : '' ?></td>
-        <td><?= h($r['class'] ?? '') ?></td>
+        <td><?= h(grpdiv($r)) ?></td>
         <?php foreach ($legCols as $ln): ?><td class="r time"><?= $r['legs'][$ln] !== null ? ofmt($r['legs'][$ln]) : '–' ?></td><?php endforeach; ?>
         <?php if (!$legCols): ?><td class="r time"><?= ofmt($r['total']) ?></td><?php endif; ?>
         <td class="r"><span class="pen"><?= $r['penalty'] > 0 ? penfmt($r['penalty']) : '' ?></span><?= penItems($r['penalty_items']) ?></td>
@@ -583,14 +657,130 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
 </div>
 <p class="note" style="margin:-12px 0 20px">Total = stage times + all penalties (NCR Art. 64.1)<?= $legCols ? '; Total = ' . h(legsLabel($legCols)) : '' ?>. Equal totals: the best time on the first stage that is not a super special decides, then the next one (Art. 64.3). CRC cars are not in the overall.</p>
 
+<?php elseif ($view === 'tc' || $view === 'itinerary'):
+    $TYPE = ['tc' => 'Time control', 'sc' => 'Stage start', 'regroup' => 'Regroup', 'service' => 'Service', 'finish' => 'Parc fermé', 'ff' => 'Flying finish'];
+    $tcCars = array_values(array_unique(array_merge(array_map(fn($d) => (string)$d['car_number'], $devices), array_map('strval', array_keys($TC['grid'])))));
+    // per control: first car due worked out from the captured times, and how many cars have a time
+    $stat = [];
+    foreach ($TC['controls'] as $c) {
+        $cid = (int)$c['id']; $first = null; $got = 0;
+        foreach ($tcCars as $car) {
+            $g = $TC['grid'][$car][$cid] ?? null; if (!$g) continue;
+            if ($g['actual'] !== null) $got++;
+            $t = ($c['tc_type'] === 'sc' || $c['is_start']) ? $g['actual'] : $g['due'];
+            if ($t !== null && ($first === null || $t < $first)) $first = $t;
+        }
+        $stat[$cid] = ['first' => $first, 'got' => $got];
+    }
+    $tcLegs = []; foreach ($TC['controls'] as $c) $tcLegs[(int)$c['leg']][] = $c;
+?>
+<?php if (!$TC['controls']): ?>
+<div class="warn">This event has no itinerary yet. Run the rally setup on the server, or add the controls in TC Setup.</div>
+<?php elseif ($view === 'itinerary'): ?>
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="save_itin"><input type="hidden" name="event_id" value="<?= $eventId ?>"><input type="hidden" name="back" value="<?= h($backQS) ?>">
+  <div class="card-head"><span>Itinerary — target times</span><button class="add-main">Save itinerary</button></div>
+  <div class="tw"><table class="admin-tbl">
+    <thead><tr><th>Leg</th><th>TC</th><th>Location</th><th>Type</th><th class="r">Target time</th><th class="r">1st car (itinerary)</th><th class="r">1st car due (from times)</th><th class="r">Cars in</th><th>Early OK</th></tr></thead>
+    <tbody>
+    <?php foreach ($TC['controls'] as $c): $cid = (int)$c['id']; $st = $stat[$cid]; ?>
+      <tr>
+        <td><?= (int)$c['leg'] ?><br><span class="note"><?= h(date('D j M', strtotime($c['date']))) ?></span></td>
+        <td class="car"><a href="?<?= $base ?>&view=tc&tc=<?= $cid ?>"><?= h($c['tc_code']) ?></a></td>
+        <td><input name="nm[<?= $cid ?>]" value="<?= h($c['tc_name']) ?>" style="width:100%;min-width:180px;padding:5px 7px;border:1px solid #d0d7de;border-radius:5px"></td>
+        <td class="note"><?= h($c['is_start'] ? 'Leg start' : ($TYPE[$c['tc_type']] ?? $c['tc_type'])) ?></td>
+        <td class="r"><?php if ($c['tc_type'] === 'sc'): ?><span class="note">stage start</span><input type="hidden" name="tg[<?= $cid ?>]" value=""><?php else: ?><input name="tg[<?= $cid ?>]" value="<?= h(rh_tc_dur($c['target_seconds'] === null ? null : (int)$c['target_seconds'])) ?>" placeholder="start" style="width:64px;text-align:right;padding:5px 7px;border:1px solid #d0d7de;border-radius:5px;font-family:monospace"><?php endif; ?></td>
+        <td class="r time" style="color:#57606a"><?= h($c['plan_due'] ? substr($c['plan_due'], 0, 5) : '') ?></td>
+        <td class="r time"><?= h(rh_tc_hm($st['first'])) ?></td>
+        <td class="r note"><?= $st['got'] ?>/<?= count($devices) ?></td>
+        <td><?php if ($c['tc_type'] !== 'sc' && !$c['is_start']): ?><input type="checkbox" name="eo[<?= $cid ?>]" value="1" <?= $c['early_ok'] ? 'checked' : '' ?> title="Early check-in allowed without penalty (only if the Supplementary Regulations or a bulletin say so — Art. 44.2.11)"><?php endif; ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table></div>
+</form>
+<p class="note" style="margin:-12px 0 20px">Target time = time allowed from the previous control, or from the stage start for the control after a stage (Art. 44.2.6). Leave it empty for a leg start. The printed 1st-car times are only a guide: each car's due time is worked out from its own actual times, so a delayed start moves all the due times. Tick “Early OK” only where the Supplementary Regulations or a bulletin allow early check-in (Art. 44.2.11).</p>
+
+<?php else:
+    $c = $tcById[$selTc]; $cid = $selTc; $prev = null;
+    foreach ($TC['controls'] as $x) { if ((int)$x['id'] === $cid) break; $prev = ((int)$x['leg'] === (int)$c['leg']) ? $x : null; }
+    $isSc = $c['tc_type'] === 'sc';
+?>
+<?php foreach ($tcLegs as $ln => $list): ?>
+<div class="tabs">
+  <span class="lbl">Leg <?= $ln ?></span>
+  <?php foreach ($list as $x): $st = $stat[(int)$x['id']]; $full = $st['got'] >= count($devices) && count($devices) > 0; ?>
+    <a href="?<?= $base ?>&view=tc&tc=<?= (int)$x['id'] ?>" class="tab <?= (int)$x['id'] === $cid ? 'active' : '' ?>" title="<?= h($x['tc_name']) ?> — <?= $st['got'] ?> cars in"><?= h($x['tc_code']) ?><?= $x['tc_type'] === 'sc' ? ' start' : '' ?><?= $full ? ' ✓' : ($st['got'] ? ' ·' . $st['got'] : '') ?></a>
+  <?php endforeach; ?>
+</div>
+<?php endforeach; ?>
+
+<div class="card">
+  <div class="card-head">
+    <span><?= h($c['tc_code'] . ' — ' . $c['tc_name']) ?></span>
+    <?= h($c['is_start'] ? 'Leg ' . $c['leg'] . ' start' : ($TYPE[$c['tc_type']] ?? '')) ?> · <?= h(date('D j M', strtotime($c['date']))) ?>
+    <?php if (!$isSc && !$c['is_start']): ?> · target <?= h(rh_tc_dur((int)$c['target_seconds'])) ?> from <?= h($prev ? ($prev['tc_type'] === 'sc' ? $prev['tc_code'] . ' start' : 'TC ' . $prev['tc_code']) : '?') ?><?php endif; ?>
+    · 1st car: itinerary <?= h($c['plan_due'] ? substr($c['plan_due'], 0, 5) : '–') ?>, from times <strong><?= h(rh_tc_hm($stat[$cid]['first']) ?: '–') ?></strong>
+  </div>
+  <?php if ($c['is_start']): ?>
+  <form method="post" style="padding:12px 16px;border-bottom:1px solid #eaeef2;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px">
+    <input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="fill_start"><input type="hidden" name="event_id" value="<?= $eventId ?>"><input type="hidden" name="control_id" value="<?= $cid ?>"><input type="hidden" name="back" value="<?= h($backQS) ?>">
+    <?php foreach ($tcCars as $car): ?><input type="hidden" name="order[]" value="<?= h($car) ?>"><?php endforeach; ?>
+    <strong>Fill start times:</strong> first car actually started at <input name="first" placeholder="10:00" style="width:70px;padding:5px;border:1px solid #d0d7de;border-radius:5px;font-family:monospace"> then every
+    <input name="interval" type="number" value="1" min="0" max="10" style="width:52px;padding:5px;border:1px solid #d0d7de;border-radius:5px"> min, in the order below
+    <button class="edit-btn">Fill empty times</button>
+    <span class="note">Only cars without a time are filled. Correct any car that started at a different time.</span>
+  </form>
+  <?php endif; ?>
+  <form method="post">
+  <input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="save_tc"><input type="hidden" name="event_id" value="<?= $eventId ?>"><input type="hidden" name="control_id" value="<?= $cid ?>"><input type="hidden" name="back" value="<?= h($backQS) ?>">
+  <div class="tw"><table class="admin-tbl">
+    <thead><tr><th>Car</th><th>Driver</th><?php if (!$c['is_start'] && !$isSc): ?><th class="r"><?= h($prev ? ($prev['tc_type'] === 'sc' ? $prev['tc_code'] . ' start' : 'TC ' . $prev['tc_code']) : 'Previous') ?></th><th class="r">Due</th><?php endif; ?>
+      <th><?= $isSc ? 'Actual start' : ($c['is_start'] ? 'Start time' : 'Actual (time card)') ?></th><th>From</th><?php if (!$c['is_start'] && !$isSc): ?><th>Result</th><th>Waive</th><?php endif; ?><th>Note</th></tr></thead>
+    <tbody>
+    <?php foreach ($tcCars as $car): $g = $TC['grid'][$car][$cid] ?? ['ref' => null, 'due' => null, 'actual' => null, 'src' => '', 'waived' => false, 'note' => '', 'diff' => null, 'pen' => 0, 'flag' => '']; $d = $drvBy[$car] ?? []; $mine = $g['src'] === 'time card'; ?>
+      <tr<?= $g['flag'] ? ' style="background:#ffebe9"' : '' ?>>
+        <td class="car">#<?= h($car) ?></td>
+        <td><?= h($d['driver_name'] ?? '') ?></td>
+        <?php if (!$c['is_start'] && !$isSc): ?>
+        <td class="r gap"><?= h(rh_tc_hm($g['ref'], $prev && $prev['tc_type'] === 'sc')) ?: '<span class="note">no time</span>' ?></td>
+        <td class="r time"><?= h(rh_tc_hm($g['due'])) ?></td>
+        <?php endif; ?>
+        <td><input name="t[<?= h($car) ?>]" value="<?= $mine ? h(rh_tc_hm($g['actual'], $isSc)) : '' ?>" placeholder="<?= !$mine && $g['actual'] !== null ? h(rh_tc_hm($g['actual'], $isSc)) : 'hh:mm' ?>" inputmode="numeric" autocomplete="off" style="width:<?= $isSc ? 92 : 72 ?>px;padding:5px 7px;border:1px solid #d0d7de;border-radius:5px;font-family:monospace;font-size:14px"></td>
+        <td class="note"><?= h($g['src']) ?></td>
+        <?php if (!$c['is_start'] && !$isSc): ?>
+        <td><?php
+            if ($g['diff'] === null) echo $g['due'] === null ? '<span class="note">needs the time at the previous control</span>' : '';
+            elseif ($g['waived']) echo '<span class="note">waived</span>';
+            elseif ($g['diff'] === 0) echo '<span class="time">On time</span>';
+            elseif ($g['diff'] > 0) echo '<span class="pen">Late ' . (int)$g['diff'] . ' min → ' . h(penfmt($g['pen'])) . '</span>';
+            elseif ($c['early_ok']) echo '<span class="note">Early ' . (-(int)$g['diff']) . ' min (allowed)</span>';
+            else echo '<span class="pen">Early ' . (-(int)$g['diff']) . ' min → ' . h(penfmt($g['pen'])) . '</span>';
+            if ($g['flag']) echo '<br><span class="pen">⛔ Max lateness: ' . h($g['flag']) . '</span>';
+        ?></td>
+        <td><input type="checkbox" name="w[<?= h($car) ?>]" value="1" <?= $g['waived'] ? 'checked' : '' ?> title="Clerk of the Course decision: no penalty at this control"></td>
+        <?php endif; ?>
+        <td><input name="n[<?= h($car) ?>]" value="<?= h($g['note']) ?>" maxlength="120" style="width:140px;padding:5px 7px;border:1px solid #d0d7de;border-radius:5px"></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table></div>
+  <div style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <span class="note">Type the time written on the time card (13:05<?= $isSc ? ' or 13:05:20' : '' ?>). Grey times came from the system<?= $isSc ? ' (marshal app)' : '' ?>; type a time only to correct one. Late: 10 s per minute, early: 1 min per minute (Art. 44.2.10).</span>
+    <button class="add-main">Save <?= h($c['tc_code']) ?></button>
+  </div>
+  </form>
+</div>
+<?php endif; ?>
+
 <?php elseif ($view === 'penalties'): ?>
 <div class="card">
-  <div class="card-head"><span>Penalties applied</span><?= count($penList) ?></div>
+  <div class="card-head"><span>Penalties applied</span><?= count($allPens) ?></div>
   <div class="tw"><table class="admin-tbl">
     <thead><tr><th>Stage</th><th>Car</th><th>Offence</th><th>NCR</th><th>Details / decision</th><th class="r">Penalty</th><th>Entered</th><th></th></tr></thead>
     <tbody>
-    <?php if (!$penList): ?><tr><td colspan="8" class="empty">No penalties for this event.</td></tr><?php endif; ?>
-    <?php foreach ($penList as $p): $r = $RULES[$p['rule']] ?? ['label' => $p['rule'], 'art' => '']; ?>
+    <?php if (!$allPens): ?><tr><td colspan="8" class="empty">No penalties for this event.</td></tr><?php endif; ?>
+    <?php foreach ($allPens as $p): $r = $RULES[$p['rule']] ?? ['label' => $p['rule'], 'art' => '']; ?>
       <tr>
         <td><?= h($p['section_code']) ?></td>
         <td class="car">#<?= h($p['car_number']) ?></td>
@@ -598,8 +788,8 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
         <td><?= h($r['art']) ?></td>
         <td><?= h($p['reason']) ?><?= $p['decision_ref'] ? '<br><span class="note">Decision ' . h($p['decision_ref']) . '</span>' : '' ?></td>
         <td class="r pen"><?= !empty($r['status']) ? h(statusText($r['status'])) : (!empty($r['restart']) ? 'fastest + ' . penfmt($p['seconds']) : penfmt($p['seconds'])) ?></td>
-        <td class="note"><?= h($p['entered_by']) ?><br><?= h(date('j M H:i', strtotime($p['created_at']))) ?></td>
-        <td><form method="post" onsubmit="return confirm('Remove this penalty?')"><input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="void_penalty"><input type="hidden" name="event_id" value="<?= $eventId ?>"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>"><input type="hidden" name="back" value="<?= h($backQS) ?>"><button class="del-btn">Remove</button></form></td>
+        <td class="note"><?= h($p['entered_by']) ?><?= $p['created_at'] ? '<br>' . h(date('j M H:i', strtotime($p['created_at']))) : '' ?></td>
+        <td><?php if (!empty($p['tc'])): ?><a class="note" href="?<?= $base ?>&view=tc">change in Time controls</a><?php else: ?><form method="post" onsubmit="return confirm('Remove this penalty?')"><input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="void_penalty"><input type="hidden" name="event_id" value="<?= $eventId ?>"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>"><input type="hidden" name="back" value="<?= h($backQS) ?>"><button class="del-btn">Remove</button></form><?php endif; ?></td>
       </tr>
     <?php endforeach; ?>
     </tbody>

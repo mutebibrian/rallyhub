@@ -29,6 +29,9 @@ $ts    = intval($body['ts'] ?? 0);
 if (!$carId || !$sId || !$ts) { echo json_encode(['ok'=>false,'error'=>'Missing data']); exit; }
 
 $car = $pdo->query("SELECT id,car_number,device_id FROM cars WHERE id=$carId")->fetch(PDO::FETCH_ASSOC);
+// The stage's own event (was fixed to event 13)
+$evq = $pdo->prepare("SELECT event_id FROM rally_sections WHERE id = ?"); $evq->execute([$sId]);
+$eventId = (int)($evq->fetchColumn() ?: $eventId);
 if (!$car) { echo json_encode(['ok'=>false,'error'=>'Car not found']); exit; }
 
 $did = $car['device_id'] ? (int)$car['device_id'] : (10000 + (int)$car['id']);

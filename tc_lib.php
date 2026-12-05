@@ -1,0 +1,204 @@
+<?php
+/**
+ * tc_lib.php — time controls (TC) and road-section penalties, 2026 FMU NCR.
+ *
+ * Itinerary: rally_time_controls (one row per control, in order, per leg).
+ *   target_seconds  allowed time from the reference before it (NULL = leg start: no due time)
+ *   tc_type 'sc'    stage start (section_id = the stage). Not penalised here; it is the
+ *                   reference for the next TC (Art. 44.2.6: "special stage start time")
+ *   plan_due        first-car time printed in the itinerary (for information only)
+ *   early_ok        early check-in allowed without penalty (Art. 44.2.11, only if the SR say so)
+ *
+ * Due times are NOT taken from the printed itinerary: for each car,
+ *   due = its actual time at the previous control (or its actual stage start), to the minute,
+ *         + target time,
+ * so when the start is delayed every due time moves with it.
+ *
+ * Actual times, best source first:
+ *   1. rally_tc_entries   – typed by the results team from the time cards (admin_results.php)
+ *   2. stage start only:  rhl_start_times (marshal app), then section_times.start_time
+ *   3. rhl_tc_times       – TC marshal screen (tc_live.php)
+ *
+ * Penalties (Art. 44.2.10): late 10 s per minute, early 1 min per minute.
+ * Maximum lateness (Art. 45.1): over 15 min at one control or over 30 min in total
+ * (the itinerary says "for the whole rally") -> retired; lateness penalty counted as 30 min (5 min).
+ */
+
+const RH_TC_LATE_PER_MIN   = 10;
+const RH_TC_EARLY_PER_MIN  = 60;
+const RH_TC_MAX_ONE_MIN    = 15;
+const RH_TC_MAX_TOTAL_MIN  = 30;
+
+function rh_tc_schema(PDO $pdo): void {
+    static $done = false;
+    if ($done) return;
+    $pdo->exec("CREATE TABLE IF NOT EXISTS rally_time_controls (
+        id          INT AUTO_INCREMENT PRIMARY KEY,
+        event_id    INT NOT NULL,
+        tc_code     VARCHAR(20) NOT NULL,
+        tc_name     VARCHAR(100) NOT NULL,
+        tc_type     ENUM('tc','sc','ff','service','regroup','finish') DEFAULT 'tc',
+        leg         INT DEFAULT 1,
+        sort_order  INT NOT NULL DEFAULT 0,
+        created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_event_code (event_id, tc_code),
+        INDEX idx_event (event_id)
+    )");
+    $have = $pdo->query("SHOW COLUMNS FROM rally_time_controls")->fetchAll(PDO::FETCH_COLUMN);
+    $add = ['target_seconds' => 'INT NULL', 'plan_due' => 'TIME NULL', 'early_ok' => 'TINYINT NOT NULL DEFAULT 0',
+            'section_id' => 'INT NULL', 'leg_date' => 'DATE NULL'];
+    foreach ($add as $c => $def) if (!in_array($c, $have, true)) $pdo->exec("ALTER TABLE rally_time_controls ADD COLUMN `$c` $def");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS rally_tc_entries (
+        id          INT AUTO_INCREMENT PRIMARY KEY,
+        event_id    INT NOT NULL,
+        tc_id       INT NOT NULL,
+        car_number  VARCHAR(10) NOT NULL,
+        actual_time DATETIME NULL,
+        waived      TINYINT NOT NULL DEFAULT 0,
+        note        VARCHAR(120) NOT NULL DEFAULT '',
+        entered_by  VARCHAR(60) NOT NULL DEFAULT '',
+        updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_tc_car (tc_id, car_number),
+        KEY idx_ev (event_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $done = true;
+}
+
+/** Controls of an event in itinerary order (leg, sort_order). Each gets 'date' (the leg's day). */
+function rh_tc_controls(PDO $pdo, int $eventId): array {
+    rh_tc_schema($pdo);
+    $q = $pdo->prepare("SELECT * FROM rally_time_controls WHERE event_id = ? ORDER BY leg, sort_order, id");
+    $q->execute([$eventId]);
+    $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+    $ev = $pdo->prepare("SELECT event_date FROM rally_events WHERE id = ?"); $ev->execute([$eventId]);
+    $evDate = $ev->fetchColumn() ?: date('Y-m-d');
+    foreach ($rows as &$c) {
+        $c['date'] = $c['leg_date'] ?: date('Y-m-d', strtotime($evDate . ' +' . max(0, (int)$c['leg'] - 1) . ' day'));
+        $c['is_start'] = $c['tc_type'] !== 'sc' && $c['target_seconds'] === null;
+    }
+    return $rows;
+}
+
+/** Actual times: [control_id][car_number] => ['ts' => int|null, 'src' => string, 'waived' => bool, 'note' => string] */
+function rh_tc_actuals(PDO $pdo, int $eventId, array $controls): array {
+    $out = []; $byId = []; $scBySection = [];
+    foreach ($controls as $c) { $byId[(int)$c['id']] = $c; if ($c['tc_type'] === 'sc' && $c['section_id']) $scBySection[(int)$c['section_id']] = (int)$c['id']; }
+    $put = function ($cid, $car, $time, $src) use (&$out) {
+        $car = trim((string)$car);
+        if ($car === '' || !$time || isset($out[$cid][$car]['ts'])) return;
+        $ts = strtotime((string)$time); if (!$ts) return;
+        $out[$cid][$car] = ['ts' => $ts, 'src' => $src, 'waived' => $out[$cid][$car]['waived'] ?? false, 'note' => $out[$cid][$car]['note'] ?? ''];
+    };
+    // 1. typed from the time cards
+    $q = $pdo->prepare("SELECT tc_id, car_number, actual_time, waived, note FROM rally_tc_entries WHERE event_id = ?");
+    $q->execute([$eventId]);
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $cid = (int)$r['tc_id']; $car = trim($r['car_number']);
+        $out[$cid][$car] = ['ts' => null, 'src' => '', 'waived' => (bool)$r['waived'], 'note' => (string)$r['note']];
+        if ($r['actual_time']) $out[$cid][$car] = ['ts' => strtotime($r['actual_time']), 'src' => 'time card'] + $out[$cid][$car];
+    }
+    // 2. stage starts captured by the system
+    if ($scBySection) {
+        $in = implode(',', array_keys($scBySection));
+        try {
+            foreach ($pdo->query("SELECT rhs.rally_section_id AS sid, s.car_number, s.start_time FROM rhl_start_times s JOIN rhl_sections rhs ON rhs.id = s.section_id WHERE rhs.rally_section_id IN ($in) ORDER BY s.start_time")->fetchAll(PDO::FETCH_ASSOC) as $r)
+                $put($scBySection[(int)$r['sid']], $r['car_number'], $r['start_time'], 'marshal app');
+        } catch (Throwable $e) {}
+        try {
+            $q = $pdo->prepare("SELECT st.section_id AS sid, COALESCE(d.car_number, c.car_number) AS car_number, st.start_time
+                FROM section_times st LEFT JOIN devices d ON d.id = st.device_id
+                LEFT JOIN cars c ON st.device_id > 10000 AND c.id = st.device_id - 10000
+                WHERE st.event_id = ? AND st.section_id IN ($in) AND st.start_time IS NOT NULL");
+            $q->execute([$eventId]);
+            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $put($scBySection[(int)$r['sid']], $r['car_number'], $r['start_time'], 'start app');
+        } catch (Throwable $e) {}
+    }
+    // 3. TC marshal screen
+    try {
+        $q = $pdo->prepare("SELECT t.tc_id, d.car_number, t.arrival_time, t.departure_time FROM rhl_tc_times t JOIN devices d ON d.id = t.device_id WHERE t.event_id = ?");
+        $q->execute([$eventId]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $c = $byId[(int)$r['tc_id']] ?? null; if (!$c) continue;
+            $t = $c['tc_type'] === 'sc' ? ($r['departure_time'] ?: $r['arrival_time']) : ($r['arrival_time'] ?: $r['departure_time']);
+            $put((int)$r['tc_id'], $r['car_number'], $t, 'TC screen');
+        }
+    } catch (Throwable $e) {}
+    return $out;
+}
+
+/** Stage a control's penalty is filed under: the next stage of the same leg, else the stage before it. */
+function rh_tc_attach_sections(array $controls): array {
+    $map = [];
+    foreach ($controls as $i => $c) {
+        $sid = null;
+        for ($j = $i + 1; $j < count($controls) && $controls[$j]['leg'] == $c['leg']; $j++) if ($controls[$j]['tc_type'] === 'sc' && $controls[$j]['section_id']) { $sid = (int)$controls[$j]['section_id']; break; }
+        if (!$sid) for ($j = $i - 1; $j >= 0 && $controls[$j]['leg'] == $c['leg']; $j--) if ($controls[$j]['tc_type'] === 'sc' && $controls[$j]['section_id']) { $sid = (int)$controls[$j]['section_id']; break; }
+        $map[(int)$c['id']] = $sid;
+    }
+    return $map;
+}
+
+/**
+ * Works out every car's due time, lateness and penalty at every control.
+ * $cars: car numbers to include (others with a recorded time are added).
+ * Returns ['controls'=>[], 'grid'=>[car][control_id]=>cell, 'penalties'=>[], 'maxlate'=>[car=>cell]]
+ * cell: ref, due, actual, src, waived, note, diff (minutes, + late / - early), pen (s), rule, flag
+ */
+function rh_tc_compute(PDO $pdo, int $eventId, array $cars = []): array {
+    $controls = rh_tc_controls($pdo, $eventId);
+    $res = ['controls' => $controls, 'grid' => [], 'penalties' => [], 'maxlate' => []];
+    if (!$controls) return $res;
+    $act = rh_tc_actuals($pdo, $eventId, $controls);
+    foreach ($act as $cid => $rows) foreach ($rows as $car => $a) if (!in_array((string)$car, $cars, true)) $cars[] = (string)$car;
+    $attach = rh_tc_attach_sections($controls);
+    foreach ($cars as $car) {
+        $car = (string)$car; $ref = null; $leg = null; $lateTotal = 0; $latePen = 0; $out = false;
+        foreach ($controls as $c) {
+            $cid = (int)$c['id'];
+            if ($leg !== $c['leg']) { $leg = $c['leg']; $ref = null; }
+            $a = $act[$cid][$car] ?? ['ts' => null, 'src' => '', 'waived' => false, 'note' => ''];
+            $due = null;
+            if ($c['tc_type'] !== 'sc' && $c['target_seconds'] !== null && $ref !== null)
+                $due = intdiv($ref, 60) * 60 + (int)$c['target_seconds'];
+            $cell = ['ref' => $ref, 'due' => $due, 'actual' => $a['ts'], 'src' => $a['src'], 'waived' => $a['waived'], 'note' => $a['note'],
+                     'diff' => null, 'pen' => 0, 'rule' => '', 'flag' => ''];
+            if ($due !== null && $a['ts'] !== null) {
+                $diff = intdiv($a['ts'], 60) - intdiv($due, 60);   // whole minutes (Art. 44.2.6, 44.2.9)
+                $cell['diff'] = $diff;
+                if ($diff > 0) {
+                    $lateTotal += $diff;
+                    $cell['rule'] = 'tc_late';
+                    $cell['pen'] = $diff * RH_TC_LATE_PER_MIN;
+                    if (!$out && ($diff > RH_TC_MAX_ONE_MIN || $lateTotal > RH_TC_MAX_TOTAL_MIN)) {
+                        $out = true;
+                        $cell['flag'] = $diff > RH_TC_MAX_ONE_MIN ? "over 15 min late here" : "over 30 min late in total";
+                        $cell['pen'] = max(0, RH_TC_MAX_TOTAL_MIN * RH_TC_LATE_PER_MIN - $latePen);   // lateness counted as 30 min (Art. 45.1)
+                        $res['maxlate'][$car] = $cell + ['control' => $c];
+                    } elseif ($out) $cell['pen'] = 0;
+                } elseif ($diff < 0 && !$c['early_ok']) {
+                    $cell['rule'] = 'tc_early';
+                    $cell['pen'] = -$diff * RH_TC_EARLY_PER_MIN;
+                }
+                if ($cell['waived']) $cell['pen'] = 0;
+                if ($cell['rule'] === 'tc_late') $latePen += $cell['pen'];
+                if ($cell['pen'] > 0) $res['penalties'][] = ['car_number' => $car, 'control_id' => $cid, 'code' => $c['tc_code'], 'leg' => (int)$c['leg'],
+                    'rule' => $cell['rule'], 'minutes' => abs($diff), 'seconds' => $cell['pen'], 'section_id' => $attach[$cid], 'flag' => $cell['flag']];
+            }
+            $res['grid'][$car][$cid] = $cell;
+            // Reference for the next control: this control's actual time
+            $ref = $a['ts'];
+        }
+    }
+    return $res;
+}
+
+/** "13:05" or "13:05:30" on the control's day -> 'Y-m-d H:i:s', or null. */
+function rh_tc_parse_time(string $s, string $date): ?string {
+    $s = trim(str_replace(['.', 'h', 'H'], ':', $s));
+    if (!preg_match('/^(\d{1,2}):?(\d{2})(?::?(\d{2}))?$/', $s, $m)) return null;
+    if ((int)$m[1] > 23 || (int)$m[2] > 59 || (int)($m[3] ?? 0) > 59) return null;
+    return sprintf('%s %02d:%02d:%02d', $date, $m[1], $m[2], $m[3] ?? 0);
+}
+
+function rh_tc_hm(?int $ts, bool $sec = false): string { return $ts === null ? '' : date($sec ? 'H:i:s' : 'H:i', $ts); }
+function rh_tc_dur(?int $s): string { return $s === null ? '' : sprintf('%d:%02d', intdiv($s, 3600), intdiv($s % 3600, 60)); }
