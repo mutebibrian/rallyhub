@@ -3,3 +3,17 @@
     Require all denied
 </FilesMatch>
 Options -ExecCGI -Indexes
+
+# Logos change name/version (?v=) when replaced, so browsers may keep them for a day
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType image/png "access plus 1 day"
+    ExpiresByType image/jpeg "access plus 1 day"
+    ExpiresByType image/webp "access plus 1 day"
+    ExpiresByType image/gif "access plus 1 day"
+</IfModule>
+<IfModule mod_headers.c>
+    <FilesMatch "\.(png|jpe?g|webp|gif)$">
+        Header set Cache-Control "public, max-age=86400"
+    </FilesMatch>
+</IfModule>

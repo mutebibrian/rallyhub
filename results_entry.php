@@ -17,6 +17,24 @@ if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(16));
 $CSRF = $_SESSION['csrf'];
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 
+/** Logos are shown at most ~80 px tall: keep them at 400 px tall (sharp on phones), so the results page loads fast. Needs PHP GD; otherwise the file is kept as uploaded. */
+function rh_shrink_logo(string $path, int $maxH = 400): void {
+    if (!function_exists('imagecreatetruecolor')) return;
+    $info = @getimagesize($path); if (!$info || $info[1] <= $maxH) return;
+    [$w, $hgt, $type] = $info;
+    $src = match ($type) { IMAGETYPE_PNG => @imagecreatefrompng($path), IMAGETYPE_JPEG => @imagecreatefromjpeg($path),
+                           IMAGETYPE_WEBP => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($path) : false, default => false };   // GIF kept (may be animated)
+    if (!$src) return;
+    $nw = max(1, (int)round($w * $maxH / $hgt));
+    $dst = imagecreatetruecolor($nw, $maxH);
+    imagealphablending($dst, false); imagesavealpha($dst, true);
+    imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
+    imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $maxH, $w, $hgt);
+    $tmp = $path . '.tmp';
+    $ok = match ($type) { IMAGETYPE_PNG => imagepng($dst, $tmp, 9), IMAGETYPE_JPEG => imagejpeg($dst, $tmp, 88), IMAGETYPE_WEBP => imagewebp($dst, $tmp, 88), default => false };
+    if ($ok && filesize($tmp) < filesize($path)) rename($tmp, $path); else @unlink($tmp);
+}
+
 // Branding table: make sure the columns used here exist
 try {
     $pdo->exec("CREATE TABLE IF NOT EXISTS rally_branding (event_id INT PRIMARY KEY, championship_name VARCHAR(150) NULL, venue VARCHAR(150) NULL, date_range VARCHAR(100) NULL,
@@ -78,6 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!move_uploaded_file($f['tmp_name'], $UP . $name)) { $msg = 'Could not save the file on the server (check the uploads folder can be written to).'; $msgOk = false; }
                     else {
                         @chmod($UP . $name, 0644);
+                        rh_shrink_logo($UP . $name);   // a 2000-pixel poster would make the results page slow to load
                         $pdo->prepare("INSERT INTO rally_branding (event_id, `{$slot['col']}`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `{$slot['col']}` = VALUES(`{$slot['col']}`)")->execute([$eid, $name]);
                         $msg = $slot['title'] . ' uploaded.';
                     }
@@ -205,7 +224,7 @@ details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-
 
 <div class="card" id="branding">
 <div class="card-title"><i class="fas fa-image"></i>Logos on the results page</div>
-<div class="card-sub">Click a box (or drag an image onto it) — it uploads straight away. PNG with a transparent background looks best; JPG, WebP and GIF also work (5 MB at most).</div>
+<div class="card-sub">Click a box (or drag an image onto it) — it uploads straight away and is resized automatically so the results page stays fast. PNG with a transparent background looks best; JPG, WebP and GIF also work (5 MB at most).</div>
 
 <div class="preview">
   <div class="pl">Preview — how the public results header looks</div>

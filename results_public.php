@@ -49,7 +49,7 @@ function carLogoHtml($model,$size=28){
     $slug=preg_replace("/[^a-z0-9-]/","",$first);
     // 1. Local uploaded logo takes priority
     $up=__DIR__."/uploads/logos/".$slug.".png";
-    if($slug&&file_exists($up))return "<img src=\"uploads/logos/".htmlspecialchars($slug).".png\" style=\"height:22px;width:52px;vertical-align:middle;margin-right:4px;object-fit:contain\" alt=\"".htmlspecialchars($slug)."\">";
+    if($slug&&file_exists($up))return "<img src=\"uploads/logos/".htmlspecialchars($slug).".png\" loading=\"lazy\" decoding=\"async\" width=\"52\" height=\"22\" style=\"height:22px;width:52px;vertical-align:middle;margin-right:4px;object-fit:contain\" alt=\"".htmlspecialchars($slug)."\">";
     // 2. Wikimedia Commons logos for known brands
     $wikiLogos=[
         "subaru"    =>"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAQCAYAAABk1z2tAAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAAyFpVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADw/eHBhY2tldCBiZWdpbj0i77u/IiBpZD0iVzVNME1wQ2VoaUh6cmVTek5UY3prYzlkIj8+IDx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IkFkb2JlIFhNUCBDb3JlIDUuNS1jMDE0IDc5LjE1MTQ4MSwgMjAxMy8wMy8xMy0xMjowOToxNSAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczp4bXBNTT0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL21tLyIgeG1sbnM6c3RSZWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9zVHlwZS9SZXNvdXJjZVJlZiMiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIENDIChXaW5kb3dzKSIgeG1wTU06SW5zdGFuY2VJRD0ieG1wLmlpZDoxMTBCOUUyMzQxRkUxMUUzOEU2MUUxMDBERkIyRUVENiIgeG1wTU06RG9jdW1lbnRJRD0ieG1wLmRpZDoxMTBCOUUyNDQxRkUxMUUzOEU2MUUxMDBERkIyRUVENiI+IDx4bXBNTTpEZXJpdmVkRnJvbSBzdFJlZjppbnN0YW5jZUlEPSJ4bXAuaWlkOjExMEI5RTIxNDFGRTExRTM4RTYxRTEwMERGQjJFRUQ2IiBzdFJlZjpkb2N1bWVudElEPSJ4bXAuZGlkOjExMEI5RTIyNDFGRTExRTM4RTYxRTEwMERGQjJFRUQ2Ii8+IDwvcmRmOkRlc2NyaXB0aW9uPiA8L3JkZjpSREY+IDwveDp4bXBtZXRhPiA8P3hwYWNrZXQgZW5kPSJyIj8+LeU+sQAABmtJREFUeNqUVmtvY1cVXfdlX78dPxM3TtIkJeOMRzTRUDFQ2o7aIA200oBKgVKg/YA0agVIfEEg8Qeo+FKEUPlChURRZ6aitNDyVjsgmjBpQ5DjBM/EsZvEdhzH9rV9r6/vk309QqpKS8KRj45ln3vP2mvtvfZhbNvGu0fj8BA9RUG9cQjR7Ua30x3+LrgEdFot9DV1hBW4aTfrmuR5IW0zTFKzETZMy6frGmfR+2zLVvuK3LE0ta0besXQjT3D1HcC4VAxEU/phmZA0xTYDIfQSBizd0xDYDncFk/ivYPH/xgMw8AJwNS1gMCaHwkGAx8TudF5hfEGdN4DxWZpjwsWWFi0lz7gGJaesUJey0oa2gDcQIbaaUGul9Gq7O/tlXbXYpHIX+LJ5CYvCDhuMB/I4FEDrG2LnG182hD8DxYVd6zQYtBUORgWA5PAnImx2GqY6BsWNMuCZdkgmOA4BgLHguU4CDwLjqXvNC2tj37tJvqlVfiVymo2e+ZydmFxc3IqDY6eOxGDzJAJBsZgkIlFw0++WrKnnl3rYK/XJhnocNsAM+jDTbw98ugcfvjbHP51ZMPiCfEwWFoJDMcTOE6AILAQBWflaA8Pho+DGbkAj5k/u/H71+6s1atXv3bpyZ+zDv3vM/4LoEmHdDvS2UAo/O3vvVwQL6/UaBd763CSDIYBqDoWFyaQTfI4FxtgM0d7XG7SlyNwzHCanMMyB5WOGGYxiyFwygV6H0nL+VENf5Kvv/HKF2z7R76nvv7Nn5wIYLVeG+1K7W8982pOvHKtgGDAC4/HC7fXBd+IFyGvH2MhLx67Zxb1loTH755AOhHB+jsSDroDSKqFtqyiS0H0BzpIdSoGZjhhsrh/bgSblQNUWioUy8Su7wxe+M2fHspksutffPhzK8fm4HPP/+wb9R6z9NdcBbPpOMajQSQifsTDPvhEF7wUvCjyVM02Wh3F4RxRv5eIsaGoJrp9A9LAwEFLxk5DQX6vjSYBT1BwqZAHH590450jBbk9Ba1uD01JRW83h0xCy7185ZffOZbB1evXF//R9GG92MGbN2qUPwxEyievi0eQAEZCIsZGfFiYSSBKoJ2UeG25gHypgVpngI4DUjUgDzToVDy3x70olA6d8qYcBnZOp3EkKWhIXVQOmkCvh3SIgx610ieSeOtGka/3wujVNfTalFMOwQ7LzkqVOlxNE5MTQXz3sU9gY7eHZ5573dGCQNza6wn5MT0ex/zsGM59KIrfXeeGLB62u2g2mphORfDg2ST+vFJEdVvD7eNR8kK/9n4A2ff+MDGZ3rLlKhWDOiwKxtLpbGsoJVkcGAeEi0N5v4Vy7RAbOwcO8iE4jrEwSYy5FAkxwUaUZjzsR9LnhkvvQzQGMJUO+lITLseQFBk2Wc/SvYuYGE2tnYjBiw9dfHEj//27xnSLqR6S23vd5GeC4z+OAb+r3IFcsY6tm82hfCLZyJ3zs7h4Pounn30J11YLeOPNHPI3Mri2vEXMmvjUAwt4/W//RO4tGdeX82hu38CXLn0ZAY8pZ06fvXoio642Wrh85YXPXnnpV0+UDgXs18laHMenHCR3u6W4Y1lUnpGAGwEqkHMfnsHdC3PIzKTgFTm0ZB3b5RrW80VsFspUZAFMp2O456N3UEBVrK1uoVis4L7z55AaEwYsxz79xFceX/GLnuMBlskCqJHi6ouXl/7+1ttfrTQQKuzL6FBiw2GSejLjeJ3DqGmTITPDbuHheGTmUnhkaRE/+OkfIckyFJqmTlTrlF6yggtLC1h7exMz6RQ+/+gFMu1BiaL98eLCYv7U3BxGgqHjJXYAa5qO7PzpPyQTyfViafszs+XaAw3JEm+WW6hUW9AUYtWR2zFkavImrSoxutw8gnzUxG6ucCu7DQKmG8NgYmRVHt6Fpy49DF9AaErywa+zp7Kv3H/feVWh1moMtJP14tJ+zekk2NrcoMbAIRAKYCOXv61a3buX3OOuvmJMdySVabVVtNo9tJoy+kqfcBhDU+bJkkSPiEg4gITjoTEqktEQRsciXZbH1kAbLJuWvTI9NSWNj6YwfypD5mANiYnH4//fbcYgO9GJgWg0uk83mefJ136hDuQpqSvNiIJrkv4bJyJHNM3wkugCw/B0LeN0r9fjlL9CxDXo+lXmXcJOMBjaNg2rmfB60O12yanM4fyPah80/i3AAKULHdRsngRnAAAAAElFTkSuQmCC",
@@ -70,7 +70,7 @@ function carLogoHtml($model,$size=28){
     ];
     foreach($wikiLogos as $b=>$url){
         if(strpos($m,$b)!==false)
-            return "<img src=\"".htmlspecialchars($url)."\" style=\"height:22px;width:52px;vertical-align:middle;margin-right:4px;object-fit:contain\" alt=\"".htmlspecialchars($b)."\" onerror=\"this.style.display='none';this.nextSibling&&(this.nextSibling.style.display='inline')\">"
+            return "<img src=\"".htmlspecialchars($url)."\" loading=\"lazy\" decoding=\"async\" width=\"52\" height=\"22\" style=\"height:22px;width:52px;vertical-align:middle;margin-right:4px;object-fit:contain\" alt=\"".htmlspecialchars($b)."\" onerror=\"this.style.display='none';this.nextSibling&&(this.nextSibling.style.display='inline')\">"
                   ."<span class=\"make-badge make-{$b}\" style=\"display:none\">".strtoupper(substr($b,0,3))."</span>";
     }
     // 3. Fallback text badge
@@ -356,15 +356,15 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 </style>
 </head>
 <body>
-<div class="rh" style="position:relative;"><img src="uploads/rallyhublogo.png" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:400px;opacity:0.08;pointer-events:none;z-index:0;" alt=""><img src="uploads/rallyhub_logo.png" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:380px;opacity:0.06;pointer-events:none;z-index:0;user-select:none;" alt="">
+<div class="rh" style="position:relative;"><img src="uploads/rallyhublogo.png" loading="lazy" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:400px;opacity:0.08;pointer-events:none;z-index:0;" alt="">
 <div class="hm">
-<div class="ll"><?php if($_logoL):?><img src="<?=htmlspecialchars($_logoL)?>" alt="Rally logo"><?php else:?><div class="ll-ph">&#x1F3C1;</div><?php endif;?><?php if($_logoClub):?><img class="club" src="<?=htmlspecialchars($_logoClub)?>" alt="Organising club"><?php endif;?></div>
+<div class="ll"><?php if($_logoL):?><img src="<?=htmlspecialchars($_logoL)?>" alt="Rally logo" fetchpriority="high"><?php else:?><div class="ll-ph">&#x1F3C1;</div><?php endif;?><?php if($_logoClub):?><img class="club" src="<?=htmlspecialchars($_logoClub)?>" alt="Organising club" fetchpriority="high"><?php endif;?></div>
 <div class="hc">
 <div class="cn"><?=htmlspecialchars($champName)?></div>
 <div class="en"><?=htmlspecialchars($event["event_name"])?></div>
 <div class="es"><?=htmlspecialchars($venue)?> &nbsp;&middot;&nbsp; <?=htmlspecialchars($dateRange)?></div>
 </div>
-<div class="rl"><?php if($_logoR):?><img src="<?=htmlspecialchars($_logoR)?>" alt="Championship logo"><?php else:?><div class="rl-ph">FMU</div><?php endif;?></div>
+<div class="rl"><?php if($_logoR):?><img src="<?=htmlspecialchars($_logoR)?>" alt="Championship logo" fetchpriority="high"><?php else:?><div class="rl-ph">FMU</div><?php endif;?></div>
 </div>
 <div class="ntabs">
 <a class="ntab live">LIVE</a>
