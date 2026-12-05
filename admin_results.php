@@ -15,6 +15,7 @@ require_once __DIR__ . '/rh_secrets.php';
 require_once __DIR__ . '/results_lib.php';
 require_once __DIR__ . '/rh_logos.php';
 require_once __DIR__ . '/tc_lib.php';
+require_once __DIR__ . '/auto_penalties_lib.php';
 $ADMIN_PASS = (string)rh_secret('admin_password');
 
 // --- Auth ---
@@ -39,6 +40,7 @@ $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 rh_penalty_schema($pdo);
 rh_tc_schema($pdo);
+rh_auto_schema($pdo);
 $RULES = rh_penalty_rules();
 
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
@@ -141,6 +143,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
         $msg = 'Itinerary saved.' . ($bad ? ' Not understood (use h:mm, e.g. 0:40): ' . implode(', ', $bad) : '');
         $msgOk = !$bad;
+    } elseif (in_array($_POST['action'], ['auto_apply', 'auto_dismiss', 'auto_apply_all'], true)) {
+        // Penalties found automatically: apply or dismiss (key = the finding's id)
+        [$aSec, $aDev] = rh_results_load($pdo, $eventId);
+        $found = rh_auto_detect($pdo, $eventId, $aSec, $aDev);
+        $who = (string)($_SESSION['username'] ?? 'admin');
+        $key = (string)($_POST['key'] ?? '');
+        if ($_POST['action'] === 'auto_apply_all') {
+            $n = 0; foreach ($found as $k => $f) if (rh_auto_apply($pdo, $eventId, $k, $f, $who)) $n++;
+            $msg = $n ? "$n penalt" . ($n === 1 ? 'y' : 'ies') . ' applied.' : 'Nothing to apply.';
+        } elseif (!isset($found[$key])) { $msg = 'That item is no longer found — reload the page.'; $msgOk = false; }
+        elseif ($_POST['action'] === 'auto_dismiss') { rh_auto_dismiss($pdo, $eventId, $key, $who); $msg = 'Dismissed: it will not be applied.'; }
+        elseif (rh_auto_apply($pdo, $eventId, $key, $found[$key], $who)) $msg = 'Penalty applied: car ' . $found[$key]['car'] . '.';
+        else { $msg = 'This one cannot be applied automatically (Stewards decide, or it is already decided).'; $msgOk = false; }
+    } elseif ($_POST['action'] === 'auto_setting') {
+        $on = !empty($_POST['auto_apply']) ? 1 : 0;
+        $pdo->prepare("INSERT INTO rally_auto_settings (event_id, auto_apply) VALUES (?, ?) ON DUPLICATE KEY UPDATE auto_apply = VALUES(auto_apply), last_run = NULL")->execute([$eventId, $on]);
+        $msg = $on ? 'Automatic penalties ON: penalties found are applied straight away (check this tab during the rally).' : 'Automatic penalties OFF: penalties found wait here for you to apply.';
     } elseif ($_POST['action'] === 'void_penalty') {
         $pdo->prepare("UPDATE rally_penalties SET voided_at = NOW(), voided_by = ? WHERE id = ? AND event_id = ? AND voided_at IS NULL")
             ->execute([(string)($_SESSION['username'] ?? 'admin'), (int)$_POST['id'], $eventId]);
@@ -155,6 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 if (isset($_SESSION['ar_msg'])) { [$msg, $msgOk] = $_SESSION['ar_msg']; unset($_SESSION['ar_msg']); }
 
 // --- Results (shared engine: same numbers as the public results page) ---
+if ($eventId) rh_auto_run($pdo, $eventId);   // applies new findings when automatic penalties are ON
 $sections = $devices = $results = $orphans = [];
 if ($eventId) [$sections, $devices, $results, $orphans] = rh_results_load($pdo, $eventId);
 $secById = []; $legs = [];
@@ -279,7 +299,7 @@ function legsLabel($legs) { return implode(' + ', array_map(fn($l) => 'Leg ' . $
 
 // --- What to show ---
 $view = $_GET['view'] ?? 'stage';
-if (!in_array($view, ['stage', 'leg', 'final', 'penalties', 'print', 'tc', 'itinerary'], true)) $view = 'stage';
+if (!in_array($view, ['stage', 'leg', 'final', 'penalties', 'print', 'tc', 'itinerary', 'auto'], true)) $view = 'stage';
 // Time controls: due times from each car's actual times
 $TC = $eventId ? rh_tc_compute($pdo, $eventId, array_map(fn($d) => (string)$d['car_number'], $devices)) : ['controls' => [], 'grid' => [], 'penalties' => [], 'maxlate' => []];
 $tcById = []; foreach ($TC['controls'] as $c) $tcById[(int)$c['id']] = $c;
@@ -295,6 +315,10 @@ foreach ($TC['penalties'] as $t) $tcPenRows[] = ['id' => 0, 'tc' => true, 'secti
     'quantity' => $t['minutes'], 'seconds' => $t['seconds'], 'reason' => $t['flag'] ? 'Maximum lateness (Art. 45.1): ' . $t['flag'] . ' — lateness counted as 30 min' : '',
     'decision_ref' => '', 'entered_by' => 'TC times', 'created_at' => null];
 $allPens = array_merge($tcPenRows, $penList);
+// Penalties found automatically (tracker, start times, time controls)
+$AUTO = $eventId ? rh_auto_detect($pdo, $eventId, $sections, $devices, $TC) : [];
+$autoPending = count(array_filter($AUTO, fn($f) => $f['state'] === ''));
+$autoSet = $eventId ? rh_auto_settings($pdo, $eventId) : ['auto_apply' => false];
 $selSid = (int)($_GET['section_id'] ?? 0);
 if (!isset($secById[$selSid])) {   // latest stage with results, else the first
     $selSid = 0;
@@ -387,6 +411,7 @@ table.admin-tbl .r{text-align:right}
 .edit-btn{background:#fff;border:1px solid #d0d7de;border-radius:4px;color:#57606a;padding:4px 10px;cursor:pointer;font-size:12px;white-space:nowrap}
 .edit-btn:hover{border-color:#D9831E;color:#D9831E}
 .del-btn{background:#fff;border:1px solid #f1b0ad;border-radius:4px;color:#c0392b;padding:3px 9px;cursor:pointer;font-size:12px}
+.badge-n{background:#c0392b;color:#fff;border-radius:9px;padding:0 6px;font-size:11px;margin-left:4px}
 .add-main{background:#D9831E;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer;font-size:13px;font-family:'Barlow Condensed',sans-serif;letter-spacing:.05em;text-transform:uppercase}
 .empty{padding:18px;text-align:center;color:#6B7280}
 .warn{background:#FFF7E6;border:1px solid #f0c58a;color:#8a4d00;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:13px;line-height:1.5}
@@ -593,6 +618,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
   <span class="lbl">Results</span>
   <a href="?<?= $base ?>&view=final" class="tab sum <?= $view === 'final' ? 'active' : '' ?>">Final overall<?= $multiLeg ? ' (' . h(legsLabel(array_keys($legs))) . ')' : '' ?></a>
   <a href="?<?= $base ?>&view=penalties" class="tab sum <?= $view === 'penalties' ? 'active' : '' ?>">Penalties (<?= count($allPens) ?>)</a>
+  <a href="?<?= $base ?>&view=auto" class="tab sum <?= $view === 'auto' ? 'active' : '' ?>">⚡ Auto-detected<?= $autoPending ? ' <b class="badge-n">' . $autoPending . '</b>' : '' ?></a>
   <a href="?<?= $base ?>&view=tc" class="tab sum <?= $view === 'tc' ? 'active' : '' ?>">⏱ Time controls</a>
   <a href="?<?= $base ?>&view=itinerary" class="tab sum <?= $view === 'itinerary' ? 'active' : '' ?>">Itinerary</a>
   <?php if ($sections): ?><button type="button" class="add-main" onclick="openPen('', <?= (int)$selSid ?>)">+ Add penalty</button><?php endif; ?>
@@ -773,6 +799,47 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
 </div>
 <?php endif; ?>
 
+<?php elseif ($view === 'auto'):
+    $hidden = '<input type="hidden" name="csrf" value="' . $CSRF . '"><input type="hidden" name="event_id" value="' . $eventId . '"><input type="hidden" name="back" value="' . h($backQS) . '">';
+    $stateTxt = ['' => '', 'applied' => 'Applied', 'dismissed' => 'Dismissed']; ?>
+<div class="card">
+  <div class="card-head"><span>Penalties found automatically (2026 NCR)</span><?= count($AUTO) ?></div>
+  <div style="padding:14px 16px;font-size:13px;line-height:1.6">
+    <form method="post" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><?= $hidden ?><input type="hidden" name="action" value="auto_setting">
+      <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="auto_apply" value="1" <?= $autoSet['auto_apply'] ? 'checked' : '' ?> onchange="this.form.submit()"> Apply penalties automatically</label>
+      <span class="note"><?= $autoSet['auto_apply'] ? 'ON — each penalty below is applied as soon as it is found (within a minute). Remove any wrong one in the Penalties tab.' : 'OFF — penalties wait here: press Apply (or Apply all) after checking.' ?></span>
+    </form>
+    <div class="note">Always automatic: late / early at time controls (Art. 44.2.10) and maximum lateness (Art. 45.1), worked out in ⏱ Time controls.
+    Found here: stage start delayed by the crew (Art. 48.4.1, from the TC check-in + 3 min), false start (Art. 48.6, tracker moving before the start time),
+    speeding in speed-controlled zones (Art. 34.3.4, tracker), and controls with no time. Offence numbers (1st, 2nd, 3rd) are counted per car.</div>
+  </div>
+  <?php if ($autoPending): ?><form method="post" style="padding:0 16px 12px" onsubmit="return confirm('Apply all <?= $autoPending ?> penalties found?')"><?= $hidden ?><input type="hidden" name="action" value="auto_apply_all"><button class="add-main" style="margin:0">Apply all (<?= $autoPending ?>)</button></form><?php endif; ?>
+  <div class="tw"><table class="admin-tbl">
+    <thead><tr><th>Stage / TC</th><th>Car</th><th>Offence</th><th>NCR</th><th>What the system saw</th><th class="r">Penalty</th><th></th></tr></thead>
+    <tbody>
+    <?php if (!$AUTO): ?><tr><td colspan="7" class="empty">Nothing found. Times from time cards, the start marshals and the trackers are checked every time this page opens.</td></tr><?php endif; ?>
+    <?php foreach ($AUTO as $k => $f): $r = $f['rule'] === 'no_checkin' ? ['label' => 'No time at a control', 'art' => ''] : ($RULES[$f['rule']] ?? ['label' => $f['rule'], 'art' => '']);
+        $d = $drvBy[$f['car']] ?? []; ?>
+      <tr style="<?= $f['state'] ? 'opacity:.55' : '' ?>">
+        <td><?= $f['section_id'] ? h($secById[$f['section_id']]['section_code'] ?? '') : 'TC ' . h($f['tc'] ?? '') ?></td>
+        <td class="car">#<?= h($f['car']) ?><?= !empty($d['driver_name']) ? '<br><span class="note">' . h($d['driver_name']) . '</span>' : '' ?></td>
+        <td><?= h($r['label']) ?><?= $f['offence'] ? '<br><span class="note">' . (['', '1st', '2nd', '3rd'][$f['offence']] ?? $f['offence'] . 'th') . ' offence</span>' : '' ?></td>
+        <td><?= h($r['art']) ?></td>
+        <td><?= h($f['reason']) ?><?= $f['evidence'] ? '<br><span class="note">' . h($f['evidence']) . '</span>' : '' ?></td>
+        <td class="r pen"><?= $f['rule'] === 'no_checkin' ? '—' : ($f['seconds'] === null ? ($f['rule'] === 'speeding' ? 'Stewards (DSQ, 4th)' : 'Stewards') : penfmt($f['seconds'])) ?></td>
+        <td style="white-space:nowrap">
+          <?php if ($f['state']): ?><span class="note"><?= $stateTxt[$f['state']] ?></span>
+          <?php else: ?>
+            <?php if ($f['rule'] !== 'no_checkin' && $f['seconds'] !== null): ?><form method="post" style="display:inline"><?= $hidden ?><input type="hidden" name="action" value="auto_apply"><input type="hidden" name="key" value="<?= h($k) ?>"><button class="add-main" style="margin:0;padding:5px 10px">Apply</button></form><?php endif; ?>
+            <?php if ($f['rule'] === 'no_checkin'): ?><a class="note" href="?<?= $base ?>&view=tc">enter time</a><?php endif; ?>
+            <form method="post" style="display:inline"><?= $hidden ?><input type="hidden" name="action" value="auto_dismiss"><input type="hidden" name="key" value="<?= h($k) ?>"><button class="del-btn">Dismiss</button></form>
+          <?php endif; ?>
+        </td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table></div>
+</div>
 <?php elseif ($view === 'penalties'): ?>
 <div class="card">
   <div class="card-head"><span>Penalties applied</span><?= count($allPens) ?></div>

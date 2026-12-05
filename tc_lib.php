@@ -21,7 +21,8 @@
  *
  * Penalties (Art. 44.2.10): late 10 s per minute, early 1 min per minute.
  * Maximum lateness (Art. 45.1): over 15 min at one control or over 30 min in total
- * (the itinerary says "for the whole rally") -> retired; lateness penalty counted as 30 min (5 min).
+ * in one leg (NCR: "between two overnight regroups"; the itinerary says "whole rally") -> retired at that control;
+ * lateness penalty counted as 30 min (5 min). Counting starts again each leg (restart under Art. 54).
  */
 
 const RH_TC_LATE_PER_MIN   = 10;
@@ -155,7 +156,8 @@ function rh_tc_compute(PDO $pdo, int $eventId, array $cars = []): array {
         $car = (string)$car; $ref = null; $leg = null; $lateTotal = 0; $latePen = 0; $out = false;
         foreach ($controls as $c) {
             $cid = (int)$c['id'];
-            if ($leg !== $c['leg']) { $leg = $c['leg']; $ref = null; }
+            // New leg: the chain restarts, and the 30-minute total counts again (Art. 45.1: "between two overnight regroups")
+            if ($leg !== $c['leg']) { $leg = $c['leg']; $ref = null; $lateTotal = 0; $latePen = 0; $out = false; }
             $a = $act[$cid][$car] ?? ['ts' => null, 'src' => '', 'waived' => false, 'note' => ''];
             $due = null;
             if ($c['tc_type'] !== 'sc' && $c['target_seconds'] !== null && $ref !== null)

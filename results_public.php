@@ -11,6 +11,8 @@ $champName=$branding['championship_name']??'Uganda National Rally Championship';
 $venue=$branding['venue']??$event['location'];
 $dateRange=$branding['date_range']??date('d M Y',strtotime($event['event_date']));
 require_once __DIR__.'/results_lib.php';
+require_once __DIR__.'/auto_penalties_lib.php';
+rh_auto_run($pdo,$eventId);   // when automatic penalties are ON (at most once a minute)
 [$sections,$devices,$results]=rh_results_load($pdo,$eventId);
 // Category filter: All, NRC, Prem, Div.1, Div.2, 2WD, CRC (from each car's division and class in the entry list)
 $cats=rh_result_categories();
