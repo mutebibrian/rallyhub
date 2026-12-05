@@ -299,10 +299,10 @@ a{color:inherit;}
 .em{display:none;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;}
 .mo{display:none;}
 .ct{display:none;width:100%;}
-.ct table{width:100%;border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.3;color:#111;table-layout:fixed;}
-.ct col.c1{width:9%}.ct col.c2{width:31%}.ct col.c3{width:10%}.ct col.c4{width:21%}.ct col.c5{width:17%}.ct col.c6{width:12%}
+.ct table{width:100%;border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;font-size:9px;line-height:1.25;color:#111;table-layout:fixed;}
+.ct col.c1{width:9%}.ct col.c2{width:29%}.ct col.c3{width:8%}.ct col.c4{width:27%}.ct col.c5{width:15%}.ct col.c6{width:12%}
 .ct td,.ct th{overflow:hidden;text-overflow:ellipsis;}
-.ct th{background:#1d4ed8;color:#fff;font-weight:700;text-align:left;padding:3px 2px;font-size:10px;white-space:nowrap;border-right:1px solid #fff;}
+.ct th{background:#1d4ed8;color:#fff;font-weight:700;text-align:left;padding:3px 2px;font-size:9px;white-space:nowrap;border-right:1px solid #fff;}
 .ct th:last-child{border-right:none;}
 .ct td{padding:2px 2px;white-space:nowrap;vertical-align:middle;border-right:1px solid #fff;}
 .ct td:last-child{border-right:none;}
@@ -312,8 +312,9 @@ a{color:inherit;}
 .ct .r{text-align:right;}
 .ct .t{font-weight:700;}
 .ct .nm{text-transform:uppercase;}
-.ct .nm img{height:10px !important;width:auto !important;margin-right:3px !important;vertical-align:-1px;}
-.ct .car img{width:18px !important;height:10px !important;margin-right:2px !important;vertical-align:-1px;}
+.ct td.nm,.ct td:nth-child(4){white-space:normal;overflow-wrap:anywhere;text-overflow:clip;}
+.ct .nm img{height:8px !important;width:auto !important;margin-right:3px !important;vertical-align:-1px;}
+.ct .car img{width:16px !important;height:8px !important;margin-right:2px !important;vertical-align:-1px;}
 
 .ct .cp{color:#c62828;font-weight:700;}
 .emc{font-size:12px;font-weight:600;color:var(--text);display:inline-flex;align-items:center;}
@@ -347,10 +348,10 @@ a{color:inherit;}
   .res th{font-size:9px;letter-spacing:.6px;}
 }
 @media(max-width:360px){
-  .ct table{font-size:9px;}
-  .ct th{font-size:8.5px;padding:3px 1px;}
+  .ct table{font-size:8px;}
+  .ct th{font-size:7.5px;padding:3px 1px;}
   .ct td{padding:2px 1px;}
-  .ct col.c2{width:30%}.ct col.c4{width:20%}.ct col.c6{width:14%}
+  .ct col.c1{width:8%}.ct col.c4{width:26%}.ct col.c6{width:13%}
   .res th,.res td{padding:6px 3px;}
   .res .tv{font-size:11px;}
   .res .dn{font-size:12px;}
