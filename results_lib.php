@@ -11,7 +11,7 @@
  * (tracker times first, then manual entries, then marshal-app times).
  */
 function rh_results_load(PDO $pdo, int $eventId): array {
-    $sections=$pdo->prepare("SELECT * FROM rally_sections WHERE event_id=? ORDER BY day_number,sort_order,CAST(SUBSTRING(section_code,3) AS UNSIGNED),section_code");
+    $sections=$pdo->prepare("SELECT * FROM rally_sections WHERE event_id=? AND COALESCE(status,'')<>'cancelled' ORDER BY day_number,sort_order,CAST(SUBSTRING(section_code,3) AS UNSIGNED),section_code");
     $sections->execute([$eventId]);$sections=$sections->fetchAll();
     $devices=$pdo->query("SELECT * FROM devices WHERE status='active' ORDER BY CAST(car_number AS UNSIGNED)")->fetchAll();
     $results=[];

@@ -12,9 +12,9 @@
  *   --event=ID          use this event (default: the event whose name contains "Jinja")
  *   --create            create the event if there is none
  *   --keep-other-cars   leave other cars in the cars list active (default: set them inactive)
- *   --force-remove      also delete stages not in the itinerary that already have recorded (test) times
+ *   --force-remove      also cancel stages not in the itinerary that already have recorded (test) times
  *
- * Safe to run again: it updates by stage code, TC code and car number. It deletes only stages that are not in this itinerary and have no recorded times.
+ * Safe to run again: it updates by stage code, TC code and car number. Stages not in this itinerary are marked cancelled (never deleted).
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/../rh_db.php';
@@ -162,11 +162,13 @@ foreach ($cur as $code => $r) {
     $n = $hasT("SELECT COUNT(*) FROM section_times WHERE section_id = ?", $sid)
        + $hasT("SELECT COUNT(*) FROM rhl_ff_times f JOIN rhl_sections s ON s.id = f.section_id WHERE s.rally_section_id = ?", $sid)
        + $hasT("SELECT COUNT(*) FROM rhl_start_times t JOIN rhl_sections s ON s.id = t.section_id WHERE s.rally_section_id = ?", $sid);
-    if ($n && !isset($opt['force-remove'])) { say("! $code {$r['section_name']} is not in this itinerary but has $n recorded time(s) — kept. Add --force-remove to delete it anyway."); continue; }
-    say("- $code {$r['section_name']} removed (not in this itinerary" . ($n ? ", $n recorded time(s) discarded" : '') . ")");
+    if (($r['status'] ?? '') === 'cancelled') { say("= $code {$r['section_name']} cancelled (not in this itinerary)"); continue; }
+    if ($n && !isset($opt['force-remove'])) { say("! $code {$r['section_name']} is not in this itinerary but has $n recorded time(s) — kept. Add --force-remove to cancel it anyway."); continue; }
+    // the database protects sections from deletion, so the stage is marked cancelled (hidden from results, marshal screens and maps); its times are kept
+    say("- $code {$r['section_name']} cancelled (not in this itinerary" . ($n ? "; its $n recorded time(s) are kept but no longer shown" : '') . ")");
     if ($APPLY) {
-        if (cols($pdo, 'rhl_sections')) $pdo->prepare("DELETE FROM rhl_sections WHERE rally_section_id = ?")->execute([$sid]);
-        $pdo->prepare("DELETE FROM rally_sections WHERE id = ?")->execute([$sid]);
+        $pdo->prepare("UPDATE rally_sections SET status = 'cancelled' WHERE id = ?")->execute([$sid]);
+        if (cols($pdo, 'rhl_sections')) { try { $pdo->prepare("DELETE FROM rhl_sections WHERE rally_section_id = ?")->execute([$sid]); } catch (Throwable $e) { $pdo->prepare("UPDATE rhl_sections SET status = 'closed' WHERE rally_section_id = ?")->execute([$sid]); } }
     }
 }
 // marshal app stage list (same as Rally Hub Live "sync")
