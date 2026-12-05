@@ -138,27 +138,45 @@ function rh_tc_start_order(PDO $pdo): array {
 }
 
 /**
- * Leg starts follow the FIRST CAR'S START AS CAPTURED by the system (time card, TC screen, start marshal),
- * not the itinerary: every car without its own captured start gets
- *   start of the car captured before it in the start order + its gap in the order x the start interval (default 1 min).
- * A car whose own start is captured always keeps it (and the cars after it follow it).
+ * Start times follow the FIRST CAR'S START AS CAPTURED by the system (time card, TC screen, start marshal app),
+ * never the itinerary's 1st-car time. This applies to every start: the leg starts (e.g. TC 0, 4E) and every
+ * special stage start (SS1, SS2 ...). A car without its own captured start gets
+ *   start of the car captured before it in the running order + the start interval (default 1 min) per car,
+ * and, at a stage start, never earlier than its own check-in at the TC before + 3 min (Art. 44.3.1).
+ * Running order: leg start = start order (entry list); stage start = order of check-in at the TC before.
+ * A car whose own start is captured always keeps it, and the cars after it follow it.
  */
 function rh_tc_fill_leg_starts(PDO $pdo, array $controls, array &$act): void {
-    $order = null;
-    foreach ($controls as $c) {
-        if (empty($c['is_start'])) continue;
+    $start = null;
+    foreach ($controls as $i => $c) {
+        $isSc = $c['tc_type'] === 'sc';
+        if (empty($c['is_start']) && !$isSc) continue;
         $cid = (int)$c['id'];
-        if (empty($act[$cid])) continue;   // nothing captured yet: no start times at all
-        $order ??= rh_tc_start_order($pdo);
-        if (!$order) return;
+        $hasCaptured = false; foreach ($act[$cid] ?? [] as $a) if ($a['ts'] !== null) { $hasCaptured = true; break; }
+        if (!$hasCaptured) continue;   // nothing captured yet at this start: nothing worked out
+        $start ??= rh_tc_start_order($pdo);
         $gap = $c['start_interval'] !== null && $c['start_interval'] !== '' ? max(0, (int)$c['start_interval']) : 60;
-        $last = null;   // [ts, position] of the last captured car
-        foreach ($order as $car => $pos) {
+        $prev = $controls[$i - 1] ?? null;
+        if ($isSc && $prev && $prev['leg'] == $c['leg']) {
+            // order of check-in at the TC before (ties: start order); cars not checked in there are not worked out
+            $pid = (int)$prev['id']; $order = [];
+            foreach ($act[$pid] ?? [] as $car => $a) if ($a['ts'] !== null) $order[(string)$car] = [$a['ts'], $start[(string)$car] ?? 9999];
+            foreach ($act[$cid] as $car => $a) if ($a['ts'] !== null && !isset($order[(string)$car])) $order[(string)$car] = [$a['ts'] - 180, $start[(string)$car] ?? 9999];
+            uasort($order, fn($x, $y) => $x <=> $y);
+            $cars = array_keys($order); $minStart = fn($car) => intdiv($order[$car][0], 60) * 60 + 180;
+        } else {
+            if (!$start) continue;
+            $cars = array_keys($start); $minStart = fn($car) => null;
+        }
+        $last = null;   // start time of the car before in the running order
+        foreach ($cars as $car) {
             $car = (string)$car;
             $a = $act[$cid][$car] ?? null;
-            if ($a && $a['ts'] !== null) { $last = [$a['ts'], $pos]; continue; }
+            if ($a && $a['ts'] !== null) { $last = $a['ts']; continue; }
             if ($last === null) continue;   // before the first captured car: not worked out
-            $act[$cid][$car] = ['ts' => $last[0] + ($pos - $last[1]) * $gap, 'src' => 'from 1st car', 'waived' => $a['waived'] ?? false, 'note' => $a['note'] ?? ''];
+            $ts = $last + $gap; $min = $minStart($car); if ($min !== null && $ts < $min) $ts = $min;
+            $act[$cid][$car] = ['ts' => $ts, 'src' => 'from 1st car', 'waived' => $a['waived'] ?? false, 'note' => $a['note'] ?? ''];
+            $last = $ts;
         }
     }
 }

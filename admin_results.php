@@ -752,12 +752,12 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
     <?php if (!$isSc && !$c['is_start']): ?> · target <?= h(rh_tc_dur((int)$c['target_seconds'])) ?> from <?= h($prev ? ($prev['tc_type'] === 'sc' ? $prev['tc_code'] . ' start' : 'TC ' . $prev['tc_code']) : '?') ?><?php endif; ?>
     · 1st car due <strong><?= h(rh_tc_hm($stat[$cid]['first']) ?: '–') ?></strong> <span style="opacity:.6">(itinerary <?= h($c['plan_due'] ? substr($c['plan_due'], 0, 5) : '–') ?>)</span>
   </div>
-  <?php if ($c['is_start']): $gapMin = $c['start_interval'] !== null ? (int)$c['start_interval'] / 60 : 1; ?>
+  <?php if ($c['is_start'] || $isSc): $gapMin = $c['start_interval'] !== null ? (int)$c['start_interval'] / 60 : 1; ?>
   <form method="post" style="padding:12px 16px;border-bottom:1px solid #eaeef2;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px">
     <input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="set_interval"><input type="hidden" name="event_id" value="<?= $eventId ?>"><input type="hidden" name="control_id" value="<?= $cid ?>"><input type="hidden" name="back" value="<?= h($backQS) ?>">
     <strong>Start times follow the first car captured, not the itinerary.</strong>
-    Capture the first car's start (here, on the TC screen or from the time card): every other car then starts
-    <input name="interval" type="number" value="<?= h(rtrim(rtrim(number_format($gapMin, 1, '.', ''), '0'), '.')) ?>" min="0" max="10" step="0.5" style="width:56px;padding:5px;border:1px solid #d0d7de;border-radius:5px"> min after the car before it, in start order.
+    <?= $isSc ? 'Capture the first car\'s stage start (start marshal app or here): every other car then starts' : 'Capture the first car\'s start (here, on the TC screen or from the time card): every other car then starts' ?>
+    <input name="interval" type="number" value="<?= h(rtrim(rtrim(number_format($gapMin, 1, '.', ''), '0'), '.')) ?>" min="0" max="10" step="0.5" style="width:56px;padding:5px;border:1px solid #d0d7de;border-radius:5px"> min after the car before it, <?= $isSc ? 'in the order they checked in at the TC before (never earlier than their own check-in + 3 min, Art. 44.3.1)' : 'in start order' ?>.
     <button class="edit-btn">Save interval</button>
     <span class="note">Itinerary 1st car: <?= h($c['plan_due'] ? substr($c['plan_due'], 0, 5) : '–') ?> (guide only). Any car whose own start is captured keeps it, and the cars after it follow it.</span>
   </form>
