@@ -93,6 +93,8 @@ usort($e,fn($a,$b)=>[($a['seeding']?:9999),(int)$a['car_number']]<=>[($b['seedin
 $h='<div class="tw"><table class="rt elist"><thead><tr><th scope="col">No</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th></tr></thead><tbody>';
 foreach($e as $r){$h.='<tr><td><span class="cn2">'.htmlspecialchars($r['car_number']).'</span></td><td><div class="dn">'.flagForDriver($r).htmlspecialchars($r['driver_name']).($r['co_driver']!==''?'<span class="co"> / '.htmlspecialchars($r['co_driver']).'</span>':'').'</div>'.($r['team_name']!==''?'<div class="tsm">'.htmlspecialchars($r['team_name']).'</div>':'').'<div class="em">'.clsBadge($r).'<span class="emc">'.carLogoHtml($r['car_model']).htmlspecialchars($r['car_model']).'</span></div></td><td>'.clsBadge($r).'</td><td style="font-size:12px;font-weight:600">'.carLogoHtml($r['car_model']).htmlspecialchars($r['car_model']).'</td></tr>';}
 return $h.'</tbody></table></div>';}
+// Phones: class and car shown under the crew name (their own columns are hidden there)
+function mobInfo($r){$m=$r["car_model"]??$r["vehicle_name"]??"";return '<div class="em">'.clsBadge($r).'<span class="emc">'.carLogoHtml($m).htmlspecialchars($m).'</span></div>';}
 function penShort($items){$o=[];foreach($items??[] as $i)$o[]=!empty($i['tc'])?'TC '.$i['tc'].' '.($i['rule']==='tc_late'?'late':'early'):trim(($i['section_code']??'').' '.$i['label']);return $o?'<div class="spd">'.htmlspecialchars(implode(', ',$o)).'</div>':'';}
 function clsBadge($r){$c=$r["class"]??"";$d=trim((string)($r["division"]??""));return '<span class="cls cls-'.htmlspecialchars($c?:"NRC").'">'.htmlspecialchars(classLabel($c)).'</span>'.($d!==''&&$d!=='—'?'<span class="divb">'.htmlspecialchars($d).'</span>':'');}
 function classLabel($c){$map=["NRC"=>"NRC","NRC S Div2"=>"Div.2","NRC N Div2"=>"Div.2","NRC N Div1"=>"Div.1","NRC SPV Div2"=>"Div.2","NRC SPV Div1"=>"Div.1","NRC 2WD"=>"2WD","NRC 2WD Premium"=>"Prem","NRC RC2 Premium"=>"Prem","NRC N Premium"=>"Prem","NRC SPV Premium"=>"Prem","CRC 2WD"=>"CRC","CRC S"=>"CRC"];return $map[trim($c??"")] ?? ($c??"");}
@@ -275,11 +277,39 @@ a{color:inherit;}
 .tw.wide table.rt{min-width:620px;}
 /* Entry list: fits a phone screen with no sideways scrolling; class and car move under the names */
 .tw table.rt.elist{min-width:0;}
-.elist .em{display:none;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;}
-.elist .emc{font-size:12px;font-weight:600;color:var(--text);display:inline-flex;align-items:center;}
+.em{display:none;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;}
+.mo{display:none;}
+.emc{font-size:12px;font-weight:600;color:var(--text);display:inline-flex;align-items:center;}
 @media(max-width:600px){
   .elist th:nth-child(3),.elist td:nth-child(3),.elist th:nth-child(4),.elist td:nth-child(4){display:none;}
   .elist .em{display:flex;}
+  /* Results tables on phones: Pos | crew (class + car under it) | time | diff, no sideways scrolling */
+  .tw table.rt.res{min-width:0;}
+  .res .mh{display:none;}
+  .res .em{display:flex;}
+  .res .mo{display:block;margin-top:3px;}
+  .res th,.res td{padding:7px 5px;}
+  .res td:first-child,.res th:first-child{width:1%;}
+  .res .dn{font-size:13px;line-height:1.25;}
+  .res .co{display:block;margin-left:0;font-size:11px;}
+  .res .dc{gap:6px;}
+  .res .tv{font-size:13px;white-space:nowrap;}
+  .res .dv{font-size:11px;white-space:nowrap;}
+  .res .emc{font-size:11px;line-height:1.2;}
+  .res .dc{flex-direction:column;align-items:flex-start;gap:3px;}
+  .res .cn2{font-size:11px;min-width:22px;padding:1px 4px;}
+  .res .tv{font-size:12px;letter-spacing:-.2px;}
+  .res .tv .pen{display:block;width:fit-content;margin:2px 0 0;}
+  .res .tv .restart-badge{display:block;width:fit-content;margin:2px 0 0;}
+  .res .spd{font-size:10px;}
+  .res .em img{width:30px !important;height:15px !important;margin-right:3px !important;}
+  .res .em .cls,.res .em .divb{font-size:9px;padding:1px 4px;}
+  .res th{font-size:9px;letter-spacing:.6px;}
+}
+@media(max-width:360px){
+  .res th,.res td{padding:6px 3px;}
+  .res .tv{font-size:11px;}
+  .res .dn{font-size:12px;}
   .elist td{padding:8px 6px;}
   .elist td:first-child{width:1%;}
   .elist .dn{font-size:13px;line-height:1.25;}
@@ -427,8 +457,8 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 <?php if(empty($sRows)):?><div class="nr"><?=empty($startedNotFinished)?"No results yet for this stage":"No finish times yet &mdash; cars on stage below"?></div>
 <?php else:?>
 <div class="tw">
-<table class="rt">
-<thead><tr><th scope="col">Pos</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th><th scope="col">Time</th><th scope="col">Diff</th></tr></thead>
+<table class="rt res">
+<thead><tr><th scope="col">Pos</th><th scope="col">Drivers</th><th scope="col" class="mh">Class</th><th scope="col" class="mh">Car&nbsp;/&nbsp;Team</th><th scope="col">Time</th><th scope="col">Diff</th></tr></thead>
 <tbody>
 <?php
 $_classRows=array_values(array_filter($sRows,fn($r)=>$r["status"]==="classified"));
@@ -444,9 +474,9 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
 ?>
 <tr>
 <td><div class="pn <?=$p===1?"p1":""?>"><?=$p?></div></td>
-<td><div class="dc"><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span><div class="di"><div class="dn"><?=flagForDriver($r)?><?=htmlspecialchars($r["driver_name"])?><?php if(!empty($r["co_driver"])):?><span class="co"> / <?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></div><?php if(!empty($r["team_name"])):?><div class="tsm"><?=htmlspecialchars($r["team_name"]??"")?></div><?php endif;?></div></div></td>
-<td><?=clsBadge($r)?></td>
-<td style="font-size:12px;font-weight:600"><?=carLogoHtml($r["car_model"]??$r["vehicle_name"]??"")?><?=htmlspecialchars($r["car_model"]??$r["vehicle_name"]??"")?></td>
+<td><div class="dc"><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span><div class="di"><div class="dn"><?=flagForDriver($r)?><?=htmlspecialchars($r["driver_name"])?><?php if(!empty($r["co_driver"])):?><span class="co"> / <?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></div><?php if(!empty($r["team_name"])):?><div class="tsm"><?=htmlspecialchars($r["team_name"]??"")?></div><?php endif;?><?=mobInfo($r)?></div></div></td>
+<td class="mh"><?=clsBadge($r)?></td>
+<td class="mh" style="font-size:12px;font-weight:600"><?=carLogoHtml($r["car_model"]??$r["vehicle_name"]??"")?><?=htmlspecialchars($r["car_model"]??$r["vehicle_name"]??"")?></td>
 <td><div class="tv <?=$p===1?"b":""?>"><?=fmtT($tot)?><?php if($r["penalty_seconds"]>0):?><span class="pen" title="<?=penTitle(array_filter($r["penalty_items"]??[],fn($i)=>empty($i['road'])))?>"><?=fmtPen($r["penalty_seconds"])?></span><?php endif;?><?=srcBadge($r["time_source"]??"")?><?php if(($_isRestart??false)||!empty($r["restart"])):?><span class="restart-badge">&#8629;&nbsp;RESTART</span><?php endif;?></div><?php if($spd):?><div class="spd"><?=$spd?>&thinsp;km/h</div><?php endif;?></td>
 <td class="dv"><?=$df?fmtD($df):""?></td>
 </tr>
@@ -482,17 +512,17 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
 <?php if(empty($oRows)):?><div class="nr">No standings yet</div>
 <?php else:?>
 <div class="tw wide">
-<table class="rt">
-<thead><tr><th scope="col">Pos</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th><th scope="col">Pen</th><th scope="col">Total</th><th scope="col">Diff</th></tr></thead>
+<table class="rt res">
+<thead><tr><th scope="col">Pos</th><th scope="col">Drivers</th><th scope="col" class="mh">Class</th><th scope="col" class="mh">Car&nbsp;/&nbsp;Team</th><th scope="col" class="mh">Pen</th><th scope="col">Total</th><th scope="col">Diff</th></tr></thead>
 <tbody>
 <?php $ol=null;$op=0;foreach($oRows as $r):if(!empty($r["out"]))continue;$_inc=!empty($r["missing"]);if(!$_inc){$op++;if($op===1)$ol=$r["grand_total"];$df2=$op>1?$r["grand_total"]-$ol:null;}else{$df2=null;}?>
 <tr>
 <td><div class="pn <?=!$_inc&&$op===1?"p1":""?>"><?=$_inc?"&ndash;":$op?></div></td>
-<td><div class="dc"><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span><div class="di"><div class="dn"><?=flagForDriver($r)?><?=htmlspecialchars($r["driver_name"])?><?php if(!empty($r["co_driver"])):?><span class="co"> / <?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></div><?php if(!empty($r["team_name"])):?><div class="tsm"><?=htmlspecialchars($r["team_name"]??"")?></div><?php endif;?></div></div></td>
-<td><?=clsBadge($r)?></td>
-<td style="font-size:12px;font-weight:600"><?=carLogoHtml($r["car_model"]??$r["vehicle_name"]??"")?><?=htmlspecialchars($r["car_model"]??"")?></td>
-<td><?=$r["penalty"]>0?"<span class='pen' title='".penTitle($r["penalty_items"])."'>".fmtPen($r["penalty"])."</span>".penShort($r["penalty_items"]):"<span style='color:var(--text3)'>&mdash;</span>"?></td>
-<td><div class="tv <?=!$_inc&&$op===1?"b":""?>"><?=fmtT($r["grand_total"])?></div><?php if($_inc):?><div class="spd" style="color:#D7263D">No time: <?=htmlspecialchars(implode(", ",$r["missing"]))?></div><?php endif;?></td>
+<td><div class="dc"><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span><div class="di"><div class="dn"><?=flagForDriver($r)?><?=htmlspecialchars($r["driver_name"])?><?php if(!empty($r["co_driver"])):?><span class="co"> / <?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></div><?php if(!empty($r["team_name"])):?><div class="tsm"><?=htmlspecialchars($r["team_name"]??"")?></div><?php endif;?><?=mobInfo($r)?></div></div></td>
+<td class="mh"><?=clsBadge($r)?></td>
+<td class="mh" style="font-size:12px;font-weight:600"><?=carLogoHtml($r["car_model"]??$r["vehicle_name"]??"")?><?=htmlspecialchars($r["car_model"]??"")?></td>
+<td class="mh"><?=$r["penalty"]>0?"<span class='pen' title='".penTitle($r["penalty_items"])."'>".fmtPen($r["penalty"])."</span>".penShort($r["penalty_items"]):"<span style='color:var(--text3)'>&mdash;</span>"?></td>
+<td><div class="tv <?=!$_inc&&$op===1?"b":""?>"><?=fmtT($r["grand_total"])?></div><?php if($r["penalty"]>0):?><div class="mo"><span class="pen"><?=fmtPen($r["penalty"])?></span></div><?php endif;?><?php if($_inc):?><div class="spd" style="color:#D7263D">No time: <?=htmlspecialchars(implode(", ",$r["missing"]))?></div><?php endif;?></td>
 <td class="dv"><?=$df2?fmtD($df2):""?></td>
 </tr>
 <?php endforeach;?>
@@ -537,18 +567,18 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
 <?php if(empty($_rows)):?><div class="nr">No standings yet</div>
 <?php else:?>
 <div class="tw wide">
-<table class="rt">
-<thead><tr><th scope="col">Pos</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th><?php foreach($_legCols as $_ln):?><th scope="col">Leg <?=$_ln?></th><?php endforeach;?><th scope="col">Penalties</th><th scope="col">Total</th><th scope="col">Diff</th></tr></thead>
+<table class="rt res">
+<thead><tr><th scope="col">Pos</th><th scope="col">Drivers</th><th scope="col" class="mh">Class</th><th scope="col" class="mh">Car&nbsp;/&nbsp;Team</th><?php foreach($_legCols as $_ln):?><th scope="col" class="mh">Leg <?=$_ln?></th><?php endforeach;?><th scope="col" class="mh">Penalties</th><th scope="col">Total</th><th scope="col">Diff</th></tr></thead>
 <tbody>
 <?php $ol2=null;$op2=0;$_outRows=[];foreach($_rows as $r):if(!empty($r["out"])){if(!empty($r["out_status"]))$_outRows[]=$r;continue;}$_inc=!empty($r["missing"]);if(!$_inc){$op2++;if($op2===1)$ol2=$r["grand_total"];$df3=$op2>1?$r["grand_total"]-$ol2:null;}else{$df3=null;}?>
 <tr>
 <td><div class="pn <?=!$_inc&&$op2===1?"p1":""?>"><?=$_inc?"&ndash;":$op2?></div></td>
-<td><div class="dc"><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span><div class="di"><div class="dn"><?=flagForDriver($r)?><?=htmlspecialchars($r["driver_name"]??"")?><?php if(!empty($r["co_driver"])):?><span class="co"> / <?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></div><?php if(!empty($r["team_name"])):?><div class="tsm"><?=htmlspecialchars($r["team_name"])?></div><?php endif;?></div></div></td>
-<td><?=clsBadge($r)?></td>
-<td style="font-size:12px;font-weight:600"><?=carLogoHtml($r["car_model"]??$r["vehicle_name"]??"")?><?=htmlspecialchars($r["car_model"]??"")?></td>
-<?php foreach($_legCols as $_ln):$_lt=null;foreach($days[$_ln] as $_s)if(isset($r["stage_times"][$_s["id"]]))$_lt=($_lt??0)+$r["stage_times"][$_s["id"]]["time"]+$r["stage_times"][$_s["id"]]["penalty"];?><td style="font-family:'JetBrains Mono',monospace;font-size:12px"><?=$_lt!==null?fmtT($_lt):"&ndash;"?></td><?php endforeach;?>
-<td><?=$r["penalty"]>0?"<span class='pen' title='".penTitle($r["penalty_items"])."'>".fmtPen($r["penalty"])."</span>".penShort($r["penalty_items"]):"<span style='color:var(--text3)'>&mdash;</span>"?></td>
-<td><div class="tv <?=!$_inc&&$op2===1?"b":""?>"><?=fmtT($r["grand_total"])?></div><?php if($_inc):?><div class="spd" style="color:#D7263D">No time: <?=htmlspecialchars(implode(", ",$r["missing"]))?></div><?php endif;?></td>
+<td><div class="dc"><span class="cn2"><?=htmlspecialchars($r["car_number"])?></span><div class="di"><div class="dn"><?=flagForDriver($r)?><?=htmlspecialchars($r["driver_name"]??"")?><?php if(!empty($r["co_driver"])):?><span class="co"> / <?=htmlspecialchars($r["co_driver"])?></span><?php endif;?></div><?php if(!empty($r["team_name"])):?><div class="tsm"><?=htmlspecialchars($r["team_name"])?></div><?php endif;?><?=mobInfo($r)?></div></div></td>
+<td class="mh"><?=clsBadge($r)?></td>
+<td class="mh" style="font-size:12px;font-weight:600"><?=carLogoHtml($r["car_model"]??$r["vehicle_name"]??"")?><?=htmlspecialchars($r["car_model"]??"")?></td>
+<?php foreach($_legCols as $_ln):$_lt=null;foreach($days[$_ln] as $_s)if(isset($r["stage_times"][$_s["id"]]))$_lt=($_lt??0)+$r["stage_times"][$_s["id"]]["time"]+$r["stage_times"][$_s["id"]]["penalty"];?><td class="mh" style="font-family:'JetBrains Mono',monospace;font-size:12px"><?=$_lt!==null?fmtT($_lt):"&ndash;"?></td><?php endforeach;?>
+<td class="mh"><?=$r["penalty"]>0?"<span class='pen' title='".penTitle($r["penalty_items"])."'>".fmtPen($r["penalty"])."</span>".penShort($r["penalty_items"]):"<span style='color:var(--text3)'>&mdash;</span>"?></td>
+<td><div class="tv <?=!$_inc&&$op2===1?"b":""?>"><?=fmtT($r["grand_total"])?></div><?php if($r["penalty"]>0):?><div class="mo"><span class="pen"><?=fmtPen($r["penalty"])?></span></div><?php endif;?><?php if($_legCols):?><div class="mo spd"><?php foreach($_legCols as $_ln):$_lt=null;foreach($days[$_ln] as $_s)if(isset($r["stage_times"][$_s["id"]]))$_lt=($_lt??0)+$r["stage_times"][$_s["id"]]["time"]+$r["stage_times"][$_s["id"]]["penalty"];?>L<?=$_ln?> <?=$_lt!==null?fmtT($_lt):"&ndash;"?><br><?php endforeach;?></div><?php endif;?><?php if($_inc):?><div class="spd" style="color:#D7263D">No time: <?=htmlspecialchars(implode(", ",$r["missing"]))?></div><?php endif;?></td>
 <td class="dv"><?=$df3?fmtD($df3):""?></td>
 </tr>
 <?php endforeach;?>
