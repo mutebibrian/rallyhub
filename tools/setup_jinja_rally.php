@@ -103,7 +103,7 @@ $ENTRY = [
     [22, 'GASEMBA RALLY TEAM',         '75',  'Salim Gasemba WAISWA',   'Prosperous NAMARA',          'Subaru',     'Impreza WRX',            'Div 2', 'S'],
     [23, 'HAJJ RALLY TEAM',            '96',  'Hajj Ahmed SENYONJO',    'Keneth KAVUMA',              'Toyota',     'Corolla',                'Div 2', '2WD'],
     [24, 'MATAYO RALLY TEAM',          '100', 'Jonas Matayo KANSIIME',  'Eva Louise WEIKAMP',         'Mitsubishi', 'Evo VIII',               'Div 1', 'S'],
-    [25, '',                           '108', 'Moses LUMALA',           'Moses MATOVU',               '',           '',                       'Prem',  'SPV'],
+    [25, '',                           '108', 'Moses LUMALA',           'Moses MATOVU',               'Ford',       'Fiesta',                 'Prem',  'SPV'],
 ];
 
 // ── Event ───────────────────────────────────────────────────────────────────
