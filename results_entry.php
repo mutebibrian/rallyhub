@@ -42,6 +42,11 @@ try {
     $have = $pdo->query("SHOW COLUMNS FROM rally_branding")->fetchAll(PDO::FETCH_COLUMN);
     foreach (['logo_path', 'championship_logo_path', 'club_logo_path'] as $c) if (!in_array($c, $have, true)) $pdo->exec("ALTER TABLE rally_branding ADD COLUMN `$c` VARCHAR(150) NULL");
 } catch (Throwable $e) { error_log('[results_entry] branding schema: ' . $e->getMessage()); }
+// Co-driver nationality (for the co-driver's flag on the results)
+try {
+    $carCols = $pdo->query("SHOW COLUMNS FROM cars")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('co_driver_nationality', $carCols, true)) $pdo->exec("ALTER TABLE cars ADD COLUMN co_driver_nationality VARCHAR(3) NULL");
+} catch (Throwable $e) { error_log('[results_entry] cars schema: ' . $e->getMessage()); }
 
 $SLOTS = [
     'left'  => ['col' => 'logo_path',              'prefix' => 'rally_logo_', 'title' => 'Rally logo',          'where' => 'Left of the header', 'hint' => 'Organiser / rally logo (e.g. FMU)'],
@@ -56,9 +61,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ajax = !empty($_POST['ajax']);
     if (!hash_equals($CSRF, (string)($_POST['csrf'] ?? ''))) { $msg = 'Form expired — reload the page and try again.'; $msgOk = false; }
     elseif ($action === 'update_driver') {
-        $pdo->prepare("UPDATE devices SET co_driver=?, class=?, car_model=?, nationality=? WHERE id=?")
-            ->execute([trim((string)$_POST['co_driver']), trim((string)$_POST['class']), trim((string)$_POST['car_model']), strtoupper(substr(trim((string)$_POST['nationality']), 0, 3)), (int)$_POST['device_id']]);
-        $msg = 'Driver updated.';
+        // The entry list (cars) is what the results show; a tracker for the same car number is kept in step
+        $car = trim((string)($_POST['car_number'] ?? ''));
+        $nat = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', (string)($_POST['nationality'] ?? '')), 0, 3));
+        $conat = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', (string)($_POST['co_nationality'] ?? '')), 0, 3));
+        $co = trim((string)($_POST['co_driver'] ?? '')); $cls = trim((string)($_POST['class'] ?? '')); $model = trim((string)($_POST['car_model'] ?? ''));
+        if ($car !== '') {
+            $u = $pdo->prepare("UPDATE cars SET co_driver_name=?, class_category=?, car_model=?, nationality=?, co_driver_nationality=? WHERE car_number=? AND status='active'");
+            $u->execute([$co, $cls, $model, $nat ?: null, $conat ?: null, $car]);
+            if (!$u->rowCount()) {   // not in the entry list: a tracker only
+                $pdo->prepare("UPDATE devices SET co_driver=?, class=?, car_model=?, nationality=? WHERE car_number=? AND status='active'")->execute([$co, $cls, $model, $nat, $car]);
+            } else {
+                $pdo->prepare("UPDATE devices SET co_driver=?, class=?, nationality=? WHERE car_number=? AND status='active'")->execute([$co, $cls, $nat, $car]);
+            }
+            $msg = 'Crew #' . $car . ' updated.';
+        }
     } elseif ($action === 'save_time') {
         $total = (int)($_POST['minutes'] ?? 0) * 60 + (float)($_POST['seconds'] ?? 0);
         $status = in_array($_POST['status'] ?? '', ['classified', 'dnf', 'dns', 'dsq', 'notional'], true) ? $_POST['status'] : 'classified';
@@ -121,6 +138,12 @@ $sections = $pdo->prepare("SELECT * FROM rally_sections WHERE event_id=? AND COA
 try { $sections->execute([$eid]); $sections = $sections->fetchAll(PDO::FETCH_ASSOC); }
 catch (Throwable $e) { $sections = $pdo->prepare("SELECT * FROM rally_sections WHERE event_id=? ORDER BY day_number, section_code"); $sections->execute([$eid]); $sections = $sections->fetchAll(PDO::FETCH_ASSOC); }
 $devices = $pdo->query("SELECT * FROM devices WHERE status='active' ORDER BY CAST(car_number AS UNSIGNED), car_number")->fetchAll(PDO::FETCH_ASSOC);
+// Crews to edit: the entry list (every entered car), plus any tracker whose car is not in it
+$crews = [];
+try {
+    foreach ($pdo->query("SELECT car_number, driver_name, co_driver_name AS co_driver, class_category AS class, car_make, car_model, nationality, co_driver_nationality AS co_nationality, seeding_number FROM cars WHERE status='active' ORDER BY COALESCE(NULLIF(seeding_number,0),9999), CAST(car_number AS UNSIGNED)")->fetchAll(PDO::FETCH_ASSOC) as $c) $crews[(string)$c['car_number']] = $c;
+} catch (Throwable $e) { error_log('[results_entry] crews: ' . $e->getMessage()); }
+foreach ($devices as $d) if (!isset($crews[(string)$d['car_number']])) $crews[(string)$d['car_number']] = ['car_number' => $d['car_number'], 'driver_name' => $d['driver_name'], 'co_driver' => $d['co_driver'] ?? '', 'class' => $d['class'] ?? '', 'car_make' => '', 'car_model' => $d['car_model'] ?? $d['vehicle_name'] ?? '', 'nationality' => $d['nationality'] ?? '', 'co_nationality' => ''];
 $brand = $pdo->prepare("SELECT * FROM rally_branding WHERE event_id=?"); $brand->execute([$eid]); $brand = $brand->fetch(PDO::FETCH_ASSOC) ?: [];
 $existing = [];
 if ($sections) {
@@ -275,20 +298,21 @@ details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-
 
 <div class="card">
 <div class="card-title"><i class="fas fa-users"></i>Driver classes &amp; info</div>
-<div class="card-sub">Crews come from the entry list; change a tracker's details here if needed.</div>
+<div class="card-sub">Every crew in the entry list. Nationality is a 2-letter country code (UG, KE, RW, TZ, GB, DE…) and sets the flag shown on the results.</div>
 <div style="overflow-x:auto">
 <table class="dtable">
-<thead><tr><th>#</th><th>Driver</th><th>Co-driver</th><th>Class</th><th>Car model</th><th>Nat.</th><th></th></tr></thead>
+<thead><tr><th>#</th><th>Driver</th><th>Nat.</th><th>Co-driver</th><th>Co-driver nat.</th><th>Class</th><th>Car model</th><th></th></tr></thead>
 <tbody>
-<?php foreach ($devices as $d): ?>
+<?php foreach ($crews as $d): ?>
 <tr><form method="POST">
-<input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="update_driver"><input type="hidden" name="device_id" value="<?= (int)$d['id'] ?>"><input type="hidden" name="event_id" value="<?= $eid ?>">
+<input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="update_driver"><input type="hidden" name="car_number" value="<?= h($d['car_number']) ?>"><input type="hidden" name="event_id" value="<?= $eid ?>">
 <td><strong><?= h($d['car_number']) ?></strong></td>
 <td><?= h($d['driver_name']) ?></td>
-<td><input type="text" name="co_driver" value="<?= h($d['co_driver'] ?? '') ?>" style="width:150px"></td>
-<td><input type="text" name="class" value="<?= h($d['class'] ?? '') ?>" list="classList" style="width:80px"></td>
-<td><input type="text" name="car_model" value="<?= h($d['car_model'] ?? $d['vehicle_name'] ?? '') ?>" style="width:170px"></td>
-<td><input type="text" name="nationality" value="<?= h($d['nationality'] ?? 'UG') ?>" maxlength="3" style="width:52px"></td>
+<td><input type="text" name="nationality" value="<?= h(($d['nationality'] ?? '') ?: 'UG') ?>" maxlength="3" style="width:46px;text-transform:uppercase" aria-label="Driver nationality"></td>
+<td><input type="text" name="co_driver" value="<?= h($d['co_driver'] ?? '') ?>" style="width:150px" aria-label="Co-driver"></td>
+<td><input type="text" name="co_nationality" value="<?= h($d['co_nationality'] ?? '') ?>" maxlength="3" placeholder="<?= h(($d['nationality'] ?? '') ?: 'UG') ?>" style="width:46px;text-transform:uppercase" aria-label="Co-driver nationality" title="Empty = same as the driver"></td>
+<td><input type="text" name="class" value="<?= h($d['class'] ?? '') ?>" list="classList" style="width:70px" aria-label="Class"></td>
+<td><?php if (!empty($d['car_make'])): ?><span style="font-size:.78rem;color:#6b7280"><?= h($d['car_make']) ?></span> <?php endif; ?><input type="text" name="car_model" value="<?= h($d['car_model'] ?? '') ?>" style="width:140px" aria-label="Car model"></td>
 <td><button type="submit" class="btn btn-amber" style="padding:4px 10px;font-size:0.72rem">Save</button></td>
 </form></tr>
 <?php endforeach; ?>

@@ -147,12 +147,13 @@ function rh_entry_list(PDO $pdo): array {
     try {
         $cols = $pdo->query("SHOW COLUMNS FROM cars")->fetchAll(PDO::FETCH_COLUMN);
         $div = in_array('division', $cols, true) ? 'division' : "''";
-        foreach ($pdo->query("SELECT car_number, driver_name, co_driver_name, team_name, car_make, car_model, class_category, nationality, seeding_number, $div AS division FROM cars WHERE status = 'active'")->fetchAll(PDO::FETCH_ASSOC) as $c) {
+        $conat = in_array('co_driver_nationality', $cols, true) ? 'co_driver_nationality' : "''";
+        foreach ($pdo->query("SELECT car_number, driver_name, co_driver_name, team_name, car_make, car_model, class_category, nationality, seeding_number, $div AS division, $conat AS co_nationality FROM cars WHERE status = 'active'")->fetchAll(PDO::FETCH_ASSOC) as $c) {
             $n = trim((string)$c['car_number']); if ($n === '') continue;
             $cache[$n] = ['car_number' => $n, 'driver_name' => trim((string)$c['driver_name']), 'co_driver' => trim((string)$c['co_driver_name']),
                 'team_name' => trim((string)$c['team_name']), 'car_model' => trim($c['car_make'] . ' ' . $c['car_model']),
                 'class' => trim((string)$c['class_category']), 'nationality' => trim((string)$c['nationality']),
-                'division' => trim((string)$c['division']), 'seeding' => (int)$c['seeding_number']];
+                'division' => trim((string)$c['division']), 'co_nationality' => strtoupper(trim((string)$c['co_nationality'])), 'seeding' => (int)$c['seeding_number']];
         }
     } catch (Throwable $e) {}
     return $cache;
