@@ -90,8 +90,8 @@ function penTitle($items){$o=[];foreach($items??[] as $i)$o[]=($i['section_code'
 // Entry List tab: the entry list (crews, class, car with its logo), in start order
 function entryListHtml(){global $pdo,$selCat;$e=array_values(array_filter(rh_entry_list($pdo),fn($r)=>$GLOBALS['selCat']==='All'||rh_in_category($r,$GLOBALS['selCat'])));if(!$e)return '<div class="nr">No crews in this category</div>';
 usort($e,fn($a,$b)=>[($a['seeding']?:9999),(int)$a['car_number']]<=>[($b['seeding']?:9999),(int)$b['car_number']]);
-$h='<div class="tw wide"><table class="rt"><thead><tr><th scope="col">No</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th></tr></thead><tbody>';
-foreach($e as $r){$h.='<tr><td><span class="cn2">'.htmlspecialchars($r['car_number']).'</span></td><td><div class="dn">'.flagForDriver($r).htmlspecialchars($r['driver_name']).($r['co_driver']!==''?'<span class="co"> / '.htmlspecialchars($r['co_driver']).'</span>':'').'</div>'.($r['team_name']!==''?'<div class="tsm">'.htmlspecialchars($r['team_name']).'</div>':'').'</td><td>'.clsBadge($r).'</td><td style="font-size:12px;font-weight:600">'.carLogoHtml($r['car_model']).htmlspecialchars($r['car_model']).'</td></tr>';}
+$h='<div class="tw"><table class="rt elist"><thead><tr><th scope="col">No</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th></tr></thead><tbody>';
+foreach($e as $r){$h.='<tr><td><span class="cn2">'.htmlspecialchars($r['car_number']).'</span></td><td><div class="dn">'.flagForDriver($r).htmlspecialchars($r['driver_name']).($r['co_driver']!==''?'<span class="co"> / '.htmlspecialchars($r['co_driver']).'</span>':'').'</div>'.($r['team_name']!==''?'<div class="tsm">'.htmlspecialchars($r['team_name']).'</div>':'').'<div class="em">'.clsBadge($r).'<span class="emc">'.carLogoHtml($r['car_model']).htmlspecialchars($r['car_model']).'</span></div></td><td>'.clsBadge($r).'</td><td style="font-size:12px;font-weight:600">'.carLogoHtml($r['car_model']).htmlspecialchars($r['car_model']).'</td></tr>';}
 return $h.'</tbody></table></div>';}
 function penShort($items){$o=[];foreach($items??[] as $i)$o[]=!empty($i['tc'])?'TC '.$i['tc'].' '.($i['rule']==='tc_late'?'late':'early'):trim(($i['section_code']??'').' '.$i['label']);return $o?'<div class="spd">'.htmlspecialchars(implode(', ',$o)).'</div>':'';}
 function clsBadge($r){$c=$r["class"]??"";$d=trim((string)($r["division"]??""));return '<span class="cls cls-'.htmlspecialchars($c?:"NRC").'">'.htmlspecialchars(classLabel($c)).'</span>'.($d!==''&&$d!=='—'?'<span class="divb">'.htmlspecialchars($d).'</span>':'');}
@@ -273,6 +273,18 @@ a{color:inherit;}
 .tw{overflow-x:auto;-webkit-overflow-scrolling:touch;}
 .tw table.rt{min-width:540px;}
 .tw.wide table.rt{min-width:620px;}
+/* Entry list: fits a phone screen with no sideways scrolling; class and car move under the names */
+.tw table.rt.elist{min-width:0;}
+.elist .em{display:none;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;}
+.elist .emc{font-size:12px;font-weight:600;color:var(--text);display:inline-flex;align-items:center;}
+@media(max-width:600px){
+  .elist th:nth-child(3),.elist td:nth-child(3),.elist th:nth-child(4),.elist td:nth-child(4){display:none;}
+  .elist .em{display:flex;}
+  .elist td{padding:8px 6px;}
+  .elist td:first-child{width:1%;}
+  .elist .dn{font-size:13px;line-height:1.25;}
+  .elist .co{display:block;margin-left:0;font-size:11px;}
+}
 table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 .rt thead{background:var(--grey2);}
 .rt th{padding:9px 12px;font-family:'Barlow Condensed',sans-serif;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--text2);text-align:left;white-space:nowrap;border-right:1px solid var(--grey3);}
