@@ -3,7 +3,7 @@
  * Sets up the Jinja rally (KCB National Rally Championship) in Rally Hub:
  *   - stages SS1–SS4 (Leg 1, Fri 11 Dec 2026) and SS6–SS9 (Leg 2, Sat 12 Dec 2026)
  *   - the itinerary (time controls + target times) from "Draft Itinerary 2"
- *   - the entry list (25 crews, division and class)
+ *   - the entry list (26 crews, division and class)
  *
  * Usage (on the server, from /var/www/html):
  *   php tools/setup_jinja_rally.php                 # shows what it would change, changes nothing
@@ -104,6 +104,7 @@ $ENTRY = [
     [23, 'HAJJ RALLY TEAM',            '96',  'Hajj Ahmed SENYONJO',    'Keneth KAVUMA',              'Toyota',     'Corolla',                'Div 2', '2WD'],
     [24, 'MATAYO RALLY TEAM',          '100', 'Jonas Matayo KANSIIME',  'Eva Louise WEIKAMP',         'Mitsubishi', 'Evo VIII',               'Div 1', 'S'],
     [25, '',                           '108', 'Moses LUMALA',           'Moses MATOVU',               'Ford',       'Fiesta',                 'Prem',  'SPV'],
+    [26, '',                           '50',  'Byron RUGOMOKA',         'Kenneth KAVUMA',             'Mitsubishi', 'Evo X',                  'Div 1', 'RC2'],
 ];
 
 // ── Event ───────────────────────────────────────────────────────────────────
