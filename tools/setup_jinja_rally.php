@@ -12,14 +12,15 @@
  *   --event=ID          use this event (default: the event whose name contains "Jinja")
  *   --create            create the event if there is none
  *   --keep-other-cars   leave other cars in the cars list active (default: set them inactive)
+ *   --force-remove      also delete stages not in the itinerary that already have recorded (test) times
  *
- * Safe to run again: it updates by stage code, TC code and car number; it never deletes.
+ * Safe to run again: it updates by stage code, TC code and car number. It deletes only stages that are not in this itinerary and have no recorded times.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/../rh_db.php';
 require_once __DIR__ . '/../tc_lib.php';
 
-$opt = getopt('', ['apply', 'event:', 'create', 'keep-other-cars', 'name:']);
+$opt = getopt('', ['apply', 'event:', 'create', 'keep-other-cars', 'name:', 'force-remove']);
 $APPLY = isset($opt['apply']);
 $pdo = rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -128,7 +129,7 @@ if (!$ev) {
     $eid = (int)$ev['id'];
     say("= event {$eid}: {$ev['event_name']} ({$ev['event_date']}, status {$ev['status']})");
     if (!empty($opt['name']) && $opt['name'] !== $ev['event_name']) { say("~ event name -> {$opt['name']}"); if ($APPLY) $pdo->prepare("UPDATE rally_events SET event_name = ? WHERE id = ?")->execute([$opt['name'], $eid]); }
-    if (empty($ev['event_date'])) { say("~ event date -> 2026-12-11"); if ($APPLY) $pdo->prepare("UPDATE rally_events SET event_date = '2026-12-11' WHERE id = ?")->execute([$eid]); }
+    if (substr((string)$ev['event_date'], 0, 10) !== '2026-12-11') { say("~ event date -> 2026-12-11 (was " . ($ev['event_date'] ?: 'empty') . ")"); if ($APPLY) $pdo->prepare("UPDATE rally_events SET event_date = '2026-12-11' WHERE id = ?")->execute([$eid]); }
 }
 
 // ── Stages ──────────────────────────────────────────────────────────────────
@@ -153,7 +154,21 @@ foreach ($STAGES as [$code, $name, $km, $leg, $ord]) {
         }
     }
 }
-foreach ($cur as $code => $r) if (!in_array($code, array_column($STAGES, 0), true)) say("! $code {$r['section_name']} is in the event but not in this itinerary — left as it is (delete or rename it in Stages if it is not run)");
+// stages in the event that are not in this itinerary (e.g. an old SS5 / SS10): remove them unless times were recorded
+$hasT = function (string $sql, int $id) use ($pdo) { try { $q = $pdo->prepare($sql); $q->execute([$id]); return (int)$q->fetchColumn(); } catch (Throwable $e) { return 0; } };
+foreach ($cur as $code => $r) {
+    if (in_array($code, array_column($STAGES, 0), true)) continue;
+    $sid = (int)$r['id'];
+    $n = $hasT("SELECT COUNT(*) FROM section_times WHERE section_id = ?", $sid)
+       + $hasT("SELECT COUNT(*) FROM rhl_ff_times f JOIN rhl_sections s ON s.id = f.section_id WHERE s.rally_section_id = ?", $sid)
+       + $hasT("SELECT COUNT(*) FROM rhl_start_times t JOIN rhl_sections s ON s.id = t.section_id WHERE s.rally_section_id = ?", $sid);
+    if ($n && !isset($opt['force-remove'])) { say("! $code {$r['section_name']} is not in this itinerary but has $n recorded time(s) — kept. Add --force-remove to delete it anyway."); continue; }
+    say("- $code {$r['section_name']} removed (not in this itinerary" . ($n ? ", $n recorded time(s) discarded" : '') . ")");
+    if ($APPLY) {
+        if (cols($pdo, 'rhl_sections')) $pdo->prepare("DELETE FROM rhl_sections WHERE rally_section_id = ?")->execute([$sid]);
+        $pdo->prepare("DELETE FROM rally_sections WHERE id = ?")->execute([$sid]);
+    }
+}
 // marshal app stage list (same as Rally Hub Live "sync")
 if ($APPLY && cols($pdo, 'rhl_sections')) {
     $ins = $pdo->prepare("INSERT INTO rhl_sections (rally_section_id, event_name, section_code, section_name, distance_km, min_time_seconds, leg) VALUES (?,?,?,?,?,60,?)
@@ -231,5 +246,5 @@ else {
 }
 
 say("\n" . ($APPLY ? "Done." : "Dry run only. Run again with --apply to make these changes."));
-say("Check in the itinerary: SS5 is in neither leg; TC 2C says 'Service D - Out' (set as Service A - Out);");
+say("Check in the itinerary: TC 2C says 'Service D - Out' (set as Service A - Out);");
 say("TC 7A target says 1:00:00 but its 1st-car time 13:49 is 2:00 after SS7 (11:49) — set to 2:00. Edit in Results admin → Itinerary if wrong.");
