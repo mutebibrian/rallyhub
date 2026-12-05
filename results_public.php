@@ -215,6 +215,10 @@ a{color:inherit;}
 .hm{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 16px;max-width:1400px;margin:0 auto;flex-wrap:wrap;}
 .ll img,.rl img{height:52px;object-fit:contain;display:block;}
 .ll{display:flex;align-items:center;gap:10px;}
+/* Rally Hub watermark: over the tables (faint), centred, sized to the screen; never blocks taps */
+.wm{position:fixed;left:50%;top:58%;transform:translate(-50%,-50%) rotate(-12deg);width:min(80vw,520px);height:auto;opacity:.10;pointer-events:none;user-select:none;-webkit-user-select:none;z-index:30;}
+@media(max-width:600px){.wm{width:88vw;opacity:.12;top:60%;}}
+@media print{.wm{position:fixed;opacity:.08;}}
 .ll img.club{height:44px;padding-left:10px;border-left:1px solid var(--grey3);}
 .ll-ph{width:52px;height:52px;background:var(--grey);border:1px solid var(--grey3);border-radius:var(--radius);display:flex;align-items:center;justify-content:center;font-size:1.4rem;}
 .rl-ph{background:var(--grey);border:1px solid var(--grey3);border-radius:var(--radius);padding:6px 10px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:13px;color:var(--text);letter-spacing:1px;text-align:center;}
@@ -362,7 +366,7 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 </style>
 </head>
 <body>
-<div class="rh" style="position:relative;"><img src="uploads/rallyhublogo.png" loading="lazy" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:400px;opacity:0.08;pointer-events:none;z-index:0;" alt="">
+<div class="rh" style="position:relative;">
 <div class="hm">
 <div class="ll"><?php if($_logoL):?><img src="<?=htmlspecialchars($_logoL)?>" alt="Rally logo" fetchpriority="high"><?php else:?><div class="ll-ph">&#x1F3C1;</div><?php endif;?><?php if($_logoClub):?><img class="club" src="<?=htmlspecialchars($_logoClub)?>" alt="Organising club" fetchpriority="high"><?php endif;?></div>
 <div class="hc">
@@ -602,4 +606,5 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
   start();
 })();
 </script>
+<img class="wm" src="uploads/rallyhublogo.png?v=<?=@filemtime(__DIR__.'/uploads/rallyhublogo.png')?>" alt="" aria-hidden="true">
 </body></html>
