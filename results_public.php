@@ -87,6 +87,12 @@ function flagE($code){
 }
 function fmtPen($s){$s=(float)$s;if($s<=0)return "";if($s<60)return "+".rtrim(rtrim(number_format($s,1),"0"),".")."s";$m=intdiv((int)round($s),60);return "+".$m.":".str_pad((string)((int)round($s)-$m*60),2,"0",STR_PAD_LEFT);}
 function penTitle($items){$o=[];foreach($items??[] as $i)$o[]=($i['section_code']??'').' '.$i['label'].($i['seconds']>0?' +'.ltrim(fmtPen($i['seconds']),'+'):'').($i['art']?' ('.$i['art'].')':'');return htmlspecialchars(implode("\n",$o));}
+// Before any times exist: the entry list (crews, class, car with its logo), in start order
+function entryListHtml(){global $pdo,$selCat;$e=array_values(array_filter(rh_entry_list($pdo),fn($r)=>$GLOBALS['selCat']==='All'||rh_in_category($r,$GLOBALS['selCat'])));if(!$e)return '<div class="nr">No standings yet</div>';
+usort($e,fn($a,$b)=>[($a['seeding']?:9999),(int)$a['car_number']]<=>[($b['seeding']?:9999),(int)$b['car_number']]);
+$h='<div class="nr">No times yet &mdash; entry list</div><div class="tw wide"><table class="rt"><thead><tr><th scope="col">No</th><th scope="col">Drivers</th><th scope="col">Class</th><th scope="col">Car&nbsp;/&nbsp;Team</th></tr></thead><tbody>';
+foreach($e as $r){$h.='<tr><td><span class="cn2">'.htmlspecialchars($r['car_number']).'</span></td><td><div class="dn">'.flagForDriver($r).htmlspecialchars($r['driver_name']).($r['co_driver']!==''?'<span class="co"> / '.htmlspecialchars($r['co_driver']).'</span>':'').'</div>'.($r['team_name']!==''?'<div class="tsm">'.htmlspecialchars($r['team_name']).'</div>':'').'</td><td>'.clsBadge($r).'</td><td style="font-size:12px;font-weight:600">'.carLogoHtml($r['car_model']).htmlspecialchars($r['car_model']).'</td></tr>';}
+return $h.'</tbody></table></div>';}
 function penShort($items){$o=[];foreach($items??[] as $i)$o[]=!empty($i['tc'])?'TC '.$i['tc'].' '.($i['rule']==='tc_late'?'late':'early'):trim(($i['section_code']??'').' '.$i['label']);return $o?'<div class="spd">'.htmlspecialchars(implode(', ',$o)).'</div>':'';}
 function clsBadge($r){$c=$r["class"]??"";$d=trim((string)($r["division"]??""));return '<span class="cls cls-'.htmlspecialchars($c?:"NRC").'">'.htmlspecialchars(classLabel($c)).'</span>'.($d!==''&&$d!=='—'?'<span class="divb">'.htmlspecialchars($d).'</span>':'');}
 function classLabel($c){$map=["NRC"=>"NRC","NRC S Div2"=>"Div.2","NRC N Div2"=>"Div.2","NRC N Div1"=>"Div.1","NRC SPV Div2"=>"Div.2","NRC SPV Div1"=>"Div.1","NRC 2WD"=>"2WD","NRC 2WD Premium"=>"Prem","NRC RC2 Premium"=>"Prem","NRC N Premium"=>"Prem","NRC SPV Premium"=>"Prem","CRC 2WD"=>"CRC","CRC S"=>"CRC"];return $map[trim($c??"")] ?? ($c??"");}
@@ -456,7 +462,7 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
 </div>
 <div class="rp ov-panel">
 <div class="ph"><div class="pt">Overall after <?=htmlspecialchars($selSec["section_code"]??"SS")?></div></div>
-<?php if(empty($oRows)):?><div class="nr">No standings yet</div>
+<?php if(empty($oRows)):?><?=entryListHtml()?>
 <?php else:?>
 <div class="tw wide">
 <table class="rt">
@@ -506,7 +512,7 @@ $spd=($selSec["distance_km"]&&$r["time_seconds"])?round($selSec["distance_km"]/(
 ?>
 <div class="rp">
 <div class="ph"><div class="pt"><?=$_isLeg?"Leg ".$selLeg." classification":"Result All SS"?> &mdash; <?=htmlspecialchars($event["event_name"])?><?php if($_after):?> &nbsp;(after <?=htmlspecialchars($_after["section_code"])?>)<?php endif;?><?=$selCat!=='All'?' &middot; '.htmlspecialchars($selCat):''?></div></div>
-<?php if(empty($_rows)):?><div class="nr">No standings yet</div>
+<?php if(empty($_rows)):?><?=entryListHtml()?>
 <?php else:?>
 <div class="tw wide">
 <table class="rt">
