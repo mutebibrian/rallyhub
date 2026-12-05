@@ -83,7 +83,7 @@ $ENTRY = [
     [2,  'HK Rally Team',              '9',   'Haruna KATAZZA',         'David Kent Dave MWESIGWA',   'Subaru',     'Impreza',                'Prem',  'N'],
     [3,  'Nagawa Dianah',              '11',  'Julius SEMAMBO',         'Nagawa DIANA',               'Toyota',     'Corolla Sprinter',       'Prem',  '2WD'],
     [4,  'segamu14racing',             '14',  'Musa SSEGAABWE',         'Mathias KIYEGGA',            'Skoda',      'Fabia RS',               'Prem',  'SPV'],
-    [5,  'KAWUNYEMU Rally team',       '15',  'Samuel Kasozi BWETE',    'Uarban MULINDWA',            'Subaru',     'Wagon',                  'Div 1', 'RC2'],
+    [5,  'KAWUNYEMU Rally team',       '15',  'Samuel BWETE',           'Uarban MULINDWA',            'Subaru',     'Wagon',                  'Div 1', 'RC2'],
     [6,  'MOIL RALLY TEAM',            '17',  'Yasin NASSER',           'Ali KATUMBA',                'Ford',       'Fiesta',                 'Prem',  'RC2'],
     [7,  'IUEA',                       '20',  'Hassan ALWI',            'Nsubuga MUSA',               'Ford',       'ERM Fiesta Proto',       'Div 1', 'SPV'],
     [8,  'KCB Nash rally team',        '21',  'Nasser MUTEBI',          'Emmanuel MUGULUSI',          'Mitsubishi', 'Lancer Evolution IX',    'Prem',  'SPV'],
