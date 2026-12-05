@@ -1,0 +1,5 @@
+# Uploaded images only: never run anything from this folder as a script
+<FilesMatch "\.(php\d?|phtml|phar|pht|pl|py|cgi|sh|asp|aspx|jsp)$">
+    Require all denied
+</FilesMatch>
+Options -ExecCGI -Indexes

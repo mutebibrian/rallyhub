@@ -168,7 +168,7 @@ if($selSection && $selSec){
     if($selCat!=='All')$startedNotFinished=array_values(array_filter($startedNotFinished,fn($r)=>rh_in_category($r,$selCat)));
 }
 // Header logos: the uploaded branding file, else the event's file in uploads/, else the built-in logo
-function rh_pub_logo(array $names){foreach($names as $f){if(!$f||!preg_match('/^[A-Za-z0-9._-]+$/',$f))continue;if(is_file(__DIR__.'/uploads/'.$f))return 'uploads/'.rawurlencode($f);}return null;}
+function rh_pub_logo(array $names){foreach($names as $f){if(!$f||!preg_match('/^[A-Za-z0-9._-]+$/',$f))continue;if(is_file(__DIR__.'/uploads/'.$f))return 'uploads/'.rawurlencode($f).'?v='.filemtime(__DIR__.'/uploads/'.$f);}return null;}   // ?v= shows a new upload at once
 $_ext=['png','jpg','jpeg','webp'];
 $_logoL=rh_pub_logo(array_merge([$branding['logo_path']??''],array_map(fn($e)=>"rally_logo_{$eventId}.$e",$_ext)));
 $_logoR=rh_pub_logo(array_merge([$branding['championship_logo_path']??''],array_map(fn($e)=>"champ_logo_{$eventId}.$e",$_ext)));
