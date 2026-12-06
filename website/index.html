@@ -544,6 +544,26 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
 .phone-frame figcaption{color:#e5e7eb;text-align:center;font-family:var(--font-ui);font-size:.8rem;font-weight:600;padding:.55rem 0 .2rem}
 .phone-frame:nth-child(2){margin-top:2.5rem}
 @media(max-width:1000px){.app-inner{grid-template-columns:1fr;gap:2.5rem}.app-phones{max-width:560px}}
+.nav-logo{display:flex;align-items:center;gap:.7rem;text-decoration:none}
+.nav-logo img{height:60px!important;width:60px!important;display:block}
+.nav-brand{font-family:var(--font-display);font-size:1.45rem;font-weight:800;letter-spacing:.02em;color:#fff;text-transform:uppercase;line-height:1}
+.nav-inner{height:80px!important}
+section{scroll-margin-top:92px}
+@media(max-width:800px){.nav-links.open{top:calc(80px + env(safe-area-inset-top,0px))!important}}
+@media(max-width:600px){.nav-inner{height:68px!important}.nav-logo img{height:50px!important;width:50px!important}.nav-brand{font-size:1.2rem}
+ .nav-links.open{top:calc(68px + env(safe-area-inset-top,0px))!important}
+ .hero{padding-block:6.5rem 3rem}.hero-title{font-size:clamp(2.7rem,12vw,4rem)!important}
+ .hero-eyebrow{font-size:.68rem;letter-spacing:.08em}
+ .hero-actions{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}.hero-actions a{padding:.85rem .6rem;font-size:.9rem}
+ .hero-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:.8rem!important}.stat-num-sm{font-size:1.8rem!important}.stat-label-sm{font-size:.62rem}
+ .fc{display:none}
+ .app-phones{gap:.7rem}.phone-frame{border-radius:24px;padding:6px}.phone-frame img{border-radius:19px}.phone-frame:nth-child(2){margin-top:1.5rem}
+ .shots-phones{grid-template-columns:1fr 1fr}.shot figcaption{padding:.8rem .9rem 1rem;font-size:.82rem}
+ .section-title{font-size:clamp(2rem,9vw,2.6rem)}
+ .logos-inner{gap:.6rem}.logos-label{width:100%;text-align:center}.logo-pill{font-size:.78rem;padding:.35rem .8rem}
+ .rally-photo-strip{min-height:200px}
+ .cta-actions a{width:100%;justify-content:center}
+}
 </style>
 </head>
 <body>
@@ -552,7 +572,7 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
 <!-- NAV -->
 <nav aria-label="Main">
   <div class="nav-inner">
-    <a href="/" class="nav-logo"><img src="assets/img/rallyhub-logo.png" alt="Rally Hub" width="157" height="42"></a>
+    <a href="/" class="nav-logo" aria-label="Rally Hub home"><img src="assets/img/rallyhub-logo-round.webp" alt="Rally Hub logo" width="100" height="100"><span class="nav-brand">Rally Hub</span></a>
     <ul class="nav-links" id="navLinks">
       <li><a href="#services">Services</a></li>
       <li><a href="#app">Mobile App</a></li>
