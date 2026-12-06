@@ -491,6 +491,8 @@ table.admin-tbl .r{text-align:right}
 .print-toolbar .plinks a{color:#a7f3c8;font-size:13px;text-decoration:none}
 .print-toolbar .plinks a.active{color:#fff;font-weight:700;text-decoration:underline}
 .sheet{width:100%;display:flex;flex-direction:column;page-break-after:always;break-after:page;background:#fff;color:#000}
+.sheet{position:relative}
+.sheet-wm{position:absolute !important;left:50%;top:52%;width:62%;max-width:560px;transform:translate(-50%,-50%) rotate(-12deg);opacity:.08;z-index:5;pointer-events:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .sheet:last-child{page-break-after:avoid;break-after:auto}
 @media screen{.sheet{width:272mm;max-width:100%;min-height:186mm;margin:0 auto 28px;padding:10mm 14mm;box-shadow:0 2px 10px rgba(0,0,0,.3);overflow-x:auto}}
 .page-hdr{display:flex;align-items:center;gap:8px;border-bottom:2.5px solid #000;padding-bottom:6px;margin-bottom:5px}
@@ -569,6 +571,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
 <?php if (!$sheets): ?><div class="sheet"><p class="empty">No stages set up for this event yet.</p></div><?php endif; ?>
 <?php foreach ($sheets as $sh): $mode = $sh['mode']; ?>
 <div class="sheet">
+  <img class="sheet-wm" src="uploads/rallyhublogo.png?v=<?= @filemtime(__DIR__ . '/uploads/rallyhublogo.png') ?>" alt="">
   <div class="page-hdr">
     <div class="logo-box"><img src="<?= h($rallyLogo) ?>" alt="Rally logo"></div>
     <?php if ($clubLogo): ?><div class="logo-box"><img src="<?= h($clubLogo) ?>" alt="Organising club"></div><?php endif; ?>
