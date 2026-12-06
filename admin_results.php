@@ -31,6 +31,7 @@ $CSRF = $_SESSION['csrf'];
 
 // Officials printed at the foot of every sheet
 define('CHAIRMAN', 'Brian WANGI');
+define('CLERK_OF_COURSE', '');   // name printed under the Clerk of the Course signature on provisional classifications
 define('STEWARD1', '');
 define('STEWARD2', '');
 
@@ -347,27 +348,48 @@ if ($view === 'print') {
     $ps = (string)($_GET['psheet'] ?? 'all');
     $stageSheet = function ($s) use ($results, $multiLeg) {
         $d = (float)($s['distance_km'] ?? 0);
-        return ['mode' => 'stage', 'title' => 'Stage Results — ' . trim($s['section_code'] . ' ' . ($s['section_name'] ?? '')) . ($d > 0 ? ' (' . rtrim(rtrim(number_format($d, 2), '0'), '.') . ' km)' : ''),
-                'sub' => $multiLeg ? 'Leg ' . (int)($s['day_number'] ?: 1) : '', 'rows' => stageRows($results, (int)$s['id'])];
+        return ['mode' => 'stage', 'title' => 'Unofficial Classification — FMU ALL',
+                'sub' => 'Stage Results — ' . trim($s['section_code'] . ' ' . ($s['section_name'] ?? '')) . ($d > 0 ? ' (' . rtrim(rtrim(number_format($d, 2), '0'), '.') . ' km)' : '') . ($multiLeg ? ' · Leg ' . (int)($s['day_number'] ?: 1) : ''),
+                'rows' => stageRows($results, (int)$s['id'])];
     };
     $legSheet = function ($ln) use ($results, $devices, $legs) {
-        return ['mode' => 'leg', 'title' => 'Classification — End of Leg ' . $ln, 'sub' => implode(' · ', array_column($legs[$ln], 'section_code')),
+        return ['mode' => 'leg', 'title' => 'Unofficial Classification — FMU ALL', 'sub' => 'End of Leg ' . $ln . ' — ' . implode(' · ', array_column($legs[$ln], 'section_code')),
                 'rows' => classRows($results, $legs[$ln], $devices, [$ln => $legs[$ln]]), 'legs' => [$ln]];
     };
     $finalSheet = function () use ($results, $devices, $legs, $sections, $multiLeg) {
-        return ['mode' => 'final', 'title' => 'Final Classification — Overall', 'sub' => $multiLeg ? legsLabel(array_keys($legs)) : implode(' · ', array_column($sections, 'section_code')),
+        return ['mode' => 'final', 'title' => 'Unofficial Classification — FMU ALL', 'sub' => 'Overall after all stages — ' . ($multiLeg ? legsLabel(array_keys($legs)) : implode(' · ', array_column($sections, 'section_code'))),
                 'rows' => classRows($results, $sections, $devices, $legs), 'legs' => array_keys($legs)];
+    };
+    // Provisional classifications per championship category, at the end of the rally (signed by the Clerk of the Course)
+    $PROV = ['nrc' => ['NRC', 'FMU NRC'], 'prem' => ['Prem', 'FMU NRC Premier'], 'div1' => ['Div.1', 'FMU NRC Div.1'], 'div2' => ['Div.2', 'FMU NRC Div.2'], '2wd' => ['2WD', 'FMU NRC 2WD']];
+    $provSheet = function ($key) use ($results, $devices, $legs, $sections, $multiLeg, $PROV) {
+        [$cat, $label] = $PROV[$key];
+        $rows = array_values(array_filter(classRows($results, $sections, $devices, $legs), fn($r) => rh_in_category($r, $cat)));
+        $pos = 0; $lead = $prev = null;   // positions within the category
+        foreach ($rows as &$r) {
+            if (!$r['ok']) { $r['pos'] = ''; continue; }
+            $r['pos'] = ++$pos;
+            $r['dfl'] = $lead === null ? null : $r['grand_total'] - $lead;
+            $r['dpv'] = $prev === null ? null : $r['grand_total'] - $prev;
+            $lead ??= $r['grand_total']; $prev = $r['grand_total'];
+        }
+        unset($r);
+        return ['mode' => 'final', 'prov' => true, 'title' => 'Provisional Classification — ' . $label,
+                'sub' => 'End of rally — ' . ($multiLeg ? legsLabel(array_keys($legs)) : implode(' · ', array_column($sections, 'section_code'))), 'rows' => $rows, 'legs' => array_keys($legs)];
     };
     $penSheet = ['mode' => 'penalties', 'title' => 'Penalties Applied', 'sub' => '2026 FMU National Competition Rules', 'rows' => $allPens];
     if (preg_match('/^ss(\d+)$/', $ps, $m) && isset($secById[(int)$m[1]])) $sheets[] = $stageSheet($secById[(int)$m[1]]);
     elseif (preg_match('/^leg(\d+)$/', $ps, $m) && isset($legs[(int)$m[1]])) { foreach ($legs[(int)$m[1]] as $s) $sheets[] = $stageSheet($s); $sheets[] = $legSheet((int)$m[1]); }
     elseif (preg_match('/^legc(\d+)$/', $ps, $m) && isset($legs[(int)$m[1]])) $sheets[] = $legSheet((int)$m[1]);
     elseif ($ps === 'final') $sheets[] = $finalSheet();
+    elseif (preg_match('/^prov_(\w+)$/', $ps, $m) && isset($PROV[$m[1]])) $sheets[] = $provSheet($m[1]);
+    elseif ($ps === 'prov_all' && $sections) foreach (array_keys($PROV) as $k) $sheets[] = $provSheet($k);
     elseif ($ps === 'penalties') $sheets[] = $penSheet;
     elseif ($sections) {
         $ps = 'all';
         foreach ($legs as $ln => $ls) { foreach ($ls as $s) $sheets[] = $stageSheet($s); if ($multiLeg) $sheets[] = $legSheet($ln); }
         $sheets[] = $finalSheet();
+        foreach (array_keys($PROV) as $k) $sheets[] = $provSheet($k);
         if ($allPens) $sheets[] = $penSheet;
     }
 }
@@ -523,7 +545,9 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
       <a href="?<?= $base ?>&view=print&psheet=legc<?= $ln ?>" class="<?= $ps === "legc$ln" ? 'active' : '' ?>">Leg <?= $ln ?> classification</a><?php endif; ?>
       <?php foreach ($ls as $s): ?><a href="?<?= $base ?>&view=print&psheet=ss<?= (int)$s['id'] ?>" class="<?= $ps === 'ss' . $s['id'] ? 'active' : '' ?>"><?= h($s['section_code']) ?></a><?php endforeach; ?>
     <?php endforeach; ?>
-    <a href="?<?= $base ?>&view=print&psheet=final" class="<?= $ps === 'final' ? 'active' : '' ?>">Final overall</a>
+    <a href="?<?= $base ?>&view=print&psheet=final" class="<?= $ps === 'final' ? 'active' : '' ?>">Overall (FMU ALL)</a>
+    <span style="color:#a7f3c8;font-size:13px">Provisional:</span>
+    <?php foreach (['nrc' => 'NRC', 'prem' => 'Premier', 'div1' => 'Div.1', 'div2' => 'Div.2', '2wd' => '2WD', 'all' => 'All 5'] as $k => $l): ?><a href="?<?= $base ?>&view=print&psheet=prov_<?= $k ?>" class="<?= $ps === 'prov_' . $k ? 'active' : '' ?>"><?= $l ?></a><?php endforeach; ?>
     <a href="?<?= $base ?>&view=print&psheet=penalties" class="<?= $ps === 'penalties' ? 'active' : '' ?>">Penalties</a>
   </div>
 </div>
@@ -587,7 +611,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
         <td class="c-car"><?= h($r['car_number']) ?></td>
         <td><?= nat_html($r['nationality'] ?? '') ?></td>
         <td class="c-drv"><?= h(strtoupper(trim((string)($r['driver_name'] ?? '')))) ?></td>
-        <td><?= nat_html($r['nationality'] ?? '') ?></td>
+        <td><?= nat_html(($r['co_nationality'] ?? '') ?: ($r['nationality'] ?? '')) ?></td>
         <td><?= h(strtoupper(trim((string)($r['co_driver'] ?? '')))) ?></td>
         <td><?= h(vehicle($r)) ?></td>
         <td><?= h(grpdiv($r)) ?></td>
@@ -607,11 +631,18 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
   <?php if (!$isStage): ?><div class="sheet-note">Total = stage times + all penalties (NCR Art. 64.1)<?= $legCols ? '; ' . h(legsLabel($legCols)) : '' ?>. Ties: NCR Art. 64.3.</div><?php endif; ?>
   <?php endif; ?>
 
+  <?php if (!empty($sh['prov'])): ?>
+  <div class="sheet-note">Provisional classification published by the Clerk of the Course, subject to any protests, appeals or Stewards' decisions.</div>
+  <div class="sheet-footer">
+    <div class="sig-block" style="flex:0 0 42%"><div class="sig-line"></div><div class="sig-label">CLERK OF THE COURSE: <?= h(CLERK_OF_COURSE) ?> ............................ &nbsp; Signature</div></div>
+  </div>
+  <?php else: ?>
   <div class="sheet-footer">
     <div class="sig-block"><div class="sig-line"></div><div class="sig-label">CHAIRMAN: <?= h(CHAIRMAN) ?> ............................</div></div>
     <div class="sig-block"><div class="sig-line"></div><div class="sig-label">STEWARD: <?= h(STEWARD1) ?> ............................</div></div>
     <div class="sig-block"><div class="sig-line"></div><div class="sig-label">STEWARD: <?= h(STEWARD2) ?> ............................</div></div>
   </div>
+  <?php endif; ?>
   <div class="pub"><span>Published at: ............ h ............ &nbsp;&nbsp; Date: ............................</span><span><?= h($RALLY_NAME) ?></span></div>
 </div>
 <?php endforeach; ?>
