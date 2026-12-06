@@ -5,10 +5,13 @@
     <lastmod>2026-12-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
-    <image:image><image:loc>https://rally-hub.app/assets/img/rally-control-dashboard.webp</image:loc></image:image>
+    <image:image><image:loc>https://rally-hub.app/assets/img/rally-control-dashboard-dark.webp</image:loc></image:image>
     <image:image><image:loc>https://rally-hub.app/assets/img/provisional-classification.webp</image:loc></image:image>
     <image:image><image:loc>https://rally-hub.app/assets/img/driver-tracking-report.webp</image:loc></image:image>
     <image:image><image:loc>https://rally-hub.app/assets/img/results-on-phone.webp</image:loc></image:image>
+    <image:image><image:loc>https://rally-hub.app/assets/img/driver-app-sos-ok-overtake.webp</image:loc></image:image>
+    <image:image><image:loc>https://rally-hub.app/assets/img/driver-app-live-tracking.webp</image:loc></image:image>
+    <image:image><image:loc>https://rally-hub.app/assets/img/stage-satellite-tracking.webp</image:loc></image:image>
     <image:image><image:loc>https://rally-hub.app/assets/img/rally-car-stage-uganda.webp</image:loc></image:image>
   </url>
 </urlset>

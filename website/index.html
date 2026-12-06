@@ -67,7 +67,7 @@
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web, iOS, Android",
       "url": "https://rally-hub.app/",
-      "image": "https://rally-hub.app/assets/img/rally-control-dashboard.webp",
+      "image": "https://rally-hub.app/assets/img/rally-control-dashboard-dark.webp",
       "description": "Rally management platform: road book, Time Controls, stage timing, GPS tracking with SOS, OK and red flags, automatic NCR penalties, provisional classifications and live results.",
       "featureList": "Time Control management; stage start and finish timing; GPS car tracking; SOS and OK alerts; red flag with acknowledgement; stopped-car and lost-signal alerts; slow zone speed checks; automatic penalties; provisional classifications by category; live public results; driver tracking report for stewards; coverage report; CSV logs",
       "publisher": { "@id": "https://rally-hub.app/#org" }
@@ -537,6 +537,13 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
 .fc-val{color:#172033!important}
 .footer-logo img{height:64px!important;width:auto}
 .shots-3{align-items:start}
+.app-inner{display:grid;grid-template-columns:1fr 1.1fr;gap:4rem;align-items:center}
+.app-phones{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}
+.phone-frame{margin:0;background:#0b0d12;border-radius:34px;padding:10px;box-shadow:0 24px 60px rgba(24,39,62,.25)}
+.phone-frame img{display:block;width:100%;height:auto;border-radius:26px}
+.phone-frame figcaption{color:#e5e7eb;text-align:center;font-family:var(--font-ui);font-size:.8rem;font-weight:600;padding:.55rem 0 .2rem}
+.phone-frame:nth-child(2){margin-top:2.5rem}
+@media(max-width:1000px){.app-inner{grid-template-columns:1fr;gap:2.5rem}.app-phones{max-width:560px}}
 </style>
 </head>
 <body>
@@ -548,6 +555,7 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
     <a href="/" class="nav-logo"><img src="assets/img/rallyhub-logo.png" alt="Rally Hub" width="157" height="42"></a>
     <ul class="nav-links" id="navLinks">
       <li><a href="#services">Services</a></li>
+      <li><a href="#app">Mobile App</a></li>
       <li><a href="#screens">The System</a></li>
       <li><a href="#safety">Safety</a></li>
       <li><a href="#fia">FIA Guidance</a></li>
@@ -579,8 +587,7 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
         <a href="#screens" class="btn-secondary">See the System</a>
       </div>
       <div class="hero-stats">
-        <div><div class="stat-num-sm">3<span>s</span></div><div class="stat-label-sm">Results Refresh</div></div>
-        <div><div class="stat-num-sm">25</div><div class="stat-label-sm">Crews at Jinja 2026</div></div>
+                <div><div class="stat-num-sm">25</div><div class="stat-label-sm">Crews at Jinja 2026</div></div>
         <div><div class="stat-num-sm">iOS<span>+</span></div><div class="stat-label-sm">Android Driver App</div></div>
         <div><div class="stat-num-sm">24<span>/7</span></div><div class="stat-label-sm">Support On-Site</div></div>
       </div>
@@ -590,9 +597,9 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
         <div class="device-frame">
           <div class="device-bar">
             <div class="d-dot"></div><div class="d-dot"></div><div class="d-dot"></div>
-            <span class="device-url">tracking.rally-hub.app — Rally Control</span>
+            <span class="device-url">Rally Hub — Rally Control</span>
           </div>
-          <img class="hero-shot" src="assets/img/rally-control-dashboard.webp" width="1440" height="900" alt="Rally Hub control-room dashboard: stage tabs, stage cards, live map with stage routes and the crew panel with each car's state and speed" fetchpriority="high">
+          <img class="hero-shot" src="assets/img/rally-control-dashboard-dark.webp" width="1440" height="900" alt="Rally Hub control-room dashboard: stage tabs, stage cards, live map with stage routes and the crew panel with each car's state and speed" fetchpriority="high">
         </div>
         <div class="fc fc-top"><div class="fc-label">Cars Tracked</div><div class="fc-val">GPS <small>live</small></div></div>
         <div class="fc fc-bot"><div class="fc-label">Safety Status</div><div class="fc-val">SOS · OK <small>red flag</small></div></div>
@@ -645,6 +652,29 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
       <div class="new-card"><span class="tag">Live</span><h3>Red flag with acknowledgement</h3><p>The Clerk of the Course sends the red flag and Rally Control sees, car by car, who has received and acknowledged it.</p></div>
       <div class="new-card"><span class="tag">Live</span><h3>Team manager tracking</h3><p>Team managers follow their own cars live: stage, speed, stage times and stopped-car alerts.</p></div>
       <div class="new-card"><span class="tag">Live</span><h3>Logs &amp; coverage report</h3><p>A CSV log of every position and alert for the Stewards, and a coverage report showing where the signal was weak on each stage.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- MOBILE APP -->
+<section id="app" style="background:var(--bg2)">
+  <div class="wrap app-inner">
+    <div class="app-phones">
+      <figure class="phone-frame"><img src="assets/img/driver-app-sos-ok-overtake.webp" width="540" height="919" loading="lazy" alt="Rally Hub driver panel on a phone with large Overtake, SOS, Danger and OK buttons"><figcaption>Driver panel</figcaption></figure>
+      <figure class="phone-frame"><img src="assets/img/driver-app-live-tracking.webp" width="540" height="919" loading="lazy" alt="Rally Hub app tracking a rally car on a Google satellite map with a live speed gauge"><figcaption>Live tracking</figcaption></figure>
+    </div>
+    <div>
+      <span class="eyebrow">Rally Hub Mobile App · iOS &amp; Android</span>
+      <h2 class="section-title">Safety buttons in every crew's hands.</h2>
+      <p class="section-sub">The Rally Hub app turns the crew's phone into an in-car safety panel and tracker. No extra hardware to fit: install the app, choose the car and go.</p>
+      <div class="btn-row">
+        <div class="btn-spec"><div class="btn-dot" style="background:#D7263D"></div><div><div class="btn-spec-label">SOS</div><div class="btn-spec-desc">Emergency alert to Rally Control with the car's exact position</div></div></div>
+        <div class="btn-spec"><div class="btn-dot" style="background:#1E9E5A"></div><div><div class="btn-spec-label">OK</div><div class="btn-spec-desc">Tells Rally Control the crew is stopped but safe</div></div></div>
+        <div class="btn-spec"><div class="btn-dot" style="background:#1565C0"></div><div><div class="btn-spec-label">Overtake</div><div class="btn-spec-desc">Asks the car ahead to let a faster car pass</div></div></div>
+        <div class="btn-spec"><div class="btn-dot" style="background:#EF6C00"></div><div><div class="btn-spec-label">Danger</div><div class="btn-spec-desc">Warns of a hazard ahead on the stage</div></div></div>
+        <div class="btn-spec"><div class="btn-dot" style="background:#1F2328"></div><div><div class="btn-spec-label">Driver panel</div><div class="btn-spec-desc">Big buttons built to be pressed with gloves on, live GPS status, red-flag alerts and stage times</div></div></div>
+      </div>
+      <div class="status-strip"><span><b>✓</b> iOS</span><span><b>✓</b> Android</span><span><b>✓</b> Live GPS tracking</span><span><b>✓</b> Red flag alerts</span><span><b>✓</b> Stage times</span></div>
     </div>
   </div>
 </section>
@@ -714,7 +744,7 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
       <div class="svc-card">
         <div class="svc-icon i-cyan" aria-hidden="true">📊</div>
         <h3 class="svc-name">Live Results &amp; Classification</h3>
-        <p class="svc-desc">A public results page that updates every 3 seconds, and print-ready result sheets for officials.</p>
+        <p class="svc-desc">A live public results page for teams and fans, and print-ready result sheets for officials.</p>
         <ul class="feat-list">
           <li>Stage, leg and overall classifications</li>
           <li>Category filters: NRC, Premier, Div.1, Div.2, 2WD, CRC</li>
@@ -741,14 +771,19 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
 
     <div class="shots-wide">
       <figure class="shot">
-        <img src="assets/img/rally-control-dashboard-dark.webp" width="1440" height="900" loading="lazy" alt="Rally Hub dashboard in dark theme with stage cards, the stage route map and the crew list">
-        <figcaption><strong>Rally Control dashboard</strong>Stage tabs, a card per stage with its countdown and how many cars have started and finished, the live map, and every crew's state and speed. Light and dark themes.</figcaption>
+        <img src="assets/img/rally-control-dashboard.webp" width="1440" height="900" loading="lazy" alt="Rally Hub dashboard in light theme with stage cards, stage routes on the Google map and the crew list">
+        <figcaption><strong>Rally Control dashboard</strong>Stage tabs, a card per stage with its countdown and how many cars have started and finished, the live map, and every crew's state and speed. Light and dark themes, on Google road or satellite maps.</figcaption>
       </figure>
       <figure class="shot">
         <img src="assets/img/provisional-classification.webp" width="1030" height="703" loading="lazy" alt="Provisional classification sheet for FMU NRC with the rally logos and Clerk of the Course signature line">
         <figcaption><strong>Provisional classification</strong>One sheet per category (FMU NRC, Premier, Div.1, Div.2, 2WD) with the event logos and the Clerk of the Course signature.</figcaption>
       </figure>
     </div>
+
+    <figure class="shot" style="margin-top:1.5rem">
+      <img src="assets/img/stage-satellite-tracking.webp" width="1440" height="900" loading="lazy" alt="Rally Hub dashboard zoomed in on a special stage over Google satellite imagery with two cars on the stage route">
+      <figcaption><strong>Every car on the stage, on Google satellite maps</strong>Zoom in on any stage to see each car on the route with its number, direction and safety colour.</figcaption>
+    </figure>
 
     <div class="shots-3">
       <figure class="shot">
@@ -767,8 +802,8 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
 
     <div class="shots-phones">
       <figure class="shot phone">
-        <img src="assets/img/driver-app-stopped-alert.webp" width="540" height="749" loading="lazy" alt="Rally Hub app on a phone showing a car stopped on stage alert">
-        <figcaption><strong>Stopped-car alert</strong>The app warns as soon as a car stops on a stage.</figcaption>
+        <img src="assets/img/driver-app-live-tracking.webp" width="540" height="919" loading="lazy" alt="Rally Hub app on a phone: the car on the stage route over Google satellite map with live speed gauge">
+        <figcaption><strong>Live tracking on the phone</strong>The car on the stage route, speed gauge, stages done and stopped-car alerts.</figcaption>
       </figure>
       <figure class="shot phone">
         <img src="assets/img/results-on-phone.webp" width="540" height="738" loading="lazy" alt="Rally Hub live results and entry list on a phone with crews, classes and car logos">
@@ -776,13 +811,13 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
       </figure>
       <figure class="shot">
         <div class="crop"><img src="assets/img/team-manager-tracking.webp" width="1360" height="820" loading="lazy" alt="Team manager tracking page with the car's current stage, speed and stage times"></div>
-        <figcaption><strong>Team manager tracking</strong>Teams follow their own cars: current stage, speed, stage times and alerts. Public live results are always at <a href="https://tracking.rally-hub.app/results_public.php" style="color:var(--red)">tracking.rally-hub.app</a>.</figcaption>
+        <figcaption><strong>Team manager tracking</strong>Teams follow their own cars on the map: current stage, speed, stage times and alerts.</figcaption>
       </figure>
     </div>
 
     <figure class="shot" style="margin-top:1.5rem">
       <img src="assets/img/live-rally-results.webp" width="1268" height="319" loading="lazy" alt="Live overall rally results with position, crew, class, car, leg times, penalties and gaps">
-      <figcaption><strong>Live overall results</strong>Position, crew with nationality flags, class, car, leg times, penalties, total and gaps, updated every 3 seconds.</figcaption>
+      <figcaption><strong>Live overall results</strong>Position, crew with nationality flags, class, car, leg times, penalties, total and gaps, updated live.</figcaption>
     </figure>
   </div>
 </section>
@@ -872,7 +907,7 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
 <!-- STATS -->
 <div class="stats-band">
   <div class="wrap"><div class="stats-grid">
-    <div class="stat-blk"><div class="stat-big">3s</div><div class="stat-lbl">Live Results Refresh</div></div>
+    <div class="stat-blk"><div class="stat-big">iOS</div><div class="stat-lbl">&amp; Android Driver App</div></div>
     <div class="stat-blk"><div class="stat-big">8</div><div class="stat-lbl">Stages at Jinja 2026</div></div>
     <div class="stat-blk"><div class="stat-big">5</div><div class="stat-lbl">Category Classifications</div></div>
     <div class="stat-blk"><div class="stat-big">FMU</div><div class="stat-lbl">Sanctioned Partner</div></div>
@@ -907,7 +942,7 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
         <ul class="pkg-features">
           <li>Rally Hub Live marshal timing app</li>
           <li>Network time synchronisation</li>
-          <li>Live results page (3-second refresh)</li>
+          <li>Live public results page</li>
           <li>Unofficial and provisional classifications</li>
           <li>On-site technical support</li>
           <li class="muted">GPS car tracking &amp; driver safety app</li>
@@ -969,11 +1004,6 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
         <div class="trust-role">RallyHub Technical Team — Hoima Stage Survey</div>
       </div>
       <div class="trust-card">
-        <p class="trust-quote">"The live results page updated every 3 seconds. The moment a marshal logged a finish, teams, officials, and spectators saw it. No paper, no radio call, no delay."</p>
-        <div class="trust-name">Live Results Platform</div>
-        <div class="trust-role">KCB NRC 7 — Full Event Coverage</div>
-      </div>
-      <div class="trust-card">
         <p class="trust-quote" style="font-style:normal">KCB NRC 8 MOSAC IUEA Rally Jinja, 11–12 December 2026: 25 crews, two legs, eight special stages, Time Controls and live results on Rally Hub.</p>
         <div class="trust-name">KCB NRC 8 — Jinja 2026</div>
         <div class="trust-role">National Rally Championship Uganda</div>
@@ -1009,7 +1039,7 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
         <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true"><path d="M2 3.5a1 1 0 011-1h9a1 1 0 011 1v8a1 1 0 01-1 1H3a1 1 0 01-1-1v-8z" stroke="currentColor" stroke-width="1.4"/><path d="M2 3.5l5.5 4.5 5.5-4.5" stroke="currentColor" stroke-width="1.4"/></svg>
         info@rallyhub.app
       </a>
-      <a href="https://tracking.rally-hub.app/results_public.php" class="btn-secondary">See Live Results</a>
+      <a href="#packages" class="btn-secondary">View Packages</a>
     </div>
     <p style="margin-top:1.8rem;font-size:.83rem;color:var(--fg3)">
       Sanctioned by the <strong style="color:var(--fg2)">Federation of Motorsport Uganda (FMU)</strong> &nbsp;·&nbsp; Kampala, Uganda
@@ -1039,7 +1069,7 @@ h3.svc-name,h3.safety-title,h3.step-title,h3.pkg-name{font-weight:800}
       <div>
         <div class="footer-col-title">Events</div>
         <ul class="footer-links">
-          <li><a href="https://tracking.rally-hub.app/results_public.php">Live Results</a></li>
+          <li><a href="#app">Mobile App</a></li>
           <li><a href="#trust">KCB NRC 8 — Jinja</a></li>
           <li><a href="#trust">KCB NRC 7 — Hoima</a></li>
           <li><a href="#trust">NRC Championship</a></li>
