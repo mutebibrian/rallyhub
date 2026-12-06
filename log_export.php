@@ -138,7 +138,7 @@ if (isset($_GET['device'])) {
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tracking Log Export — Rally Hub</title><link rel="icon" type="image/png" href="favicon.png">
+<title>Tracking Log Export — Rally Hub</title><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="manifest" href="/site.webmanifest">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 body{margin:0;background:#F0EDE6;color:#1A1D23;font-family:'Barlow',system-ui,sans-serif}
