@@ -17,7 +17,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'&&isset($_FILES['logo'])){
     }
 }
 $logos=glob($uploadDir.'*.{png,jpg,jpeg,webp,svg}',GLOB_BRACE);
-?><!DOCTYPE html><html><head><meta charset=UTF-8><title>Car Logos — Rally Hub</title><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="manifest" href="/site.webmanifest">
+?><!DOCTYPE html><html><head><meta charset=UTF-8><title>Car Logos — Rally Hub</title><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=2"><link rel="manifest" href="/site.webmanifest?v=2">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;900&family=Barlow:wght@400;600&display=swap" rel=stylesheet>
 <style>*{box-sizing:border-box;margin:0;padding:0}
 body{font-family:Barlow,sans-serif;background:#F0EDE6;color:#1A1D23;font-size:14px}

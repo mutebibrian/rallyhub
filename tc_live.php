@@ -168,7 +168,7 @@ function diffStr($sec){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>TC Marshal — <?=htmlspecialchars($event['event_name']??'Event')?> — Rally Hub</title><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="manifest" href="/site.webmanifest">
+<title>TC Marshal — <?=htmlspecialchars($event['event_name']??'Event')?> — Rally Hub</title><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=2"><link rel="manifest" href="/site.webmanifest?v=2">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--p:#D9831E;--s:#111318;--green:#166534;--gbg:#dcfce7;--red:#991b1b;--rbg:#fee2e2;--amber:#92400e;--ambg:#fef3c7;--grey:#374151;--gbg2:#f3f4f6;--bd:rgba(0,0,0,.10);--bg:#F0EDE6;}

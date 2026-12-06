@@ -247,7 +247,7 @@ $events=$conn->query("SELECT id,event_name,event_code,event_date,status FROM ral
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Time Compensation — Rally Hub</title>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="manifest" href="/site.webmanifest">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=2"><link rel="manifest" href="/site.webmanifest?v=2">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#F0EDE6;--surface:#FFFFFF;--surface2:#F7F4EF;--orange:#D9831E;--green:#1E9E5A;--red:#D7263D;--blue:#4B5563;--text:#1A1D23;--muted:#6B7280;--border:rgba(0,0,0,0.10);--yellow:#B7791F}

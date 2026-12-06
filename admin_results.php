@@ -416,7 +416,7 @@ $drvBy = []; foreach ($devices as $d) $drvBy[(string)$d['car_number']] ??= $d;
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title><?= h($RALLY_NAME) ?> — Results &amp; Penalties</title><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="manifest" href="/site.webmanifest">
+<title><?= h($RALLY_NAME) ?> — Results &amp; Penalties</title><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=2"><link rel="manifest" href="/site.webmanifest?v=2">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -1003,7 +1003,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closePen(); 
 <?php
 function showLogin($err = false) { ?>
 <!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rally Hub Admin</title><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="manifest" href="/site.webmanifest">
+<title>Rally Hub Admin</title><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=2"><link rel="manifest" href="/site.webmanifest?v=2">
 <style>body{background:#F0EDE6;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:'Barlow','Segoe UI',sans-serif;margin:0}
 .box{background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;padding:36px 32px;width:340px;max-width:92vw;box-shadow:0 10px 30px rgba(0,0,0,.08);text-align:center}
 .box img{height:56px;width:auto;margin-bottom:8px}
