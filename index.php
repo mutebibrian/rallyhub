@@ -1698,9 +1698,65 @@ body{background:var(--ops-bg);color:var(--ops-text)}
   .ops-strip{left:8px;right:8px;top:calc(max(62vh,380px) - 36px);bottom:auto;transform:none;overflow-x:auto;gap:10px}
   .ops-strip .ops-coord{display:none}
 }
+
+/* ── Light theme (default) ── */
+body.ops-light{--ops-bg:#eef1f5;--ops-panel:rgba(255,255,255,.95);--ops-line:rgba(30,50,80,.16);--ops-text:#1a1d23;--ops-mut:#5b6676}
+body.ops-light .ops-top{background:#fff;box-shadow:0 1px 8px rgba(0,0,0,.06)}
+body.ops-light .ops-btn{background:#fff;color:#1f2937}
+body.ops-light .ops-btn:hover{background:#eef3fb;color:#111}
+body.ops-light .ops-red{background:var(--ops-red);color:#fff;border-color:#c40f1f}body.ops-light .ops-red:hover{background:#c40f1f;color:#fff}
+body.ops-light .ops-out{background:#fdecea;border-color:#f1b7bd;color:#b4232f}
+body.ops-light .ops-menu-pop{background:#fff;box-shadow:0 14px 40px rgba(0,0,0,.18)}
+body.ops-light .ops-menu-pop a{color:#1f2937}body.ops-light .ops-menu-pop a i{color:var(--ops-blue)}
+body.ops-light .ops-menu-pop a:hover,body.ops-light .ops-menu-pop a.active{background:#eef3fb;color:#111}
+body.ops-light .ops-event{background:#fff;color:#1a1d23}
+body.ops-light .ops-tab{background:#f3f5f8;color:#4b5563}
+body.ops-light .ops-tab:hover{color:#111}
+body.ops-light .ops-tab.on{background:var(--ops-blue);color:#fff}
+body.ops-light .ops-clock b{color:#15803d}
+body.ops-light .leader-bar{background:#fff}
+body.ops-light .leader-bar .lb-label{background:#e8eef8 !important;color:#1f3b66}
+body.ops-light .leader-bar .lb-label-live{background:#fdecea !important;color:#b4232f}
+body.ops-light .leader-bar .lb-car,body.ops-light .leader-bar .lb-name{color:#111318}
+body.ops-light .leader-bar .lb-time{color:#15803d}
+body.ops-light .leader-bar .lb-clock{background:#f5f7fa;color:#111318}
+body.ops-light .ops-card{box-shadow:0 6px 20px rgba(0,0,0,.14)}
+body.ops-light .ops-card .c-leg{color:#5b6676}
+body.ops-light .ops-card .c-clk,body.ops-light .ops-card .c-cnt b{color:#111318}
+body.ops-light .ops-card .c-cnt{color:#4b5563}
+body.ops-light .ops-card .c-bar{background:#e5e9f0}
+body.ops-light .ops-card .st-run{color:#15803d}body.ops-light .ops-card .st-up{color:#b45309}body.ops-light .ops-card .st-due{color:#c2410c}body.ops-light .ops-card .st-done{color:#1d4ed8}
+body.ops-light .ops-side{box-shadow:0 6px 20px rgba(0,0,0,.14)}
+body.ops-light .ops-side-tabs button{background:#f3f5f8}
+body.ops-light .ops-side-tabs button.on{background:#fff;color:#111}
+body.ops-light .ops-side .vehicle-row{border-bottom-color:rgba(0,0,0,.06)}
+body.ops-light .ops-side .vehicle-row:hover{background:rgba(47,125,225,.08)}
+body.ops-light .ops-side .v-name{color:#111318}
+body.ops-light .ops-side .v-num{background:#1f2329;color:#fff}
+body.ops-light .ops-side .vehicle-row.off .v-num{background:#d1d5db;color:#374151}
+body.ops-light .ops-side .v-spd{color:#15803d}body.ops-light .ops-side .v-spd.off{color:var(--ops-mut)}
+body.ops-light .ops-side #leaderboard thead tr{background:#f3f5f8 !important}
+body.ops-light .ops-side #leaderboard tr{border-bottom-color:rgba(0,0,0,.07) !important}
+body.ops-light .ops-side #leaderboard select,body.ops-light .ops-side #leaderboard [data-lbmode]{background:#fff !important;color:#1a1d23 !important}
+body.ops-light .ops-side #leaderboard [data-lbmode][style*="rally-orange"]{background:var(--ops-blue) !important;color:#fff !important}
+body.ops-light .ops-stage{background:#e5e3df}
+body.ops-light .ops-stage .map-controls button{color:#374151}
+body.ops-light .ops-stage .map-controls button:hover{background:#eef3fb;color:#111}
+body.ops-light .ops-legend{color:#374151}
+body.ops-light .ops-strip{background:rgba(255,255,255,.95)}
+body.ops-light .ops-strip b{color:#111318}
+body.ops-light .page-wrap .panel{background:#fff}
+body.ops-light .page-wrap .panel-head{background:#f7f9fb}
+body.ops-light .page-wrap .panel-title{color:#111318}
+body.ops-light .times-table thead th{background:#f3f5f8}
+body.ops-light .times-table tbody td{color:#1f2937;border-bottom-color:rgba(0,0,0,.06)}
+body.ops-light .times-table tbody tr:hover td{background:#eef3fb}
+body.ops-light .page-wrap .dataTables_wrapper input,body.ops-light .page-wrap .dataTables_wrapper select,body.ops-light .page-wrap .page-link{background:#fff;color:#1a1d23}
+@media (max-width: 1000px){body.ops-light .ops-stage{background:var(--ops-bg)}}
 </style>
 </head>
-<body>
+<body class="ops-light">
+<script>try{if(localStorage.getItem('rh_dash_theme')==='dark')document.body.classList.remove('ops-light');}catch(e){}</script>
 
 <?php if (isset($_GET['error']) && $_GET['error'] === 'access_denied'): ?>
 <div style="position:fixed;top:64px;right:16px;z-index:2000;background:#fff;border:1px solid rgba(0,0,0,0.08);border-left:4px solid #D7263D;border-radius:10px;padding:12px 18px;box-shadow:0 4px 20px rgba(0,0,0,0.12);font-size:0.85rem;max-width:320px;">
@@ -1782,6 +1838,7 @@ body{background:var(--ops-bg);color:var(--ops-text)}
     <div class="ops-right">
         <div class="ops-clock"><span>Server</span><b id="opsServer">--:--:--</b><span>Local</span><b id="opsLocal">--:--:--</b></div>
         <span id="mapStatus" class="ops-status"><span class="live-indicator"></span> Loading…</span>
+        <button type="button" class="ops-btn" id="opsTheme" onclick="opsToggleTheme()" title="Switch dark / light theme"><i class="fas fa-moon"></i></button>
         <button type="button" class="ops-btn" onclick="openStandings()"><i class="fas fa-trophy"></i><span class="hide-sm"> Standings</span></button>
         <?php if($_staff): ?><a class="ops-btn ops-red" href="red_flag.php"><i class="fas fa-flag"></i> Red Flag</a><?php endif; ?>
         <a class="ops-btn ops-out" href="login.php?logout=1"><i class="fas fa-right-from-bracket"></i><span class="hide-sm"> Log Off</span></a>
@@ -2411,7 +2468,7 @@ const lightMapStyle = [
 function initMap() {
     map = new google.maps.Map(document.getElementById('map'), {
         center: { lat: <?php echo $defaultLat; ?>, lng: <?php echo $defaultLng; ?> },
-        zoom: 13, mapTypeId: 'hybrid', zoomControl: false, fullscreenControl: true, fullscreenControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM }, streetViewControl: false, mapTypeControl: false, gestureHandling: 'greedy',
+        zoom: 13, mapTypeId: document.body.classList.contains('ops-light') ? 'roadmap' : 'hybrid', zoomControl: false, fullscreenControl: true, fullscreenControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM }, streetViewControl: false, mapTypeControl: false, gestureHandling: 'greedy',
         styles: lightMapStyle
     });
     currentEventId = $('#eventSelector').val();
@@ -3464,6 +3521,15 @@ function switchSpTab(tab) {
   window.toggleOpsMenu = function(e){ e.stopPropagation(); var m = document.getElementById('opsMenu'); m.classList.toggle('open'); document.getElementById('opsMenuBtn').setAttribute('aria-expanded', m.classList.contains('open')); };
   document.addEventListener('click', function(e){ var m = document.getElementById('opsMenu'); if (m && !m.contains(e.target)) m.classList.remove('open'); });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape') { var m = document.getElementById('opsMenu'); if (m) m.classList.remove('open'); } });
+
+  function themeIcon(){ var b = document.getElementById('opsTheme'); if (b) b.innerHTML = document.body.classList.contains('ops-light') ? '<i class="fas fa-moon"></i>' : '<i class="fas fa-sun"></i>'; }
+  window.opsToggleTheme = function(){
+    var light = document.body.classList.toggle('ops-light');
+    try { localStorage.setItem('rh_dash_theme', light ? 'light' : 'dark'); } catch (e) {}
+    themeIcon();
+    if (typeof map !== 'undefined' && map) map.setMapTypeId(light ? 'roadmap' : 'hybrid');
+  };
+  document.addEventListener('DOMContentLoaded', themeIcon);
 
   window.opsPane = function(p){
     document.querySelectorAll('.ops-side-tabs button').forEach(function(b){ b.classList.toggle('on', b.dataset.pane === p); });
