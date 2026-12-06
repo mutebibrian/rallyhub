@@ -488,6 +488,62 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'start_order') {
 
 
 // ── ?ajax=leader  ── permanent lower-third data ─────────────
+// Stage cards of the control-room view: each stage's leg, first-car time and how many cars
+// have started, are on the stage and have finished.
+if (isset($_GET['ajax']) && $_GET['ajax'] === 'ops_stages') {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-cache');
+    $eid = intval($_GET['event_id'] ?? 0);
+    $tz  = new DateTimeZone('Africa/Kampala');
+    $out = ['success' => true, 'server' => time(), 'event' => null, 'stages' => []];
+    try {
+        $e = $pdo->prepare("SELECT id, event_name, event_date FROM rally_events WHERE id = ?"); $e->execute([$eid]);
+        $out['event'] = $e->fetch(PDO::FETCH_ASSOC) ?: null;
+        $q = $pdo->prepare("SELECT * FROM rally_sections WHERE event_id = ? AND COALESCE(status,'') <> 'cancelled' ORDER BY day_number, sort_order, CAST(SUBSTRING(section_code,3) AS UNSIGNED), section_code");
+        $q->execute([$eid]);
+        $secs = $q->fetchAll(PDO::FETCH_ASSOC);
+        $cnt = function (string $sql, array $args) use ($pdo): array {   // section_id => [car, ...]
+            $r = [];
+            try { $s = $pdo->prepare($sql); $s->execute($args); foreach ($s->fetchAll(PDO::FETCH_NUM) as [$sid, $car]) $r[(int)$sid][(string)$car] = 1; } catch (Throwable $e) {}
+            return $r;
+        };
+        $started  = $cnt("SELECT rhs.rally_section_id, st.car_number FROM rhl_start_times st JOIN rhl_sections rhs ON rhs.id = st.section_id JOIN rally_sections rs ON rs.id = rhs.rally_section_id WHERE rs.event_id = ?", [$eid]);
+        $finished = $cnt("SELECT rhs.rally_section_id, f.car_number FROM rhl_ff_times f JOIN rhl_sections rhs ON rhs.id = f.section_id JOIN rally_sections rs ON rs.id = rhs.rally_section_id WHERE rs.event_id = ? AND f.status <> 'cancelled'", [$eid]);
+        foreach ($cnt("SELECT st.section_id, d.car_number FROM section_times st JOIN devices d ON d.id = st.device_id WHERE st.event_id = ?", [$eid]) as $sid => $cars)
+            foreach ($cars as $c => $_) { $finished[$sid][$c] = 1; $started[$sid][$c] = 1; }
+        $running = $cnt("SELECT r.section_id, d.car_number FROM active_section_runs r JOIN devices d ON d.id = r.device_id JOIN rally_sections rs ON rs.id = r.section_id WHERE rs.event_id = ? AND r.status = 'in_progress'", [$eid]);
+        foreach ($running as $sid => $cars) foreach ($cars as $c => $_) $started[$sid][$c] = 1;
+        $due = [];
+        try {
+            $t = $pdo->prepare("SELECT section_id, leg, leg_date, plan_due FROM rally_time_controls WHERE event_id = ? AND tc_type = 'sc' AND section_id IS NOT NULL");
+            $t->execute([$eid]);
+            foreach ($t->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $ts = null;
+                if (!empty($r['plan_due'])) {
+                    $d = $r['leg_date'] ?: ($out['event']['event_date'] ?? date('Y-m-d'));
+                    try { $ts = (new DateTime(substr($d, 0, 10) . ' ' . $r['plan_due'], $tz))->getTimestamp(); } catch (Throwable $e) {}
+                }
+                $due[(int)$r['section_id']] = ['leg' => (int)$r['leg'], 'due' => $ts];
+            }
+        } catch (Throwable $e) {}
+        foreach ($secs as $s) {
+            $sid = (int)$s['id'];
+            $st = count($started[$sid] ?? []); $fi = count($finished[$sid] ?? []);
+            $on = count($running[$sid] ?? []);
+            foreach ($started[$sid] ?? [] as $c => $_) if (!isset($finished[$sid][$c]) && !isset($running[$sid][$c])) $on++;
+            $out['stages'][] = [
+                'id' => $sid, 'code' => $s['section_code'], 'name' => $s['section_name'], 'km' => $s['distance_km'] !== null ? (float)$s['distance_km'] : null,
+                'leg' => $due[$sid]['leg'] ?? (int)($s['day_number'] ?? 1), 'due' => $due[$sid]['due'] ?? null,
+                'started' => $st, 'on_stage' => $on, 'finished' => $fi,
+                'start' => !empty($s['start_lat']) ? ['lat' => (float)$s['start_lat'], 'lng' => (float)$s['start_lng']] : null,
+                'end'   => !empty($s['end_lat'])   ? ['lat' => (float)$s['end_lat'],   'lng' => (float)$s['end_lng']]   : null,
+            ];
+        }
+    } catch (Throwable $e) { $out = ['success' => false, 'error' => 'Could not load stages']; }
+    echo json_encode($out);
+    exit;
+}
+
 if (isset($_GET['ajax']) && $_GET['ajax'] === 'leader') {
     header('Content-Type: application/json');
     header('Cache-Control: no-cache');
@@ -1520,6 +1576,129 @@ try {
         [hidden]{display:none!important}</style>
 
 <script src="assets/rally-car-icon.js"></script>
+<style>
+/* ── Control-room layout: dark bars, full-screen satellite map, floating panels ── */
+:root{--ops-bg:#0b1220;--ops-panel:rgba(16,22,34,.88);--ops-panel2:#151d2c;--ops-line:rgba(120,160,220,.22);--ops-text:#e6ebf2;--ops-mut:#8b97a8;--ops-blue:#2f7de1;--ops-green:#22c55e;--ops-red:#e11d2e;--ops-yellow:#facc15}
+body{background:var(--ops-bg);color:var(--ops-text)}
+.ops-top{position:sticky;top:0;z-index:1100;display:flex;align-items:center;gap:10px;height:52px;padding:0 12px;background:#070c16;border-bottom:1px solid var(--ops-line);font-family:'Barlow Condensed',sans-serif}
+.ops-brand img{height:30px;width:auto;display:block;filter:brightness(1.05)}
+.ops-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--ops-line);background:#111a2a;color:var(--ops-text);font:700 .82rem 'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase;text-decoration:none;cursor:pointer;white-space:nowrap}
+.ops-btn:hover{background:#1a263b;color:#fff}
+.ops-red{background:var(--ops-red);border-color:#ff4d5e;color:#fff}.ops-red:hover{background:#c40f1f}
+.ops-out{background:#3b0d12;border-color:#7a1f28;color:#ffb3ba}
+.ops-menu{position:relative}
+.ops-menu-pop{display:none;position:absolute;top:40px;left:0;width:270px;max-height:calc(100vh - 70px);overflow:auto;background:#0f1726;border:1px solid var(--ops-line);border-radius:10px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.55);z-index:1200}
+.ops-menu-pop.open{display:block}
+.ops-menu-pop a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;color:#cdd6e3;text-decoration:none;font:600 .92rem 'Barlow',sans-serif}
+.ops-menu-pop a i{width:16px;text-align:center;color:#6fa8ff}
+.ops-menu-pop a:hover,.ops-menu-pop a.active{background:#1a263b;color:#fff}
+.ops-event{height:32px;max-width:230px;padding:0 8px;border-radius:6px;border:1px solid var(--ops-line);background:#111a2a;color:var(--ops-text);font:600 .85rem 'Barlow',sans-serif}
+.ops-tabs{display:flex;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.ops-tabs::-webkit-scrollbar{display:none}
+.ops-tab{flex:none;height:28px;padding:0 11px;border-radius:5px;border:1px solid var(--ops-line);background:#101828;color:#aab6c6;font:700 .78rem 'Barlow Condensed',sans-serif;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;white-space:nowrap}
+.ops-tab:hover{color:#fff;border-color:#4b82d0}
+.ops-tab.on{background:var(--ops-blue);border-color:#5b9cf0;color:#fff}
+.ops-tab .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ops-green);margin-right:5px;vertical-align:1px;animation:pulse 1.6s infinite}
+.ops-right{display:flex;align-items:center;gap:8px;flex:none}
+.ops-clock{display:grid;grid-template-columns:auto auto;column-gap:6px;font-size:.66rem;line-height:1.15;color:var(--ops-mut);text-transform:uppercase;letter-spacing:.05em}
+.ops-clock b{font:700 .8rem 'JetBrains Mono',monospace;color:#9ee6b0;letter-spacing:0}
+.ops-status{font:600 .74rem 'Barlow',sans-serif;color:var(--ops-mut);white-space:nowrap}
+/* LIVE ticker */
+.leader-bar{height:34px;background:#0d1422;border-bottom:1px solid var(--ops-line);box-shadow:none;z-index:1000;position:sticky;top:52px}
+.ops-live{flex:none;height:100%;display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--ops-red);color:#fff;font:800 .85rem 'Barlow Condensed',sans-serif;letter-spacing:.1em}
+.leader-bar .lb-label{background:#1b2537 !important;color:#cfe0ff;font-size:.76rem;padding:0 10px}
+.leader-bar .lb-label-live{background:#5a0f17 !important;color:#ffd0d5}
+.leader-bar .lb-car,.leader-bar .lb-name{color:#f1f5fb}
+.leader-bar .lb-time{color:#7ee2a0}.leader-bar .lb-gap,.leader-bar .lb-meta,.leader-bar .lb-loading{color:var(--ops-mut)}
+.leader-bar .lb-sep{background:var(--ops-line)}
+.leader-bar .lb-clock{background:#0a101b;color:#e6ebf2;border-left:1px solid var(--ops-line);font-size:.82rem}
+/* Map stage */
+.ops-stage{position:relative;height:calc(100vh - 86px);min-height:520px;background:#000}
+.ops-stage #map{position:absolute;inset:0;height:100% !important;min-height:0 !important;border-radius:0}
+#kml-legend,#kml-stage-legend{display:none !important}
+.ops-cards{position:absolute;left:12px;top:12px;z-index:6;width:340px;max-height:calc(100% - 70px);overflow:auto;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin}
+.ops-card{background:var(--ops-panel);backdrop-filter:blur(6px);border:1px solid var(--ops-line);border-radius:8px;padding:10px 12px;color:var(--ops-text);font-family:'Barlow',sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4);cursor:pointer;position:relative}
+.ops-card:hover{border-color:#4b82d0}
+.ops-card.sel{border-color:var(--ops-blue);box-shadow:0 0 0 1px var(--ops-blue),0 8px 24px rgba(0,0,0,.4)}
+.ops-card .c-x{position:absolute;right:6px;top:4px;background:none;border:0;color:var(--ops-mut);font-size:1rem;cursor:pointer;padding:2px 6px}
+.ops-card .c-ev{font-size:.62rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ops-mut);padding-right:20px}
+.ops-card .c-ss{font:800 1rem 'Barlow Condensed',sans-serif;letter-spacing:.03em;margin-top:1px}
+.ops-card .c-ss small{font:600 .72rem 'Barlow',sans-serif;color:var(--ops-mut);margin-left:6px}
+.ops-card .c-leg{font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;color:#9fb0c6;margin-top:2px}
+.ops-card .c-row{display:flex;justify-content:space-between;align-items:flex-end;margin-top:8px;gap:8px}
+.ops-card .c-lbl{font-size:.6rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ops-mut)}
+.ops-card .c-st{font:800 .95rem 'Barlow Condensed',sans-serif;letter-spacing:.05em;text-transform:uppercase}
+.ops-card .st-run{color:var(--ops-green)}.ops-card .st-up{color:var(--ops-yellow)}.ops-card .st-due{color:#fb923c}.ops-card .st-done{color:#93c5fd}
+.ops-card .c-clk{font:700 1.25rem 'JetBrains Mono',monospace;text-align:right;color:#fff}
+.ops-card .c-cnt{display:flex;gap:10px;margin-top:6px;font-size:.72rem;color:#b9c4d3}
+.ops-card .c-cnt b{color:#fff;font-family:'JetBrains Mono',monospace}
+.ops-card .c-bar{height:3px;background:#24314a;border-radius:2px;margin-top:7px;overflow:hidden}.ops-card .c-bar i{display:block;height:100%;background:var(--ops-green)}
+.ops-side{position:absolute;right:12px;top:12px;z-index:6;width:300px;max-height:calc(100% - 70px);display:flex;flex-direction:column;background:var(--ops-panel);backdrop-filter:blur(6px);border:1px solid var(--ops-line);border-radius:8px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.ops-side-head{position:relative;background:linear-gradient(180deg,#b3121f,#7d0c16);padding:10px 34px 9px 12px;text-align:center}
+.ops-side-ev{font:800 .95rem 'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.04em;color:#fff;line-height:1.15}
+.ops-side-date{font-size:.68rem;color:#ffd6da;margin-top:2px;text-transform:uppercase;letter-spacing:.06em}
+.ops-x{position:absolute;right:6px;top:8px;background:none;border:0;color:#ffd6da;cursor:pointer}
+.ops-side.min .ops-side-body,.ops-side.min .ops-side-tabs{display:none}.ops-side.min .ops-x i{transform:rotate(180deg)}
+.ops-side-tabs{display:flex;border-bottom:1px solid var(--ops-line)}
+.ops-side-tabs button{flex:1;background:#0f1726;border:0;color:var(--ops-mut);padding:7px 0;font:700 .76rem 'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.ops-side-tabs button.on{color:#fff;background:#18233a;box-shadow:inset 0 -2px 0 var(--ops-blue)}
+.ops-side-body{overflow:auto;flex:1;min-height:0}
+.ops-empty{color:var(--ops-mut);text-align:center;padding:18px 0;font-size:.85rem}
+.ops-side .vehicle-row{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.06);cursor:pointer}
+.ops-side .vehicle-row:hover{background:rgba(47,125,225,.14)}
+.ops-side .v-sq{flex:none;width:16px;height:16px;border-radius:3px;background:#4b5563;box-shadow:inset 0 0 0 1px rgba(0,0,0,.35)}
+.ops-side .v-num{flex:none;min-width:30px;text-align:center;font:800 .8rem 'JetBrains Mono',monospace;color:#0b1220;background:#e6ebf2;border-radius:3px;padding:1px 3px}
+.ops-side .vehicle-row.off .v-num{background:#3a4456;color:#c9d1dc}
+.ops-side .v-main{flex:1;min-width:0}
+.ops-side .v-name{font:700 .8rem 'Barlow',sans-serif;color:#f1f5fb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ops-side .v-meta{font:500 .62rem 'JetBrains Mono',monospace;color:var(--ops-mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ops-side .v-spd{flex:none;font:700 .82rem 'JetBrains Mono',monospace;color:#9ee6b0;text-align:right}
+.ops-side .v-spd small{display:block;font-size:.55rem;color:var(--ops-mut);font-family:'Barlow',sans-serif}
+.ops-side .v-spd.off{color:var(--ops-mut);font-size:.66rem}
+.ops-side #leaderboard{padding:8px;color:var(--ops-text)}
+.ops-side #leaderboard table{color:var(--ops-text)}
+.ops-side #leaderboard thead tr{background:#18233a !important}
+.ops-side #leaderboard tr{border-bottom-color:rgba(255,255,255,.07) !important}
+.ops-side #leaderboard select,.ops-side #leaderboard [data-lbmode]{background:#111a2a !important;color:#e6ebf2 !important;border-color:var(--ops-line) !important}
+.ops-side #leaderboard [data-lbmode][style*="rally-orange"]{background:var(--ops-blue) !important}
+.ops-stage .map-controls{position:absolute;right:322px;top:12px;bottom:auto;height:auto;box-shadow:0 8px 24px rgba(0,0,0,.4);z-index:6;background:var(--ops-panel);border:1px solid var(--ops-line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
+.ops-stage .map-controls button{background:transparent;color:#cdd6e3;border:0;border-bottom:1px solid var(--ops-line);width:36px;height:34px;cursor:pointer}
+.ops-stage .map-controls button:hover{background:#1a263b;color:#fff}
+.ops-legend{position:absolute;left:12px;bottom:40px;z-index:5;display:flex;flex-wrap:wrap;gap:4px 12px;max-width:calc(100% - 380px);background:var(--ops-panel);border:1px solid var(--ops-line);border-radius:6px;padding:5px 9px;font:600 10.5px Barlow,system-ui,sans-serif;color:#cdd6e3}
+.ops-strip{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:6;display:flex;gap:14px;align-items:center;white-space:nowrap;background:rgba(7,12,22,.9);border:1px solid var(--ops-line);border-radius:6px;padding:4px 12px;font:600 .7rem 'JetBrains Mono',monospace;color:var(--ops-mut)}
+.ops-strip b{color:#e6ebf2}
+/* times table below the map, dark */
+.page-wrap{max-width:none;padding:14px 12px 90px}
+.page-wrap .panel{background:#0f1726;border:1px solid var(--ops-line);color:var(--ops-text)}
+.page-wrap .panel-head{border-bottom:1px solid var(--ops-line);background:#111a2a}
+.page-wrap .panel-title{color:#e6ebf2}.page-wrap .panel-title i{color:#6fa8ff}
+.times-table thead th{background:#111a2a;color:var(--ops-mut);border-bottom-color:var(--ops-blue)}
+.times-table tbody td{border-bottom-color:rgba(255,255,255,.06);color:#dbe3ee}
+.times-table tbody tr:hover td{background:#16223a}
+.page-wrap .dataTables_wrapper,.page-wrap .dataTables_wrapper label,.page-wrap .dataTables_info,.page-wrap .dataTables_paginate a{color:var(--ops-mut) !important}
+.page-wrap .dataTables_wrapper input,.page-wrap .dataTables_wrapper select{background:#111a2a;color:#e6ebf2;border:1px solid var(--ops-line)}
+.page-wrap .page-link{background:#111a2a;border-color:var(--ops-line);color:#cdd6e3}
+.page-wrap .page-item.active .page-link{background:var(--ops-blue);border-color:var(--ops-blue)}
+.fab{display:none}
+@media (max-width: 1000px){
+  .ops-top{height:auto;flex-wrap:wrap;padding:6px 8px;row-gap:6px}
+  .ops-tabs{order:5;flex-basis:100%}
+  .ops-right{margin-left:auto}.ops-clock,.ops-status,.hide-sm{display:none}
+  .ops-event{max-width:44vw}
+  .leader-bar{top:0;position:relative}
+  .ops-stage{height:auto;min-height:0;background:var(--ops-bg)}
+  .ops-stage #map{position:relative;inset:auto;height:62vh !important;min-height:380px !important}
+  .ops-cards{left:8px;right:8px;top:8px;width:auto;flex-direction:row;overflow-x:auto;max-height:none}
+  .ops-card{flex:0 0 250px;padding:8px 10px}
+  .ops-card .c-clk{font-size:1rem}
+  .ops-side{position:relative;right:auto;top:auto;width:auto;max-height:none;margin:10px 12px 0;border-radius:8px}
+  .ops-side-body{max-height:340px}
+  .ops-stage .map-controls{right:8px;top:calc(max(62vh,380px) - 214px);bottom:auto}
+  .ops-legend{display:none}
+  .ops-strip{left:8px;right:8px;top:calc(max(62vh,380px) - 36px);bottom:auto;transform:none;overflow-x:auto;gap:10px}
+  .ops-strip .ops-coord{display:none}
+}
+</style>
 </head>
 <body>
 
@@ -1554,9 +1733,64 @@ try {
 </div>
 
 <div class="finish-stack" id="finishStack"></div>
+<?php $_role = $_SESSION['role'] ?? ''; $_staff = in_array($_role, ['admin','organiser','coc'], true); ?>
 
-<!-- Permanent lower-third leader bar -->
+<!-- TOP BAR (control-room layout) -->
+<nav class="ops-top">
+    <a class="ops-brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub"></a>
+    <div class="ops-menu">
+        <button type="button" class="ops-btn" id="opsMenuBtn" aria-expanded="false" onclick="toggleOpsMenu(event)"><i class="fas fa-bars"></i> Menu</button>
+        <div class="ops-menu-pop" id="opsMenu">
+            <a href="index.php" class="active"><i class="fas fa-gauge-high"></i>Dashboard</a>
+            <?php if(in_array($_role,['admin','coc'])): ?><a href="control_centre.php"><i class="fas fa-table-cells-large"></i>All Pages</a><?php endif; ?>
+            <?php if($_staff): ?>
+            <a href="cars.php"><i class="fas fa-car-side"></i>Cars / Crews</a>
+            <a href="sections.php"><i class="fas fa-route"></i>Stages</a>
+            <a href="events.php"><i class="fas fa-calendar"></i>Events</a>
+            <a href="results_entry.php"><i class="fas fa-pen-to-square"></i>Results Entry</a>
+            <a href="results.php"><i class="fas fa-chart-line"></i>Results</a>
+            <a href="time_controls.php"><i class="fas fa-clock"></i>Time Controls</a>
+            <a href="compensation.php"><i class="fas fa-clock-rotate-left"></i>Compensation</a>
+            <a href="driver_report.php"><i class="fas fa-file-pdf"></i>Driver Tracking Report</a>
+            <a href="roadbook_builder.php"><i class="fas fa-book-open"></i>Roadbook Builder</a>
+            <a href="roadbook_recorder.php"><i class="fas fa-circle-dot"></i>Record Route</a>
+            <a href="kml_upload.php"><i class="fas fa-upload"></i>KML Upload</a>
+            <a href="driver_panel.php"><i class="fas fa-id-card"></i>Driver Panel</a>
+            <a href="blocked_stage.php"><i class="fas fa-ban"></i>Blocked Stage</a>
+            <a href="api_com_panel.php"><i class="fas fa-tower-broadcast"></i>Comms Panel</a>
+            <a href="add_section.php"><i class="fas fa-plus"></i>Add Stage</a>
+            <?php endif; ?>
+            <?php if(in_array($_role,['admin','coc'])): ?><a href="devices.php"><i class="fas fa-microchip"></i>Devices</a><?php endif; ?>
+            <?php if(in_array($_role,['admin','organiser','marshal','coc'])): ?>
+            <a href="map.php"><i class="fas fa-map-marked-alt"></i>Live Map</a>
+            <a href="marshal_finish.php"><i class="fas fa-flag-checkered"></i>Finish Line</a>
+            <?php endif; ?>
+            <a href="tc_checkin.php"><i class="fas fa-stamp"></i>TC Check-in</a>
+            <a href="timing_board.php"><i class="fas fa-table-list"></i>Timing Board</a>
+            <a href="results_public.php"><i class="fas fa-list-ol"></i>Public Results</a>
+            <a href="fan_results.php"><i class="fas fa-users"></i>Fan View</a>
+            <a href="track.php" target="_blank"><i class="fas fa-share-nodes"></i>Fan Tracking (public)</a>
+        </div>
+    </div>
+    <select id="eventSelector" class="ops-event" onchange="changeEvent()" title="Rally event">
+        <option value="0">All Events</option>
+        <?php foreach ($events as $event): ?>
+            <option value="<?php echo $event['id']; ?>" <?php echo ($event['id'] == $currentEventId) ? 'selected' : ''; ?>><?php echo htmlspecialchars($event['event_name']); ?></option>
+        <?php endforeach; ?>
+    </select>
+    <div class="ops-tabs" id="opsTabs"><button type="button" class="ops-tab on" data-sid="0" onclick="opsFocus(0)">General View</button></div>
+    <div class="ops-right">
+        <div class="ops-clock"><span>Server</span><b id="opsServer">--:--:--</b><span>Local</span><b id="opsLocal">--:--:--</b></div>
+        <span id="mapStatus" class="ops-status"><span class="live-indicator"></span> Loading…</span>
+        <button type="button" class="ops-btn" onclick="openStandings()"><i class="fas fa-trophy"></i><span class="hide-sm"> Standings</span></button>
+        <?php if($_staff): ?><a class="ops-btn ops-red" href="red_flag.php"><i class="fas fa-flag"></i> Red Flag</a><?php endif; ?>
+        <a class="ops-btn ops-out" href="login.php?logout=1"><i class="fas fa-right-from-bracket"></i><span class="hide-sm"> Log Off</span></a>
+    </div>
+</nav>
+
+<!-- LIVE ticker (results / on-stage / finishes) -->
 <div class="leader-bar" id="leaderBar">
+    <div class="ops-live"><i class="fas fa-triangle-exclamation"></i> LIVE</div>
     <div class="lb-label" id="lbLabel">OVERALL</div>
     <div class="lb-content" id="lbContent">
         <span class="lb-loading">Connecting to timing system…</span>
@@ -1564,174 +1798,50 @@ try {
     <div class="lb-clock" id="lbClock"></div>
 </div>
 
+<div class="ops-stage">
+    <div id="map"></div>
 
-<!-- TOP BAR -->
-<nav class="topbar">
-    <a class="topbar-brand" href="index.php" style="display:flex;align-items:center;gap:8px;">
-        <img src="uploads/rallyhublogo.png" style="height:36px;width:auto;object-fit:contain;" alt="Rally Hub">
-        <span class="live-dot"></span>
-    </a>
-    <div class="topbar-nav">
-        <a href="index.php" class="active">Dashboard</a>
-        <?php if(in_array($_SESSION['role']??'',['admin','coc'])): ?>
-        <a href="control_centre.php" style="color:var(--amber);"><i class="fas fa-table-cells-large" style="margin-right:4px;"></i>All Pages</a>
-        <?php endif; ?>
-        <?php if(in_array($_SESSION['role']??'',['admin','organiser','coc'])): ?>
-        <a href="cars.php">Cars/Crews</a>
-        <a href="sections.php">Stages</a>
-        <a href="events.php">Events</a>
-        <a href="roadbook_builder.php">Roadbook Builder</a>
-        <a href="roadbook_recorder.php">Record Route</a>
-        <a href="results_entry.php">Results Entry</a>
-        <a href="compensation.php" style="color:var(--amber);"><i class="fas fa-clock-rotate-left" style="margin-right:4px;"></i>Compensation</a>
-        <?php endif; ?>
-        <?php if(in_array($_SESSION['role']??'',['admin','coc'])): ?>
-        <a href="devices.php">Devices</a>
-        <?php endif; ?>
-        <a href="results_public.php">Public Results</a>
-        <a href="timing_board.php">Timing Board</a>
-        <a href="tc_checkin.php">TC Check-in</a>
-        <?php if(in_array($_SESSION['role']??'',['admin','organiser','marshal','coc'])): ?>
-        <a href="map.php"><i class="fas fa-map-marked-alt" style="margin-right:4px;"></i>Live Map</a>
-        <a href="marshal_finish.php"><i class="fas fa-flag-checkered" style="margin-right:4px;"></i>Finish Line</a>
-        <?php endif; ?>
-        <a href="fan_results.php">Fan View</a>
-                <button class="standings-btn" onclick="openStandings()"><i class="fas fa-trophy"></i> Standings</button>
-        <a href="track.php" style="color:var(--green);"><i class="fas fa-users" style="margin-right:4px;"></i>Fan Tracking</a>
-        <?php if(in_array($_SESSION['role']??'',['admin','organiser','coc'])): ?>
-        <a href="results.php">Results</a>
-        <a href="driver_panel.php">Driver Panel</a>
-        <a href="red_flag.php">Red Flag</a>
-        <a href="blocked_stage.php">Blocked Stage</a>
-        <a href="time_controls.php">Time Controls</a>
-        <a href="kml_upload.php">KML Upload</a>
-        <a href="api_com_panel.php">Comms Panel</a>
-        <a href="add_section.php" class="nav-cta"><i class="fas fa-plus"></i> Add Stage</a>
-        <?php endif; ?>
+    <!-- Stage cards -->
+    <div class="ops-cards" id="opsCards"></div>
+
+    <!-- Crew panel -->
+    <aside class="ops-side" id="opsSide">
+        <div class="ops-side-head">
+            <div class="ops-side-ev" id="opsEvName">—</div>
+            <div class="ops-side-date" id="opsEvDate"></div>
+            <button type="button" class="ops-x" onclick="document.getElementById('opsSide').classList.toggle('min')" title="Show / hide"><i class="fas fa-chevron-up"></i></button>
+        </div>
+        <div class="ops-side-tabs">
+            <button type="button" class="on" data-pane="crews" onclick="opsPane('crews')">Crews</button>
+            <button type="button" data-pane="lb" onclick="opsPane('lb')">Leaderboard</button>
+        </div>
+        <div class="ops-side-body">
+            <div class="ops-pane" id="paneCrews"><div id="vehicleStatus"><div class="ops-empty">Loading…</div></div></div>
+            <div class="ops-pane" id="paneLb" hidden><div id="leaderboard"><div class="ops-empty">Select an event</div></div></div>
+        </div>
+    </aside>
+
+    <div class="map-controls">
+        <button onclick="centerOnCar()" title="Centre on car"><i class="fas fa-location-crosshairs"></i></button>
+        <button onclick="zoomIn()" title="Zoom in"><i class="fas fa-plus"></i></button>
+        <button onclick="zoomOut()" title="Zoom out"><i class="fas fa-minus"></i></button>
+        <button onclick="toggleSatellite()" title="Satellite / map"><i class="fas fa-satellite"></i></button>
+        <button onclick="opsFocus(0)" title="Show all stages"><i class="fas fa-route"></i></button>
     </div>
-</nav>
+
+    <div id="vehicleLegend" class="ops-legend" title="Vehicle icon colours (FIA table 2-6)"></div>
+
+    <!-- Bottom status strip -->
+    <div class="ops-strip">
+        <span><b id="activeCars">0</b> online</span>
+        <span><b id="completedSections">0</b> stages done</span>
+        <span>Fastest <b id="fastestTime">—</b></span>
+        <span>Speed <b id="liveSpeed">0</b> km/h</span><span hidden id="currentSpeed">0</span>
+        <span class="ops-coord">Lat <b id="opsLat">—</b> Lon <b id="opsLng">—</b> · Z <b id="opsZoom">—</b></span>
+    </div>
+</div>
 
 <div class="page-wrap">
-
-    <!-- Fan Tracking public banner -->
-    <div style="background:linear-gradient(135deg,#1E9E5A 0%,#157a45 100%);border-radius:10px;padding:14px 20px;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-        <div style="display:flex;align-items:center;gap:14px;">
-            <div style="width:44px;height:44px;background:rgba(255,255,255,0.15);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;">🏁</div>
-            <div>
-                <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.05rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#fff;">Fan Live Tracking</div>
-                <div style="font-size:0.8rem;color:rgba(255,255,255,0.85);margin-top:2px;">Share with spectators — no login required</div>
-            </div>
-        </div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <div style="background:rgba(255,255,255,0.15);border-radius:6px;padding:6px 12px;font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:#fff;word-break:break-all;">
-                <?php echo htmlspecialchars((isset($_SERVER['HTTPS'])&&$_SERVER['HTTPS']==='on'?'https':'http').'://'.$_SERVER['HTTP_HOST'].'/track.php'); ?>
-            </div>
-                    <button class="standings-btn" onclick="openStandings()"><i class="fas fa-trophy"></i> Standings</button>
-        <a href="track.php" target="_blank" style="background:#fff;color:#1E9E5A;text-decoration:none;padding:8px 18px;border-radius:6px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:0.82rem;text-transform:uppercase;letter-spacing:0.05em;white-space:nowrap;">
-                <i class="fas fa-external-link-alt" style="margin-right:5px;"></i>Open Fan Page
-            </a>
-        </div>
-    </div>
-    <!-- Event selector -->
-    <div class="event-bar">
-        <i class="fas fa-calendar-alt"></i>
-        <label>Rally Event</label>
-        <select id="eventSelector" onchange="changeEvent()">
-            <option value="0">All Events</option>
-            <?php foreach ($events as $event): ?>
-                <option value="<?php echo $event['id']; ?>" <?php echo ($event['id'] == $currentEventId) ? 'selected' : ''; ?>>
-                    <?php echo htmlspecialchars($event['event_name']); ?>
-                    (<?php echo date('d M Y', strtotime($event['event_date'])); ?>)
-                </option>
-            <?php endforeach; ?>
-        </select>
-    </div>
-
-    <!-- Stat tiles -->
-    <div class="stats-row">
-        <div class="stat-tile is-green">
-            <div class="tile-icon"><i class="fas fa-car"></i></div>
-            <div class="tile-value" id="activeCars">0</div>
-            <div class="tile-label">Active Vehicles</div>
-        </div>
-        <div class="stat-tile">
-            <div class="tile-icon"><i class="fas fa-flag-checkered"></i></div>
-            <div class="tile-value" id="completedSections">0</div>
-            <div class="tile-label">Sections Done</div>
-        </div>
-        <div class="stat-tile">
-            <div class="tile-icon"><i class="fas fa-tachometer-alt"></i></div>
-            <div class="tile-value" id="currentSpeed">0</div>
-            <div class="tile-label">Speed (km/h)</div>
-        </div>
-        <div class="stat-tile is-green">
-            <div class="tile-icon"><i class="fas fa-clock"></i></div>
-            <div class="tile-value" id="fastestTime">—</div>
-            <div class="tile-label">Fastest Time</div>
-        </div>
-    </div>
-
-    <!-- Main grid: map + sidebar -->
-    <div class="main-grid">
-
-        <!-- Map panel -->
-        <div class="panel map-wrap">
-            <div class="panel-head">
-                <div class="panel-title"><i class="fas fa-map-marked-alt"></i> Live Tracking</div>
-                <span id="mapStatus" class="map-badge"><span class="live-indicator"></span> Loading…</span>
-            </div>
-            <div style="position:relative;">
-                <div id="map"></div>
-                <div id="vehicleLegend" title="Vehicle icon colours (FIA table 2-6)" style="position:absolute;left:10px;bottom:10px;z-index:5;display:flex;flex-wrap:wrap;gap:6px 12px;max-width:calc(100% - 20px);background:rgba(255,255,255,.95);border:1px solid rgba(0,0,0,.1);border-radius:8px;padding:6px 10px;font:600 11px Barlow,system-ui,sans-serif;color:#1A1D23;box-shadow:0 2px 8px rgba(0,0,0,.12)"></div>
-
-                <div class="speed-badge">
-                    <i class="fas fa-tachometer-alt"></i>
-                    <span id="liveSpeed">0</span> <span style="font-size:0.7rem;color:var(--mist);font-family:Barlow,sans-serif;font-weight:400;">km/h</span>
-                </div>
-
-                <div class="map-controls">
-                    <button onclick="centerOnCar()" title="Centre on Car"><i class="fas fa-location-crosshairs"></i></button>
-                    <button onclick="zoomIn()" title="Zoom In"><i class="fas fa-plus"></i></button>
-                    <button onclick="zoomOut()" title="Zoom Out"><i class="fas fa-minus"></i></button>
-                    <button onclick="toggleSatellite()" title="Satellite"><i class="fas fa-satellite"></i></button>
-                    <button onclick="fitAllSections()" title="Show All Stages"><i class="fas fa-route"></i></button>
-                </div>
-
-                <div class="map-legend">
-                    <span><span class="leg-dot" style="background:#D9831E;"></span>Route</span>
-                    <span><span class="leg-dot" style="background:#1E9E5A;"></span>Start</span>
-                    <span><span class="leg-dot" style="background:#D7263D;"></span>Finish</span>
-                    <span><span class="leg-dot" style="background:#D9831E;"></span>Car</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Sidebar -->
-        <div class="sidebar">
-
-            <!-- Vehicle status -->
-            <div class="panel">
-                <div class="panel-head">
-                    <div class="panel-title"><i class="fas fa-satellite-dish"></i> Vehicle Status</div>
-                </div>
-                <div class="panel-body" id="vehicleStatus">
-                    <div style="color:var(--mist);text-align:center;padding:20px 0;">Loading…</div>
-                </div>
-            </div>
-
-            <!-- Leaderboard -->
-            <div class="panel">
-                <div class="panel-head">
-                    <div class="panel-title"><i class="fas fa-trophy"></i> Stage Leaderboard</div>
-                </div>
-                <div class="panel-body" id="leaderboard">
-                    <div style="color:var(--mist);text-align:center;padding:20px 0;">Select an event</div>
-                </div>
-            </div>
-
-        </div>
-    </div>
-
     <!-- Section times table -->
     <div class="panel times-panel">
         <div class="panel-head">
@@ -1756,9 +1866,7 @@ try {
             </div>
         </div>
     </div>
-
 </div>
-
 <!-- Mobile bottom nav -->
 <nav class="bottom-nav">
     <a href="index.php" class="active"><i class="fas fa-gauge-high"></i>Home</a>
@@ -2207,24 +2315,29 @@ function fetchAndUpdate() {
             const offlineVehicles = response.offline || [];
             if (vehicles.length > 0 || offlineVehicles.length > 0) {
                 let vehicleHtml = '';
+                const byNum = (a, b) => (parseInt(a.car_number) || 999) - (parseInt(b.car_number) || 999);
+                vehicles.sort(byNum); offlineVehicles.sort(byNum);
                 vehicles.forEach(v => {
-                    vehicleHtml += `<div class="vehicle-row">
-                        <div class="v-icon"><i class="fas fa-car-side"></i></div>
-                        <div>
+                    const col = window.rallyCarStateColour ? rallyCarStateColour(v.state) : '#2e7d32';
+                    vehicleHtml += `<div class="vehicle-row" data-dev="${escapeHtml(String(v.device_id))}" onclick="opsFocusCar('${escapeHtml(String(v.device_id))}')" title="${escapeHtml(String(v.state || '').replace('_', ' '))}">
+                        <span class="v-sq" style="background:${col}"></span>
+                        <span class="v-num">${escapeHtml(v.car_number || '')}</span>
+                        <div class="v-main">
                             <div class="v-name">${escapeHtml(v.driver_name || 'Unknown')}</div>
-                            <div class="v-meta">${parseFloat(v.latitude).toFixed(5)}, ${parseFloat(v.longitude).toFixed(5)}<br>${v.speed||0} km/h — ${v.last_update||'—'}</div>
+                            <div class="v-meta">${parseFloat(v.latitude).toFixed(5)}, ${parseFloat(v.longitude).toFixed(5)} · ${v.last_update||'—'}</div>
                         </div>
-                        <span class="v-badge online">Online</span>
+                        <span class="v-spd">${Math.round(v.speed||0)}<small>km/h</small></span>
                     </div>`;
                 });
                 offlineVehicles.forEach(v => {
-                        vehicleHtml += `<div class="vehicle-row">
-                            <div class="v-icon offline"><i class="fas fa-car-side"></i></div>
-                            <div>
+                        vehicleHtml += `<div class="vehicle-row off">
+                            <span class="v-sq"></span>
+                            <span class="v-num">${escapeHtml(v.car_number || '')}</span>
+                            <div class="v-main">
                                 <div class="v-name">${escapeHtml(v.driver_name || 'Unknown')}</div>
-                                <div class="v-meta">${v.last_seen_human||'Never seen'}</div>
+                                <div class="v-meta">Offline · last seen ${v.last_seen_human||'never'}</div>
                             </div>
-                            <span class="v-badge offline">Offline</span>
+                            <span class="v-spd off">OFF</span>
                         </div>`;
                 });
                 if (!vehicleHtml) vehicleHtml = '<div style="color:var(--mist);text-align:center;padding:20px 0;">No vehicles found</div>';
@@ -2271,7 +2384,7 @@ function fitAllSections() {
 }
 function zoomIn() { if (map) map.setZoom(map.getZoom() + 1); }
 function zoomOut() { if (map) map.setZoom(map.getZoom() - 1); }
-function toggleSatellite() { if (map) map.setMapTypeId(map.getMapTypeId() === 'roadmap' ? 'satellite' : 'roadmap'); }
+function toggleSatellite() { if (map) map.setMapTypeId(map.getMapTypeId() === 'roadmap' ? 'hybrid' : 'roadmap'); }
 
 const lightMapStyle = [
     { elementType: 'geometry', stylers: [{ color: '#F4F1EA' }] },
@@ -2298,7 +2411,7 @@ const lightMapStyle = [
 function initMap() {
     map = new google.maps.Map(document.getElementById('map'), {
         center: { lat: <?php echo $defaultLat; ?>, lng: <?php echo $defaultLng; ?> },
-        zoom: 13, mapTypeId: 'roadmap', zoomControl: false, fullscreenControl: true, streetViewControl: false, mapTypeControl: true, gestureHandling: 'greedy',
+        zoom: 13, mapTypeId: 'hybrid', zoomControl: false, fullscreenControl: true, fullscreenControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM }, streetViewControl: false, mapTypeControl: false, gestureHandling: 'greedy',
         styles: lightMapStyle
     });
     currentEventId = $('#eventSelector').val();
@@ -3171,7 +3284,7 @@ function switchSpTab(tab) {
       // Try to get the map instance
       setTimeout(function() {
         // Look for the map in known variable
-        if (typeof map !== 'undefined' && map) { addStageOverlays(map); }
+        if (typeof map !== 'undefined' && map && typeof addStageOverlays === 'function') { addStageOverlays(map); }
       }, 500);
     };
   } else {
@@ -3204,6 +3317,7 @@ function switchSpTab(tab) {
     fetch("/get_kml_routes.php?event_id=" + eventId)
       .then(function(r){ return r.json(); })
       .then(function(data){
+        window._opsKmlRoutes = data.routes || [];
         if (!data.routes || !data.routes.length) return;
         var bounds = new google.maps.LatLngBounds();
         data.routes.forEach(function(stage){
@@ -3336,6 +3450,139 @@ function switchSpTab(tab) {
   });
 })();
 // End Marshal Stage Leaderboard
+</script>
+<script>
+// ── Control-room view: menu, stage tabs and cards, clocks, cursor coordinates ──
+(function(){
+  var S = { stages: [], event: null, sel: 0, hidden: {}, skew: 0, busy: false };
+  function esc(t){ var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+  function pad(n){ return (n < 10 ? '0' : '') + n; }
+  function hms(sec){ sec = Math.max(0, Math.floor(sec)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return (h ? h + ':' + pad(m) : m) + ':' + pad(s); }
+  function eat(ts, withSec){ return new Date(ts * 1000).toLocaleTimeString('en-GB', { timeZone: 'Africa/Kampala', hour: '2-digit', minute: '2-digit', second: withSec ? '2-digit' : undefined }); }
+  function now(){ return Date.now() / 1000 + S.skew; }
+
+  window.toggleOpsMenu = function(e){ e.stopPropagation(); var m = document.getElementById('opsMenu'); m.classList.toggle('open'); document.getElementById('opsMenuBtn').setAttribute('aria-expanded', m.classList.contains('open')); };
+  document.addEventListener('click', function(e){ var m = document.getElementById('opsMenu'); if (m && !m.contains(e.target)) m.classList.remove('open'); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') { var m = document.getElementById('opsMenu'); if (m) m.classList.remove('open'); } });
+
+  window.opsPane = function(p){
+    document.querySelectorAll('.ops-side-tabs button').forEach(function(b){ b.classList.toggle('on', b.dataset.pane === p); });
+    document.getElementById('paneCrews').hidden = p !== 'crews';
+    document.getElementById('paneLb').hidden = p !== 'lb';
+    document.getElementById('opsSide').classList.remove('min');
+  };
+
+  function status(s){
+    var t = now();
+    if (s.on_stage > 0) return { cls: 'st-run', txt: 'Running', lbl: 'Elapsed', clk: s.due && t > s.due ? hms(t - s.due) : '—' };
+    if (s.finished > 0) return { cls: 'st-done', txt: 'Completed', lbl: 'Finished', clk: s.finished + (s.started > s.finished ? '/' + s.started : '') };
+    if (s.due && t < s.due) return { cls: 'st-up', txt: 'Upcoming', lbl: 'Countdown', clk: hms(s.due - t) };
+    if (s.due) return { cls: 'st-due', txt: 'Due', lbl: 'Since first car', clk: hms(t - s.due) };
+    return { cls: 'st-up', txt: 'Not started', lbl: '', clk: '' };
+  }
+  // cards shown: stages with cars on them, then the next stage to start, then the last one finished (max 3)
+  function cardStages(){
+    var t = now(), out = [], st = S.stages;
+    st.forEach(function(s){ if (s.on_stage > 0) out.push(s); });
+    var next = st.filter(function(s){ return !s.on_stage && !s.finished; })
+                 .sort(function(a, b){ return (a.due || 9e12) - (b.due || 9e12); })[0];
+    if (next) out.push(next);
+    if (out.length < 2) { var done = st.filter(function(s){ return s.finished && !s.on_stage; }); if (done.length) out.unshift(done[done.length - 1]); }
+    if (S.sel) { var x = st.filter(function(s){ return s.id === S.sel; })[0]; if (x && out.indexOf(x) < 0) out.unshift(x); }
+    return out.filter(function(s){ return !S.hidden[s.id]; }).slice(0, 3);
+  }
+  function renderCards(){
+    var box = document.getElementById('opsCards'); if (!box) return;
+    var ev = S.event ? S.event.event_name : '';
+    box.innerHTML = cardStages().map(function(s){
+      var st = status(s), pct = s.started ? Math.round(s.finished / s.started * 100) : 0;
+      return '<div class="ops-card' + (s.id === S.sel ? ' sel' : '') + '" data-sid="' + s.id + '">'
+        + '<button class="c-x" title="Hide" data-hide="' + s.id + '">&times;</button>'
+        + '<div class="c-ev">' + esc(ev) + '</div>'
+        + '<div class="c-ss">' + esc(s.code) + ' ' + esc(s.name) + (s.km ? '<small>' + s.km.toFixed(2) + ' km</small>' : '') + '</div>'
+        + '<div class="c-leg">Leg ' + (s.leg || 1) + (s.due ? ' · First car ' + eat(s.due) + ' EAT' : '') + '</div>'
+        + '<div class="c-row"><div><div class="c-lbl">Status</div><div class="c-st ' + st.cls + '">' + st.txt + '</div></div>'
+        + '<div><div class="c-lbl" style="text-align:right">' + st.lbl + '</div><div class="c-clk" data-clk="' + s.id + '">' + st.clk + '</div></div></div>'
+        + '<div class="c-cnt"><span>Started <b>' + s.started + '</b></span><span>On stage <b>' + s.on_stage + '</b></span><span>Finished <b>' + s.finished + '</b></span></div>'
+        + '<div class="c-bar"><i style="width:' + pct + '%"></i></div></div>';
+    }).join('');
+  }
+  function renderTabs(){
+    var box = document.getElementById('opsTabs'); if (!box) return;
+    var h = '<button type="button" class="ops-tab' + (!S.sel ? ' on' : '') + '" data-sid="0">General View</button>';
+    S.stages.forEach(function(s){ h += '<button type="button" class="ops-tab' + (S.sel === s.id ? ' on' : '') + '" data-sid="' + s.id + '" title="' + esc(s.name) + '">' + (s.on_stage ? '<span class="dot"></span>' : '') + esc(s.code) + '</button>'; });
+    box.innerHTML = h;
+  }
+  document.addEventListener('click', function(e){
+    var x = e.target.closest('[data-hide]'); if (x) { e.stopPropagation(); S.hidden[+x.dataset.hide] = 1; renderCards(); return; }
+    var c = e.target.closest('.ops-card[data-sid], .ops-tab[data-sid]'); if (c) opsFocus(+c.dataset.sid);
+  });
+
+  function routeFor(s){
+    var rs = window._opsKmlRoutes || [], code = String(s.code || '').toLowerCase(), name = String(s.name || '').toLowerCase();
+    var re = new RegExp('(^|[^a-z0-9])' + code.replace(/[^a-z0-9]/g, '') + '([^0-9]|$)', 'i');
+    return rs.filter(function(r){ var l = String(r.label || '').toLowerCase(); return (code && re.test(l)) || (name && l.indexOf(name) >= 0); })[0] || null;
+  }
+  window.opsFocus = function(sid){
+    S.sel = sid; renderTabs(); renderCards();
+    if (typeof map === 'undefined' || !map || !window.google) return;
+    var b = new google.maps.LatLngBounds(), any = false;
+    function add(p){ if (p && isFinite(p.lat) && isFinite(p.lng)) { b.extend(p); any = true; } }
+    if (!sid) {
+      (window._opsKmlRoutes || []).forEach(function(r){ r.path.forEach(add); });
+      S.stages.forEach(function(s){ add(s.start); add(s.end); });
+      if (!any && typeof fitAllSections === 'function') { fitAllSections(); return; }
+    } else {
+      var s = S.stages.filter(function(x){ return x.id === sid; })[0]; if (!s) return;
+      var r = routeFor(s); if (r) r.path.forEach(add);
+      add(s.start); add(s.end);
+    }
+    if (any) map.fitBounds(b, { top: 30, bottom: 50, left: window.innerWidth > 1000 ? 360 : 20, right: window.innerWidth > 1000 ? 330 : 20 });
+  };
+  window.opsFocusCar = function(dev){
+    if (typeof carMarkers === 'undefined' || !carMarkers[dev] || !map) return;
+    map.panTo(carMarkers[dev].getPosition()); if (map.getZoom() < 15) map.setZoom(15);
+  };
+
+  function load(){
+    var sel = document.getElementById('eventSelector'), eid = sel ? sel.value : '';
+    if (!eid || eid === '0' || S.busy) { if (!eid || eid === '0') { S.stages = []; S.event = null; renderTabs(); renderCards(); head(); } return; }
+    S.busy = true;
+    fetch('index.php?ajax=ops_stages&event_id=' + encodeURIComponent(eid), { cache: 'no-store', credentials: 'same-origin' })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (!d || !d.success) return;
+        S.skew = d.server - Date.now() / 1000; S.event = d.event; S.stages = d.stages || [];
+        if (S.sel && !S.stages.some(function(s){ return s.id === S.sel; })) S.sel = 0;
+        renderTabs(); renderCards(); head();
+      }).catch(function(){}).then(function(){ S.busy = false; });
+  }
+  function head(){
+    var n = document.getElementById('opsEvName'), d = document.getElementById('opsEvDate');
+    if (n) n.textContent = S.event ? S.event.event_name : 'All events';
+    if (d) d.textContent = 'Today · ' + new Date().toLocaleDateString('en-GB', { timeZone: 'Africa/Kampala', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+      + (S.event && S.event.event_date ? ' · Rally ' + new Date(S.event.event_date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
+  }
+  function tick(){
+    var sv = document.getElementById('opsServer'), lc = document.getElementById('opsLocal');
+    if (sv) sv.textContent = eat(now(), true);
+    if (lc) lc.textContent = new Date().toLocaleTimeString('en-GB');
+    S.stages.forEach(function(s){ var el = document.querySelector('[data-clk="' + s.id + '"]'); if (el) el.textContent = status(s).clk; });
+  }
+  function hookMap(){
+    if (typeof map === 'undefined' || !map || !window.google) { setTimeout(hookMap, 600); return; }
+    var la = document.getElementById('opsLat'), lo = document.getElementById('opsLng'), z = document.getElementById('opsZoom');
+    map.addListener('mousemove', function(e){ if (la) la.textContent = e.latLng.lat().toFixed(6) + '°'; if (lo) lo.textContent = e.latLng.lng().toFixed(6) + '°'; });
+    map.addListener('zoom_changed', function(){ if (z) z.textContent = map.getZoom(); });
+    if (z) z.textContent = map.getZoom();
+  }
+  document.addEventListener('DOMContentLoaded', function(){
+    var sel = document.getElementById('eventSelector');
+    if (sel) sel.addEventListener('change', function(){ S.sel = 0; S.hidden = {}; load(); });
+    head(); load(); hookMap();
+    setInterval(load, 15000); setInterval(tick, 1000); tick();
+  });
+})();
 </script>
 <?php if (fia_logged_in()) { require_once __DIR__ . '/fia_panel.php'; } ?>
 </body>
