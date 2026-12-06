@@ -182,6 +182,18 @@ if (isset($_SESSION['ar_msg'])) { [$msg, $msgOk] = $_SESSION['ar_msg']; unset($_
 if ($eventId) rh_auto_run($pdo, $eventId);   // applies new findings when automatic penalties are ON
 $sections = $devices = $results = $orphans = [];
 if ($eventId) [$sections, $devices, $results, $orphans] = rh_results_load($pdo, $eventId);
+// Only crews on the entry list (Cars / Crews) are classified: tracker or marshal-app times of
+// other car numbers (test devices, typing mistakes) are left off and listed in a note.
+$notEntered = [];
+$ENTRY = rh_entry_list($pdo);
+if ($ENTRY && $eventId) {
+    foreach ($results as $sid => $rows) foreach ($rows as $k => $r) {
+        $n = trim((string)($r['car_number'] ?? ''));
+        if (!isset($ENTRY[$n])) { $notEntered[$n] = 1; unset($results[$sid][$k]); }
+    }
+    $devices = array_values(array_filter($devices, fn($d) => isset($ENTRY[trim((string)($d['car_number'] ?? ''))])));
+    ksort($notEntered, SORT_NATURAL);
+}
 $secById = []; $legs = [];
 foreach ($sections as $s) { $secById[(int)$s['id']] = $s; $legs[(int)($s['day_number'] ?: 1)][] = $s; }
 ksort($legs);
@@ -284,6 +296,11 @@ function stageRows(array $results, int $sid): array {
 }
 /** Classification over a set of stages (one leg, or the whole rally), with each leg's total. */
 function classRows(array $results, array $secs, array $devices, array $legs): array {
+    // only stages already run (someone has a time on them): before the rally, or part-way
+    // through, cars are not listed as having "no time" on stages nobody has driven yet
+    $run = fn($s) => !empty($results[$s['id']]);
+    $secs = array_values(array_filter($secs, $run));
+    foreach ($legs as $ln => $ls) { $legs[$ln] = array_values(array_filter($ls, $run)); if (!$legs[$ln]) unset($legs[$ln]); }
     $last = end($secs); if (!$last) return [];
     $rows = overallRows($results, $secs, $devices, 'All', (int)$last['id'], false);
     // Cars with no result at all on these stages did not take part: leave them off
@@ -617,7 +634,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
         <td><?= h(grpdiv($r)) ?></td>
         <?php if ($isStage): ?>
           <td class="t"><?= $r['ok'] ? ofmt((float)$r['time_seconds']) . (!empty($r['restart']) ? '*' : '') : h(statusText($r['status'])) ?></td>
-        <?php elseif ($legCols): foreach ($legCols as $ln): ?><td class="t"><?= $r['ok'] ? ofmt($r['legs'][$ln]) : '' ?></td><?php endforeach; ?>
+        <?php elseif ($legCols): foreach ($legCols as $ln): ?><td class="t"><?= $r['ok'] ? ofmt($r['legs'][$ln] ?? null) : '' ?></td><?php endforeach; ?>
         <?php else: ?><td class="t"><?= $r['ok'] ? ofmt($r['total']) : '' ?></td><?php endif; ?>
         <td class="t"><?= $pen > 0 ? penfmt($pen) : '-' ?></td>
         <td class="t"><?= $r['ok'] ? ofmt($isStage ? $r['grand'] : $r['grand_total']) : ($isStage ? '' : h(outText($r))) ?></td>
@@ -638,6 +655,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
   </div>
   <?php else: ?>
   <div class="sheet-footer">
+    <div class="sig-block"><div class="sig-line"></div><div class="sig-label">CLERK OF THE COURSE: <?= h(CLERK_OF_COURSE) ?> ............................</div></div>
     <div class="sig-block"><div class="sig-line"></div><div class="sig-label">CHAIRMAN: <?= h(CHAIRMAN) ?> ............................</div></div>
     <div class="sig-block"><div class="sig-line"></div><div class="sig-label">STEWARD: <?= h(STEWARD1) ?> ............................</div></div>
     <div class="sig-block"><div class="sig-line"></div><div class="sig-label">STEWARD: <?= h(STEWARD2) ?> ............................</div></div>
@@ -653,6 +671,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
 <?php if ($msg): ?><div class="msg <?= $msgOk ? 'ok' : 'err' ?>"><?= h($msg) ?></div><?php endif; ?>
 <?php if (!$sections): ?><div class="warn">This event has no stages yet. Add the stages first; results and penalties then appear here.</div><?php endif; ?>
 <?php foreach ($TC['maxlate'] as $car => $ml): ?><div class="msg err">⛔ Car <?= h($car) ?>: maximum lateness exceeded at <?= h($ml['control']['tc_code']) ?> (<?= h($ml['flag']) ?>). Under NCR Art. 45.1 the car is retired at that control; its lateness penalty is counted as 30 min (5:00 min). Add "Retired" and, if it restarts, "Restart after retirement" on its stages.</div><?php endforeach; ?>
+<?php if ($notEntered): ?><div class="warn">ℹ️ Times recorded for car<?= count($notEntered) > 1 ? 's' : '' ?> <?= h(implode(', ', array_keys($notEntered))) ?>, which <?= count($notEntered) > 1 ? 'are' : 'is' ?> not on the entry list (Cars / Crews), are left out of the results and the printed sheets.</div><?php endif; ?>
 <?php if ($orphans): ?><div class="warn">⚠️ <?= count($orphans) ?> penalt<?= count($orphans) > 1 ? 'ies are' : 'y is' ?> not counted yet:
   <?php foreach ($orphans as $o): ?><br>· Car <?= h($o['car_number']) ?>, <?= h($secById[(int)$o['section_id']]['section_code'] ?? '?') ?> — <?= h($RULES[$o['rule']]['label'] ?? $o['rule']) ?> (<?= h($o['why']) ?>)<?php endforeach; ?></div><?php endif; ?>
 
@@ -719,7 +738,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
         <td class="car">#<?= h($r['car_number']) ?></td>
         <td><?= h($r['driver_name'] ?? '') ?><?= !empty($r['co_driver']) ? '<br><span class="note">' . h($r['co_driver']) . '</span>' : '' ?></td>
         <td><?= h(grpdiv($r)) ?></td>
-        <?php foreach ($legCols as $ln): ?><td class="r time"><?= $r['legs'][$ln] !== null ? ofmt($r['legs'][$ln]) : '–' ?></td><?php endforeach; ?>
+        <?php foreach ($legCols as $ln): ?><td class="r time"><?= ($r['legs'][$ln] ?? null) !== null ? ofmt($r['legs'][$ln]) : '–' ?></td><?php endforeach; ?>
         <?php if (!$legCols): ?><td class="r time"><?= ofmt($r['total']) ?></td><?php endif; ?>
         <td class="r"><span class="pen"><?= $r['penalty'] > 0 ? penfmt($r['penalty']) : '' ?></span><?= penItems($r['penalty_items']) ?></td>
         <td class="r time"><?= $r['ok'] ? ofmt($r['grand_total']) : '<span class="note">' . h(outText($r)) . '</span>' ?></td>
