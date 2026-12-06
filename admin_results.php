@@ -29,11 +29,8 @@ if (!($_SESSION['admin'] ?? false)) { showLogin($login_error ?? false); exit; }
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(16));
 $CSRF = $_SESSION['csrf'];
 
-// Officials printed at the foot of every sheet
-define('CHAIRMAN', 'Brian WANGI');
+// Official printed at the foot of every sheet
 define('CLERK_OF_COURSE', '');   // name printed under the Clerk of the Course signature on provisional classifications
-define('STEWARD1', '');
-define('STEWARD2', '');
 
 // --- DB ---
 $pdo = rh_new_pdo();
@@ -655,10 +652,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
   </div>
   <?php else: ?>
   <div class="sheet-footer">
-    <div class="sig-block"><div class="sig-line"></div><div class="sig-label">CLERK OF THE COURSE: <?= h(CLERK_OF_COURSE) ?> ............................</div></div>
-    <div class="sig-block"><div class="sig-line"></div><div class="sig-label">CHAIRMAN: <?= h(CHAIRMAN) ?> ............................</div></div>
-    <div class="sig-block"><div class="sig-line"></div><div class="sig-label">STEWARD: <?= h(STEWARD1) ?> ............................</div></div>
-    <div class="sig-block"><div class="sig-line"></div><div class="sig-label">STEWARD: <?= h(STEWARD2) ?> ............................</div></div>
+    <div class="sig-block" style="flex:0 0 42%"><div class="sig-line"></div><div class="sig-label">CLERK OF THE COURSE: <?= h(CLERK_OF_COURSE) ?> ............................ &nbsp; Signature</div></div>
   </div>
   <?php endif; ?>
   <div class="pub"><span>Published at: ............ h ............ &nbsp;&nbsp; Date: ............................</span><span><?= h($RALLY_NAME) ?></span></div>
