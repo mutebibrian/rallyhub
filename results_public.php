@@ -14,6 +14,9 @@ require_once __DIR__.'/results_lib.php';
 require_once __DIR__.'/auto_penalties_lib.php';
 rh_auto_run($pdo,$eventId);   // when automatic penalties are ON (at most once a minute)
 [$sections,$devices,$results]=rh_results_load($pdo,$eventId);
+// Live stage: the latest stage (itinerary order) with at least one result. The Stage tab follows it:
+// opening the page shows it, and a page showing the live stage moves on by itself when the next stage's results come in.
+$liveSection=0;foreach($sections as $_s)if(!empty($results[$_s['id']]))$liveSection=(int)$_s['id'];
 // Category filter: All, NRC, Prem, Div.1, Div.2, 2WD, CRC (from each car's division and class in the entry list)
 $cats=rh_result_categories();
 $selCat=(string)($_GET['cat']??'All');
@@ -24,7 +27,7 @@ if($selCat!=='All'){
 }
 $selDiv='';
 $days=[];foreach($sections as $s)$days[$s['day_number']??1][]=$s;
-$selSection=intval($_GET['section_id']??($sections[0]['id']??0));
+$selSection=intval($_GET['section_id']??($liveSection?:($sections[0]['id']??0)));
 // cars are already filtered to the chosen category, so each tab ranks everyone left in one classification
 $selClass='*';
 function qs($over=[]){global $eventId,$view,$selSection,$selCat,$selLeg;$q=['event_id'=>$eventId,'view'=>$view,'section_id'=>$selSection,'leg'=>$selLeg,'cat'=>$selCat];foreach($over as $k=>$v)$q[$k]=$v;if(($q['cat']??'All')==='All')unset($q['cat']);if($q['view']!=='leg')unset($q['leg']);return '?'.http_build_query($q);}
@@ -532,6 +535,7 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
   .refresh-badge{bottom:8px;right:8px;padding:3px 8px;font-size:9px;opacity:.9;}
 }
 </style>
+<meta name="rh-live-section" content="<?=(int)$liveSection?>">
 </head>
 <body>
 <div class="rh" style="position:relative;">
@@ -765,6 +769,9 @@ $_ct[]=['r'=>$r,'pos'=>$p,'time'=>$tot,'speed'=>$spd,'pen'=>$r["penalty_seconds"
     if(busy) return; busy=true;
     fetch(location.href,{cache:'no-store'}).then(function(r){ if(!r.ok) throw r; return r.text(); }).then(function(h){
       var d=new DOMParser().parseFromString(h,'text/html');
+      // follow the live stage: results of the next stage have started, so show that stage
+      var lm=d.querySelector('meta[name="rh-live-section"]'), nl=lm?lm.content:'0';
+      if(followLive && nl!=='0' && nl!==String(SEL)){ var u=new URL(location.href); u.searchParams.set('section_id',nl); u.searchParams.set('view','stage'); location.href=u.toString(); return; }
       var nw=d.querySelectorAll('.ro .rp'), old=document.querySelectorAll('.ro .rp');
       if(nw.length!==old.length){ location.reload(); return; }
       old.forEach(function(o,i){ if(o.innerHTML!==nw[i].innerHTML) patch(o,nw[i]); });
@@ -773,6 +780,9 @@ $_ct[]=['r'=>$r,'pos'=>$p,'time'=>$tot,'speed'=>$spd,'pen'=>$r["penalty_seconds"
       var c=document.getElementById('rcnt'); if(c) c.textContent='Connection lost \u00b7 retrying';
     }).then(function(){ busy=false; });
   }
+  // Stage tab only, and only while showing the live stage (or the page's own choice): a visitor who picked an older stage stays on it
+  var SEL=<?=(int)$selSection?>, LIVE=<?=(int)$liveSection?>;
+  var followLive=<?=json_encode($view==='stage')?> && (!new URL(location.href).searchParams.has('section_id') || LIVE===0 || SEL===LIVE);
   function tick(){ refresh(); }
   // our own stop (without it the browser's window.stop() ran, which cancels images still loading)
   function stop(){ if(timer){ clearInterval(timer); timer=null; } }
