@@ -25,15 +25,18 @@
  *   3. rhl_tc_times       – TC marshal screen (tc_live.php)
  *
  * Penalties (Art. 44.2.10): late 10 s per minute, early 1 min per minute.
- * Maximum lateness (Art. 45.1): over 15 min at one control or over 30 min in total
- * in one leg (NCR: "between two overnight regroups"; the itinerary says "whole rally") -> retired at that control;
- * lateness penalty counted as 30 min (5 min). Counting starts again each leg (restart under Art. 54).
+ * Maximum lateness (Art. 45.1): over 15 min at one control or over 30 min in total -> retired at that control;
+ * lateness penalty counted as 30 min (5 min). The 30-minute total counts over the WHOLE RALLY when
+ * RH_TC_TOTAL_WHOLE_RALLY is true (Jinja 2026 itinerary: "30 minutes for the whole rally", confirmed by the
+ * organiser), else per leg (NCR: "between two overnight regroups"). A car retired in one leg that restarts
+ * the next (Art. 54) starts counting again from zero.
  */
 
 const RH_TC_LATE_PER_MIN   = 10;
 const RH_TC_EARLY_PER_MIN  = 60;
 const RH_TC_MAX_ONE_MIN    = 15;
 const RH_TC_MAX_TOTAL_MIN  = 30;
+const RH_TC_TOTAL_WHOLE_RALLY = true;   // 30-min total over the whole rally (false: per leg)
 
 function rh_tc_schema(PDO $pdo): void {
     static $done = false;
@@ -326,8 +329,12 @@ function rh_tc_compute(PDO $pdo, int $eventId, array $cars = []): array {
             $cid = (int)$c['id'];
             if (!rh_tc_runs($c, $k)) continue;   // not in this car's itinerary (e.g. CRC's shorter Leg 1)
             $tgt = rh_tc_target($c, $k);
-            // New leg: the chain restarts, and the 30-minute total counts again (Art. 45.1: "between two overnight regroups")
-            if ($leg !== $c['leg']) { $leg = $c['leg']; $ref = null; $lateTotal = 0; $latePen = 0; $out = false; }
+            // New leg: the chain restarts. The 30-minute total carries on (whole rally) unless counted per leg,
+            // or the car was retired in the leg before and restarts (Art. 54).
+            if ($leg !== $c['leg']) {
+                if (!RH_TC_TOTAL_WHOLE_RALLY || $out) { $lateTotal = 0; $latePen = 0; }
+                $leg = $c['leg']; $ref = null; $out = false;
+            }
             $a = $act[$cid][$car] ?? ['ts' => null, 'src' => '', 'waived' => false, 'note' => ''];
             $due = null;
             if ($c['tc_type'] !== 'sc' && $tgt !== null && $ref !== null)
@@ -343,7 +350,7 @@ function rh_tc_compute(PDO $pdo, int $eventId, array $cars = []): array {
                     $cell['pen'] = $diff * RH_TC_LATE_PER_MIN;
                     if (!$out && ($diff > RH_TC_MAX_ONE_MIN || $lateTotal > RH_TC_MAX_TOTAL_MIN)) {
                         $out = true;
-                        $cell['flag'] = $diff > RH_TC_MAX_ONE_MIN ? "over 15 min late here" : "over 30 min late in total";
+                        $cell['flag'] = $diff > RH_TC_MAX_ONE_MIN ? "over 15 min late here" : (RH_TC_TOTAL_WHOLE_RALLY ? "over 30 min late in total for the rally" : "over 30 min late in total this leg");
                         $cell['pen'] = max(0, RH_TC_MAX_TOTAL_MIN * RH_TC_LATE_PER_MIN - $latePen);   // lateness counted as 30 min (Art. 45.1)
                         $res['maxlate'][$car] = $cell + ['control' => $c];
                     } elseif ($out) $cell['pen'] = 0;
