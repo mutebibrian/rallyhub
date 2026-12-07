@@ -216,6 +216,21 @@ function fmt(float $sec): string {
     $m = floor($sec/60); $s = $sec - $m*60;
     return sprintf('%d:%06.3f',$m,$s);
 }
+// Car number as the entry list writes it: a marshal typing "3" for car "03" (or "01" for car "1")
+// gets the entry-list number, so the time joins that crew and not a separate "Car 3".
+function canonCar(string $car): string {
+    if ($car === '' || !ctype_digit($car)) return $car;
+    static $map = null;
+    if ($map === null) {
+        $map = [];
+        foreach (["SELECT car_number FROM cars WHERE status='active'", "SELECT car_number FROM devices WHERE status='active'"] as $q) {
+            try { foreach (db()->query($q)->fetchAll(PDO::FETCH_COLUMN) as $n) { $n = strtoupper(trim((string)$n)); if ($n !== '') $map['exact'][$n] = 1; if (ctype_digit($n)) $map['num'][ltrim($n, '0') ?: '0'][$n] = 1; } } catch (Throwable $e) {}
+        }
+    }
+    if (isset($map['exact'][$car])) return $car;
+    $c = $map['num'][ltrim($car, '0') ?: '0'] ?? [];
+    return count($c) === 1 ? (string)array_key_first($c) : $car;   // only when it is not ambiguous
+}
 function msnow(): string {
     $t = microtime(true);
     return date('Y-m-d H:i:s.', $t) . substr(sprintf('%06d',(int)(($t-floor($t))*1000000)),0,3);
@@ -243,7 +258,7 @@ if (isset($_GET['api'])) {
             out(['ok'=>true,'user'=>$_SESSION['rhl']]);
         }
         if ($type==='driver') {
-            $car = strtoupper(trim($body['car_number']??''));
+            $car = canonCar(strtoupper(trim($body['car_number']??'')));
             $pin = trim($body['pin']??'');
             $st  = db()->prepare("SELECT * FROM rhl_driver_pins WHERE car_number=? AND pin=? AND is_active=1");
             $st->execute([$car,$pin]);
@@ -325,7 +340,7 @@ if (isset($_GET['api'])) {
     if ($act==='record_start') {
         $u = auth('marshal','admin');
         $sid = (int)($body['section_id']??0);
-        $car = strtoupper(trim($body['car_number']??''));
+        $car = canonCar(strtoupper(trim($body['car_number']??'')));
         if (!$sid||!$car) out(['error'=>'Missing fields'],400);
         $now = msnow();
         db()->prepare("INSERT INTO rhl_start_times (section_id,car_number,marshal_id,start_time) VALUES (?,?,?,?)
@@ -338,7 +353,7 @@ if (isset($_GET['api'])) {
     if ($act==='set_admin_start_time') {
         $u   = auth('admin');
         $sid = (int)($body['section_id']??0);
-        $car = strtoupper(trim($body['car_number']??''));
+        $car = canonCar(strtoupper(trim($body['car_number']??'')));
         $t   = trim($body['start_time']??''); // e.g. "08:30:00" or full datetime
         if (!$sid||!$car||!$t) out(['error'=>'Missing fields'],400);
         // If only time given (HH:MM:SS), prefix today's date
@@ -414,7 +429,7 @@ if (isset($_GET['api'])) {
     if ($act==='record_ff') {
         $u   = auth('marshal','admin');
         $sid = (int)($body['section_id']??0);
-        $car = strtoupper(trim($body['car_number']??''));
+        $car = canonCar(strtoupper(trim($body['car_number']??'')));
         $dnf = (int)($body['is_dnf']??0);
         if (!$sid||!$car) out(['error'=>'Missing fields'],400);
 
