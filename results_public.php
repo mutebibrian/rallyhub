@@ -32,7 +32,7 @@ $selSection=intval($_GET['section_id']??($liveSection?:($sections[0]['id']??0)))
 $selClass='*';
 function qs($over=[]){global $eventId,$view,$selSection,$selCat,$selLeg;$q=['event_id'=>$eventId,'view'=>$view,'section_id'=>$selSection,'leg'=>$selLeg,'cat'=>$selCat];foreach($over as $k=>$v)$q[$k]=$v;if(($q['cat']??'All')==='All')unset($q['cat']);if($q['view']!=='leg')unset($q['leg']);return '?'.http_build_query($q);}
 $view=$_GET['view']??'stage';
-if(!in_array($view,['stage','overall','leg','penalties','entry'],true))$view='stage';
+if(!in_array($view,['stage','overall','leg','winners','penalties','entry'],true))$view='stage';
 $selLeg=intval($_GET['leg']??0);if(!isset($days[$selLeg]))$selLeg=(int)array_key_first($days);
 $multiLeg=count($days)>1;
 $selSec=null;foreach($sections as $s){if($s['id']==$selSection){$selSec=$s;break;}}
@@ -185,6 +185,30 @@ if($view==='penalties'){
     if($selCat!=='All')$penPub=array_values(array_filter($penPub,fn($x)=>isset($_inDiv[(string)$x['car']])));
     foreach($penPub as &$_x){$_x['rl']=$_rules[$_x['rule']]??['label'=>$_x['rule'],'art'=>''];}unset($_x);
 }
+// Stage winners and leaders: for each stage run so far, who was fastest on it and who led the rally after it
+$winRows=[];$winTally=[];
+if($view==='winners'){
+    $_prevLeader=null;
+    foreach($sections as $_s){
+        $_sid=$_s['id'];
+        $_cl=array_values(array_filter(stageRows($results,$_sid,$selClass),fn($r)=>$r['status']==='classified'&&$r['time_seconds']!==null));
+        if(!$_cl)continue;
+        // fastest time (stage time + stage penalties); equal times = joint winners
+        $_best=(float)$_cl[0]['time_seconds']+(float)$_cl[0]['penalty_seconds'];
+        $_w=[];$_seen=[];foreach($_cl as $r){if(abs((float)$r['time_seconds']+(float)$r['penalty_seconds']-$_best)>0.0001)break;if(isset($_seen[(string)$r['car_number']]))continue;$_seen[(string)$r['car_number']]=1;$_w[]=$r;}
+        // leader after this stage: first car with every stage so far classified
+        $_ov=array_values(array_filter(overallRows($results,$sections,$devices,$selClass,$_sid,false),fn($r)=>empty($r['out'])&&empty($r['missing'])));
+        $_ld=$_ov[0]??null;$_gap=($_ld&&isset($_ov[1]))?$_ov[1]['grand_total']-$_ld['grand_total']:null;
+        $_spd=($_s['distance_km']&&$_w[0]['time_seconds'])?round($_s['distance_km']/($_w[0]['time_seconds']/3600),1):null;
+        $_new=$_ld&&$_prevLeader!==null&&$_prevLeader!==(string)$_ld['car_number'];
+        $winRows[]=['sec'=>$_s,'win'=>$_w,'time'=>$_best,'speed'=>$_spd,'leader'=>$_ld,'gap'=>$_gap,'newLeader'=>$_new];
+        foreach($_w as $r){$k=(string)$r['car_number'];$winTally[$k]??=['r'=>$_drv[$k]??$r,'wins'=>0,'led'=>0,'ws'=>[]];$winTally[$k]['wins']++;$winTally[$k]['ws'][]=$_s['section_code'];}
+        if($_ld){$k=(string)$_ld['car_number'];$winTally[$k]??=['r'=>$_drv[$k]??$_ld,'wins'=>0,'led'=>0,'ws'=>[]];$winTally[$k]['led']++;$_prevLeader=$k;}
+    }
+    uasort($winTally,fn($a,$b)=>[$b['wins'],$b['led']]<=>[$a['wins'],$a['led']]);
+}
+// one crew in a cell: number, driver (flag), co-driver, class
+function crewCell($r,$num=true){return '<div class="dn">'.($num?'<span class="cn2">'.htmlspecialchars($r['car_number']).'</span> ':'').flagForDriver($r).htmlspecialchars($r['driver_name']??'').'</div>'.coLine($r).'<div class="em">'.clsBadge($r).'<span class="emc">'.carLogoHtml($r['car_model']??$r['vehicle_name']??'').htmlspecialchars($r['car_model']??$r['vehicle_name']??'').'</span></div>';}
 // Cars that started the current stage but have no finish time yet (live on stage).
 // Marshal-app stages are matched by their link to this event's stage; an unlinked
 // marshal stage with the same code counts only for starts on the event's dates.
@@ -377,13 +401,19 @@ a{color:inherit;}
 .chg-up{color:#1a8f3c;}.chg-dn{color:#c62828;}
 .rt .chg{font-size:10px;margin:3px 0 0;display:block;}
 .ct col.l1{width:8%}.ct col.l2{width:30%}.ct col.l3{width:9%}.ct col.l4{width:30%}.ct col.l5{width:23%}
+.ct col.w1{width:9%}.ct col.w2{width:31%}.ct col.w3{width:15%}.ct col.w4{width:31%}.ct col.w5{width:14%}
+.wint .sc{font-family:'JetBrains Mono',monospace;font-weight:800;font-size:15px}
+.wint .jt{font-size:10px;text-transform:uppercase;color:#888;margin:4px 0 2px}
+.wint .nl{display:inline-block;margin-top:4px;padding:1px 6px;border-radius:3px;background:#FFF3CD;color:#7a5600;font-size:10px;font-weight:700;text-transform:uppercase}
+.wint td.gap{font-family:'JetBrains Mono',monospace;font-weight:700;white-space:nowrap}
+.tw table.rt.wsum{min-width:0}
 .ct col.e1{width:8%}.ct col.e2{width:42%}.ct col.e3{width:10%}.ct col.e4{width:40%}
 .emc{font-size:12px;font-weight:600;color:var(--text);display:inline-flex;align-items:center;}
 @media(max-width:600px){
   .elist th:nth-child(3),.elist td:nth-child(3),.elist th:nth-child(4),.elist td:nth-child(4){display:none;}
   .elist .em{display:flex;}
   /* Results on phones: the two-line table (Pos/N | Drivers | Class | Car/Team | Time/Speed | Diff/Diff) replaces the wide one */
-  .tw:has(> table.res),.tw:has(> table.elist),.tw:has(> table.snf-t){display:none;}
+  .tw:has(> table.res),.tw:has(> table.elist),.tw:has(> table.snf-t),.tw:has(> table.wint:not(.wsum)){display:none;}
   .ct{display:block;}
   .rp:has(.ct){overflow:visible;}
   .tw table.rt.res{min-width:0;}
@@ -553,6 +583,7 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 <a class="ntab <?=$view==="stage"?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'stage']))?>">Stage Results</a>
 <?php if($multiLeg):foreach($days as $_dn=>$_ds):?><a class="ntab <?=$view==="leg"&&$selLeg==$_dn?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'leg','leg'=>$_dn]))?>">Leg <?=$_dn?></a><?php endforeach;endif;?>
 <a class="ntab <?=$view==="overall"?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'overall']))?>">Result All SS</a>
+<a class="ntab <?=$view==="winners"?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'winners']))?>">Stage Winners</a>
 <a class="ntab <?=$view==="penalties"?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'penalties']))?>">Penalties</a>
 <a class="ntab <?=$view==="entry"?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'entry']))?>">Entry List</a>
 </div>
@@ -687,6 +718,40 @@ $_ct[]=['r'=>$r,'pos'=>$p,'time'=>$tot,'speed'=>$spd,'pen'=>$r["penalty_seconds"
 <td><?=htmlspecialchars($x['rl']['label'])?><?php if($x['qty']!==null&&!empty($x['rl']['unit'])):?> (<?=htmlspecialchars(rtrim(rtrim((string)$x['qty'],'0'),'.').' '.$x['rl']['unit'])?>)<?php endif;?><div class="spd"><?=htmlspecialchars(trim($x['rl']['art'].($x['note']?' · '.$x['note']:''),' ·'))?></div></td>
 <td><?php if(!empty($x['rl']['status'])):?><span class="pen"><?=$x['rl']['status']==='dnf'?'Retired':'DSQ'?></span><?php elseif(!empty($x['rl']['restart'])):?><span class="pen">Fastest <?=fmtPen($x['sec'])?></span><?php else:?><span class="pen"><?=fmtPen($x['sec'])?></span><?php endif;?></td>
 </tr>
+<?php endforeach;?>
+</tbody></table></div>
+<?php endif;?>
+</div>
+<?php elseif($view==="winners"):?>
+<div class="rp">
+<div class="ph"><div class="pt">Stage winners &amp; leaders &mdash; <?=htmlspecialchars($event["event_name"])?><?=$selCat!=='All'?' &middot; '.htmlspecialchars($selCat):''?></div><?=provTag()?></div>
+<?php if(!$winRows):?><div class="nr">No stage results yet</div>
+<?php else:?>
+<div class="tw wide"><table class="rt wint">
+<thead><tr><th scope="col">Stage</th><th scope="col">Stage winner</th><th scope="col">Time</th><th scope="col">Rally leader after stage</th><th scope="col">Lead</th></tr></thead>
+<tbody>
+<?php foreach($winRows as $w):$s=$w['sec'];$l=$w['leader'];?>
+<tr>
+<td><div class="sc"><?=htmlspecialchars($s['section_code'])?></div><div class="spd"><?=htmlspecialchars($s['section_name'])?> &middot; <?=number_format((float)$s['distance_km'],2)?>&thinsp;km</div></td>
+<td><?php foreach($w['win'] as $i=>$r):?><?=$i?'<div class="jt">joint</div>':''?><?=crewCell($r)?><?php endforeach;?></td>
+<td><div class="tv b"><?=fmtT($w['time'])?></div><?php if($w['speed']):?><div class="spd"><?=$w['speed']?>&thinsp;km/h</div><?php endif;?></td>
+<td><?php if($l):?><?=crewCell($l)?><?php if($w['newLeader']):?><span class="nl">New leader</span><?php endif;?><?php else:?>&ndash;<?php endif;?></td>
+<td class="gap"><?=$w['gap']!==null?'+'.ctT($w['gap']):'&ndash;'?></td>
+</tr>
+<?php endforeach;?>
+</tbody></table></div>
+<?php // Phones: two lines per stage — SS | Winner | Time | Leader | Lead
+$c='<div class="ct cw"><table><colgroup><col class="w1"><col class="w2"><col class="w3"><col class="w4"><col class="w5"></colgroup><thead><tr><th>SS</th><th>Stage winner</th><th class="r">Time</th><th>Leader after</th><th class="r">Lead</th></tr></thead>';$i=0;
+foreach($winRows as $w){$i++;$s=$w['sec'];$l=$w['leader'];$r=$w['win'][0];$j=count($w['win'])>1?' (=)':'';
+  $c.='<tbody'.($i%2?'':' class="z"').'><tr><td class="t">'.htmlspecialchars($s['section_code']).'</td><td class="nm">'.htmlspecialchars($r['car_number']).' '.flagForDriver($r).htmlspecialchars($r['driver_name']??'').$j.'</td><td class="r t w">'.ctT($w['time']).'</td><td class="nm">'.($l?htmlspecialchars($l['car_number']).' '.flagForDriver($l).htmlspecialchars($l['driver_name']??''):'').'</td><td class="r t">'.($w['gap']!==null?'+'.ctT($w['gap']):'').'</td></tr>'
+    .'<tr><td>'.number_format((float)$s['distance_km'],2).'</td><td class="nm">'.htmlspecialchars($r['co_driver']??'').'</td><td class="r">'.($w['speed']?$w['speed'].'km/h':'').'</td><td class="nm">'.($l?htmlspecialchars($l['co_driver']??''):'').'</td><td class="r">'.($w['newLeader']?'<span class="cp">NEW</span>':'').'</td></tr></tbody>';}
+echo $c.'</table></div>';?>
+<div class="ph" style="margin-top:14px"><div class="pt">Stage wins</div></div>
+<div class="tw"><table class="rt wint wsum">
+<thead><tr><th scope="col">Crew</th><th scope="col">Stage wins</th><th scope="col">Stages led</th></tr></thead>
+<tbody>
+<?php foreach($winTally as $t):?>
+<tr><td><?=crewCell($t['r'])?></td><td><div class="tv"><?=$t['wins']?></div><?php if($t['ws']):?><div class="spd"><?=htmlspecialchars(implode(', ',$t['ws']))?></div><?php endif;?></td><td><div class="tv"><?=$t['led']?></div></td></tr>
 <?php endforeach;?>
 </tbody></table></div>
 <?php endif;?>
