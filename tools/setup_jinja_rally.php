@@ -1,8 +1,9 @@
 <?php
 /**
  * Sets up the Jinja rally (KCB National Rally Championship) in Rally Hub:
- *   - stages SS1–SS4 (Leg 1, Fri 11 Dec 2026) and SS6–SS9 (Leg 2, Sat 12 Dec 2026)
- *   - the itinerary (time controls + target times) from "Draft Itinerary 2"
+ *   - stages SS1–SS5 (Leg 1, Fri 11 Dec 2026) and SS6–SS9 (Leg 2, Sat 12 Dec 2026)
+ *   - the itinerary (time controls + target times) from "Draft Itinerary 2" (new version, with SS5)
+ *     and "Draft Itinerary 2 CRC - Leg One" (CRC: SS1-SS2 only on Leg 1)
  *   - the entry list (26 crews, division and class)
  *
  * Usage (on the server, from /var/www/html):
@@ -34,48 +35,56 @@ $LEG_DATE = [1 => '2026-12-11', 2 => '2026-12-12'];
 $STAGES = [   // code, name, km, leg, order
     ['SS1', 'Yaobai Cement 1', 19.40, 1, 1], ['SS2', 'Walts Auto 1', 23.20, 1, 2],
     ['SS3', 'Yaobai Cement 2', 19.40, 1, 3], ['SS4', 'Walts Auto 2', 23.20, 1, 4],
-    ['SS6', 'Kcb 1', 12.20, 2, 1], ['SS7', 'IUEA 1', 1.80, 2, 2],
-    ['SS8', 'IUEA 2', 1.80, 2, 3], ['SS9', 'Kcb Power Stage', 12.00, 2, 4],
+    ['SS5', 'Yaobai Cement 3', 19.40, 1, 5],
+    ['SS6', 'Kcb 1', 13.20, 2, 1], ['SS7', 'IUEA 1', 2.00, 2, 2],
+    ['SS8', 'IUEA 2', 2.00, 2, 3], ['SS9', 'Kcb Power Stage', 12.00, 2, 4],
 ];
-// leg, code, name, type, target (h:mm, '' = leg start / stage start), 1st car in itinerary, stage code
+// leg, code, name, type, target (h:mm, '' = leg start / stage start), 1st car in itinerary, stage code, who runs it, class targets
+// who runs it: '' everyone, 'CRC' only CRC, '!CRC' everyone except CRC ("Draft Itinerary 2 CRC - Leg One": CRC runs SS1-SS2 only on Leg 1)
 $ITIN = [
-    [1, '0',   'Start - Across The Nile Resort',     'tc',      '',     '10:00'],
-    [1, '1',   'Yaobai Cement 1',                    'tc',      '0:15', '10:15'],
-    [1, 'SS1', 'Yaobai Cement 1',                    'sc',      '',     '10:17', 'SS1'],
-    [1, '2',   'Walts Auto 1',                       'tc',      '0:40', '10:57'],
-    [1, 'SS2', 'Walts Auto 1',                       'sc',      '',     '10:59', 'SS2'],
-    [1, '2A',  'Regroup - In',                       'regroup', '0:45', '11:44'],
-    [1, '2B',  'Regroup - OUT / Service A - In',     'service', '0:15', '11:59'],
-    [1, '2C',  'Service D - Out',                    'service', '0:30', '12:29'],
-    [1, '3',   'Yaobai Cement 2',                    'tc',      '0:15', '12:44'],
-    [1, 'SS3', 'Yaobai Cement 2',                    'sc',      '',     '12:46', 'SS3'],
-    [1, '4',   'Walts Auto 2',                       'tc',      '0:40', '13:26'],
-    [1, 'SS4', 'Walts Auto 2',                       'sc',      '',     '13:28', 'SS4'],
-    [1, '4A',  'Regroup - In',                       'regroup', '0:35', '14:03'],
-    [1, '4B',  'Regroup - OUT / Service B - In',     'service', '0:15', '14:18'],
-    [1, '4C',  'Service B - Out',                    'service', '0:45', '15:03'],
-    [1, '4D',  'Overnight Parc Ferme',               'finish',  '0:02', '15:05'],
-    [2, '4E',  'Start - Across The Nile Resort',     'tc',      '',     '10:00'],
-    [2, '4F',  'Service C - In',                     'service', '0:02', '10:02'],
-    [2, '4G',  'Service C - Out',                    'service', '0:15', '10:17'],
-    [2, '6',   'Kcb 1',                              'tc',      '0:20', '10:37'],
-    [2, 'SS6', 'Kcb 1',                              'sc',      '',     '10:39', 'SS6'],
-    [2, '6A',  'Regroup - In',                       'regroup', '0:20', '10:59'],
-    [2, '6B',  'Regroup - OUT / Service D - In',     'service', '0:15', '11:14'],
-    [2, '6C',  'Service D - Out',                    'service', '0:30', '11:44'],
-    [2, '7',   'IUEA 1',                             'tc',      '0:03', '11:47'],
-    [2, 'SS7', 'IUEA 1',                             'sc',      '',     '11:49', 'SS7'],
-    [2, '7A',  'Parc Ferme 1 - Regroup - In',        'regroup', '2:00', '13:49'],
-    [2, '7B',  'Regroup - Out',                      'regroup', '0:02', '13:51'],
-    [2, '8',   'IUEA 2',                             'tc',      '0:03', '13:54'],
-    [2, 'SS8', 'IUEA 2',                             'sc',      '',     '13:56', 'SS8'],
-    [2, '8A',  'Regroup - In',                       'regroup', '0:05', '14:01'],
-    [2, '8B',  'Regroup Out / Service E - In',       'service', '0:15', '14:16'],
-    [2, '8C',  'Service E - Out',                    'service', '0:30', '14:46'],
-    [2, '9',   'Kcb Power Stage',                    'tc',      '0:10', '14:56'],
-    [2, 'SS9', 'Kcb Power Stage',                    'sc',      '',     '14:58', 'SS9'],
-    [2, '9A',  'Service F - In',                     'service', '0:20', '15:18'],
-    [2, '9B',  'Service F - Out / End Parc Ferme',   'finish',  '0:10', '15:28'],
+    [1, '0',   'Start - Across The Nile Resort',     'tc',      '',     '10:00', null,  '',     ''],
+    [1, '1',   'Yaobai Cement 1',                    'tc',      '0:15', '10:15', null,  '',     ''],
+    [1, 'SS1', 'Yaobai Cement 1',                    'sc',      '',     '10:17', 'SS1', '',     ''],
+    [1, '2',   'Walts Auto 1',                       'tc',      '0:40', '10:57', null,  '',     ''],
+    [1, 'SS2', 'Walts Auto 1',                       'sc',      '',     '10:59', 'SS2', '',     ''],
+    [1, '2A',  'Regroup - In',                       'regroup', '0:40', '11:39', null,  '',     'CRC=0:45'],
+    [1, '2B',  'Regroup - OUT / Service A - In',     'service', '0:20', '11:59', null,  '',     ''],
+    [1, '2C',  'Service A - Out',                    'service', '0:30', '12:29', null,  '',     'CRC=0:45'],
+    [1, '2D',  'Overnight Parc Ferme - In',          'finish',  '0:05', '11:54', null,  'CRC',  ''],
+    [1, '3',   'Yaobai Cement 2',                    'tc',      '0:15', '12:44', null,  '!CRC', ''],
+    [1, 'SS3', 'Yaobai Cement 2',                    'sc',      '',     '12:46', 'SS3', '!CRC', ''],
+    [1, '4',   'Walts Auto 2',                       'tc',      '0:40', '13:26', null,  '!CRC', ''],
+    [1, 'SS4', 'Walts Auto 2',                       'sc',      '',     '13:28', 'SS4', '!CRC', ''],
+    [1, '4A',  'Regroup - In',                       'regroup', '0:40', '14:08', null,  '!CRC', ''],
+    [1, '4B',  'Regroup - OUT / Service B - In',     'service', '0:20', '14:28', null,  '!CRC', ''],
+    [1, '4C',  'Service B - Out',                    'service', '0:30', '14:58', null,  '!CRC', ''],
+    [1, '5',   'Yaobai Cement 3',                    'tc',      '0:15', '15:13', null,  '!CRC', ''],
+    [1, 'SS5', 'Yaobai Cement 3',                    'sc',      '',     '15:15', 'SS5', '!CRC', ''],
+    [1, '5A',  'Service C - In',                     'service', '0:30', '15:45', null,  '!CRC', ''],
+    [1, '5B',  'Service C - Out',                    'service', '0:45', '16:30', null,  '!CRC', ''],
+    [1, '5C',  'Overnight Parc Ferme - In',          'finish',  '0:05', '16:35', null,  '!CRC', ''],
+    [2, '5D',  'Start - Across The Nile Resort',     'tc',      '',     '10:00', null,  '',     ''],
+    [2, '5E',  'Service D - In',                     'service', '0:03', '10:03', null,  '',     ''],
+    [2, '5F',  'Service D - Out',                    'service', '0:15', '10:18', null,  '',     ''],
+    [2, '6',   'Kcb 1',                              'tc',      '0:20', '10:38', null,  '',     ''],
+    [2, 'SS6', 'Kcb 1',                              'sc',      '',     '10:40', 'SS6', '',     ''],
+    [2, '6A',  'Service E - In',                     'service', '0:20', '11:00', null,  '',     ''],
+    [2, '6B',  'Service E - Out/Regroup In',         'service', '0:30', '11:30', null,  '',     ''],
+    [2, '6C',  'Regroup - OUT',                      'regroup', '1:00', '12:30', null,  '',     ''],
+    [2, '7',   'IUEA 1',                             'tc',      '0:05', '12:35', null,  '',     ''],
+    [2, 'SS7', 'IUEA 1',                             'sc',      '',     '12:37', 'SS7', '',     ''],
+    [2, '7A',  'Parc Ferme 1 - Regroup - In',        'regroup', '1:00', '13:37', null,  '',     ''],
+    [2, '7B',  'Regroup - Out',                      'regroup', '0:02', '13:39', null,  '',     ''],
+    [2, '8',   'IUEA 2',                             'tc',      '0:05', '13:44', null,  '',     ''],
+    [2, 'SS8', 'IUEA 2',                             'sc',      '',     '13:46', 'SS8', '',     ''],
+    [2, '8A',  'Service E - In',                     'service', '0:05', '13:51', null,  '',     ''],
+    [2, '8B',  'Service E - Out/Regroup In',         'service', '0:30', '14:21', null,  '',     ''],
+    [2, '8C',  'Regroup Out',                        'regroup', '0:20', '14:41', null,  '',     ''],
+    [2, '9',   'Kcb Power stage',                    'tc',      '0:10', '14:51', null,  '',     ''],
+    [2, 'SS9', 'Kcb Power Stage',                    'sc',      '',     '14:53', 'SS9', '',     ''],
+    [2, '9A',  'Service F - In',                     'service', '0:20', '15:13', null,  '',     ''],
+    [2, '9B',  'Service F - Out',                    'service', '0:10', '15:23', null,  '',     ''],
+    [2, '9C',  'Across The Nile Parc Ferme',         'finish',  '0:20', '15:43', null,  '',     ''],
 ];
 // start no., team, car no., driver, co-driver, make, model, division, class
 $ENTRY = [
@@ -142,9 +151,13 @@ foreach ($STAGES as [$code, $name, $km, $leg, $ord]) {
     $r = $cur[$code] ?? null;
     if ($r) {
         $secId[$code] = (int)$r['id'];
-        $same = $r['section_name'] === $name && abs((float)$r['distance_km'] - $km) < 0.001 && (int)$r['day_number'] === $leg && (int)$r['sort_order'] === $ord;
-        say(($same ? '= ' : '~ ') . "$code $name, $km km, leg $leg" . ($same ? '' : "  (was: {$r['section_name']}, {$r['distance_km']} km, leg {$r['day_number']}, order {$r['sort_order']})"));
-        if (!$same && $APPLY) $pdo->prepare("UPDATE rally_sections SET section_name = ?, distance_km = ?, day_number = ?, sort_order = ? WHERE id = ?")->execute([$name, $km, $leg, $ord, $r['id']]);
+        $wasCancelled = ($r['status'] ?? '') === 'cancelled';
+        $same = !$wasCancelled && $r['section_name'] === $name && abs((float)$r['distance_km'] - $km) < 0.001 && (int)$r['day_number'] === $leg && (int)$r['sort_order'] === $ord;
+        say(($same ? '= ' : '~ ') . "$code $name, $km km, leg $leg" . ($same ? '' : "  (was: {$r['section_name']}, {$r['distance_km']} km, leg {$r['day_number']}, order {$r['sort_order']}" . ($wasCancelled ? ', cancelled -> back in' : '') . ")"));
+        if (!$same && $APPLY) {
+            $pdo->prepare("UPDATE rally_sections SET section_name = ?, distance_km = ?, day_number = ?, sort_order = ? WHERE id = ?")->execute([$name, $km, $leg, $ord, $r['id']]);
+            if ($wasCancelled) $pdo->prepare("UPDATE rally_sections SET status = 'active' WHERE id = ?")->execute([$r['id']]);
+        }
     } else {
         say("+ $code $name, $km km, leg $leg");
         if ($APPLY) {
@@ -189,22 +202,32 @@ $curTc = [];
 if ($eid && $tcCols) { $q = $pdo->prepare("SELECT * FROM rally_time_controls WHERE event_id = ?"); $q->execute([$eid]); foreach ($q->fetchAll() as $r) $curTc[$r['tc_code']] = $r; }
 $ord = 0; $n = ['+' => 0, '~' => 0, '=' => 0];
 foreach ($ITIN as $row) {
-    [$leg, $code, $name, $type, $tg, $plan] = $row; $ss = $row[6] ?? null; $ord++;
+    [$leg, $code, $name, $type, $tg, $plan, $ss, $who, $ctg] = $row; $ord++;
     $tgs = $tg === '' ? null : ((int)explode(':', $tg)[0] * 3600 + (int)explode(':', $tg)[1] * 60);
     $sid = $ss ? ($secId[$ss] ?? null) : null;
     $r = $curTc[$code] ?? null;
-    $want = ['tc_name' => $name, 'tc_type' => $type, 'leg' => $leg, 'sort_order' => $ord * 10, 'target_seconds' => $tgs, 'plan_due' => $plan . ':00', 'section_id' => $sid, 'leg_date' => $LEG_DATE[$leg]];
+    $want = ['tc_name' => $name, 'tc_type' => $type, 'leg' => $leg, 'sort_order' => $ord * 10, 'target_seconds' => $tgs, 'plan_due' => $plan . ':00', 'section_id' => $sid, 'leg_date' => $LEG_DATE[$leg], 'classes' => $who, 'class_targets' => $ctg];
     $k = !$r ? '+' : '=';
     if ($r) foreach ($want as $f => $v) if ((string)($r[$f] ?? '') !== (string)$v) { $k = '~'; break; }
     $n[$k]++;
-    if ($k !== '=') say("$k $code $name" . ($tg !== '' ? " (target $tg)" : '') . " — 1st car $plan");
+    if ($k !== '=') say("$k $code $name" . ($tg !== '' ? " (target $tg" . ($ctg ? ", $ctg" : '') . ")" : '') . " — 1st car $plan" . ($who ? "  [" . ($who[0] === '!' ? 'all except ' . substr($who, 1) : "only $who") . "]" : ''));
     if ($APPLY && $k !== '=') {
-        if ($r) $pdo->prepare("UPDATE rally_time_controls SET tc_name=?, tc_type=?, leg=?, sort_order=?, target_seconds=?, plan_due=?, section_id=?, leg_date=? WHERE id=?")->execute(array_merge(array_values($want), [$r['id']]));
-        else $pdo->prepare("INSERT INTO rally_time_controls (event_id, tc_code, tc_name, tc_type, leg, sort_order, target_seconds, plan_due, section_id, leg_date) VALUES (?,?,?,?,?,?,?,?,?,?)")->execute(array_merge([$eid, $code], array_values($want)));
+        if ($r) $pdo->prepare("UPDATE rally_time_controls SET tc_name=?, tc_type=?, leg=?, sort_order=?, target_seconds=?, plan_due=?, section_id=?, leg_date=?, classes=?, class_targets=? WHERE id=?")->execute(array_merge(array_values($want), [$r['id']]));
+        else $pdo->prepare("INSERT INTO rally_time_controls (event_id, tc_code, tc_name, tc_type, leg, sort_order, target_seconds, plan_due, section_id, leg_date, classes, class_targets) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")->execute(array_merge([$eid, $code], array_values($want)));
     }
 }
 say("  {$n['+']} new, {$n['~']} changed, {$n['=']} unchanged");
-foreach ($curTc as $code => $r) if (!in_array((string)$code, array_map('strval', array_column($ITIN, 1)), true)) say("! TC $code {$r['tc_name']} is not in this itinerary — left as it is (delete it in TC Setup if it is not used)");
+// controls from an older itinerary (e.g. 4D-4G): removed, unless times were recorded at them
+foreach ($curTc as $code => $r) {
+    if (in_array((string)$code, array_map('strval', array_column($ITIN, 1)), true)) continue;
+    $tid = (int)$r['id'];
+    $nt = $hasT("SELECT COUNT(*) FROM rally_tc_entries WHERE tc_id = ? AND actual_time IS NOT NULL", $tid) + $hasT("SELECT COUNT(*) FROM rhl_tc_times WHERE tc_id = ? AND (arrival_time IS NOT NULL OR departure_time IS NOT NULL)", $tid);
+    if ($nt && !isset($opt['force-remove'])) { say("! TC $code {$r['tc_name']} is not in this itinerary but has $nt recorded time(s) — kept. Add --force-remove to remove it anyway."); continue; }
+    say("- TC $code {$r['tc_name']} removed (not in this itinerary" . ($nt ? "; its $nt recorded time(s) are removed too" : '') . ")");
+    if ($APPLY) {
+        foreach (["DELETE FROM rally_tc_entries WHERE tc_id = ?", "DELETE FROM rhl_tc_times WHERE tc_id = ?", "DELETE FROM rally_time_controls WHERE id = ?"] as $sql) { try { $pdo->prepare($sql)->execute([$tid]); } catch (Throwable $e) {} }
+    }
+}
 
 // ── Entry list ──────────────────────────────────────────────────────────────
 say("\n--- Entry list");
@@ -249,5 +272,6 @@ else {
 }
 
 say("\n" . ($APPLY ? "Done." : "Dry run only. Run again with --apply to make these changes."));
-say("TC codes and names follow Draft Itinerary 2 as printed (TC 2C is 'Service D - Out' on the sheet).");
-say("TC 7A target says 1:00:00 but its 1st-car time 13:49 is 2:00 after SS7 (11:49) — set to 2:00. Edit in Results admin → Itinerary if wrong.");
+say("Itinerary: Draft Itinerary 2 (Leg 1, Leg 2) and Draft Itinerary 2 CRC - Leg One. CRC runs SS1-SS2 on Leg 1 (start 9:00, 2A and 2C targets 0:45, finish at 2D),");
+say("then the full Leg 2. Capture the first CRC car's start at TC 0 separately: CRC and the main field each follow their own first car.");
+say("Check: SS5 is printed 'Yaobai Cement 2' (set as Yaobai Cement 3); TC 7B has no target printed (set 0:02, 13:37 -> 13:39).");

@@ -80,7 +80,7 @@ function rh_auto_detect(PDO $pdo, int $eventId, array $sections, array $devices,
     // 1. Stage start delayed by the crew (Art. 48.4.1) and 4. controls with no time
     $ctrls = $TC['controls'];
     foreach ($ctrls as $i => $c) {
-        $prev = $ctrls[$i - 1] ?? null;
+        $prev = rh_tc_prev($ctrls, $i);
         if ($c['tc_type'] === 'sc' && !empty($c['section_id']) && isset($secById[(int)$c['section_id']]) && $prev && $prev['leg'] == $c['leg'] && $prev['tc_type'] !== 'sc') {
             $delays = []; $ssGap = rh_tc_ss_gap($prev, $c);
             foreach ($TC['grid'] as $car => $g) {

@@ -8,6 +8,11 @@
  *                   reference for the next TC (Art. 44.2.6: "special stage start time")
  *   plan_due        first-car time printed in the itinerary (for information only)
  *   early_ok        early check-in allowed without penalty (Art. 44.2.11, only if the SR say so)
+ *   classes         who runs this control: '' everyone, 'CRC' only cars of class CRC, '!CRC' everyone except CRC
+ *                   (several: 'CRC,HIST' / '!CRC,HIST'). A car simply skips controls it does not run.
+ *   class_targets   a different target time for a class, e.g. 'CRC=0:45' (several separated by ';')
+ *                   When a leg has class-specific controls, each of those classes starts its own chain at the
+ *                   leg start (its own first car), e.g. CRC starting at 9:00 and the main field at 10:00.
  *
  * Due times are NOT taken from the printed itinerary: for each car,
  *   due = its actual time at the previous control (or its actual stage start), to the minute,
@@ -47,7 +52,8 @@ function rh_tc_schema(PDO $pdo): void {
     )");
     $have = $pdo->query("SHOW COLUMNS FROM rally_time_controls")->fetchAll(PDO::FETCH_COLUMN);
     $add = ['target_seconds' => 'INT NULL', 'plan_due' => 'TIME NULL', 'early_ok' => 'TINYINT NOT NULL DEFAULT 0',
-            'section_id' => 'INT NULL', 'leg_date' => 'DATE NULL', 'start_interval' => 'INT NULL'];
+            'section_id' => 'INT NULL', 'leg_date' => 'DATE NULL', 'start_interval' => 'INT NULL',
+            'classes' => "VARCHAR(60) NOT NULL DEFAULT ''", 'class_targets' => "VARCHAR(120) NOT NULL DEFAULT ''"];
     foreach ($add as $c => $def) if (!in_array($c, $have, true)) $pdo->exec("ALTER TABLE rally_time_controls ADD COLUMN `$c` $def");
     $pdo->exec("CREATE TABLE IF NOT EXISTS rally_tc_entries (
         id          INT AUTO_INCREMENT PRIMARY KEY,
@@ -76,14 +82,72 @@ function rh_tc_controls(PDO $pdo, int $eventId): array {
     foreach ($rows as &$c) {
         $c['date'] = $c['leg_date'] ?: date('Y-m-d', strtotime($evDate . ' +' . max(0, (int)$c['leg'] - 1) . ' day'));
         $c['is_start'] = $c['tc_type'] !== 'sc' && $c['target_seconds'] === null;
+        $c['classes'] = strtoupper(trim((string)($c['classes'] ?? '')));
+        $c['class_targets'] = (string)($c['class_targets'] ?? '');
     }
     return $rows;
+}
+
+/** Class of every car in the entry list: [car_number => 'CRC', ...] (upper case). */
+function rh_tc_car_classes(PDO $pdo): array {
+    $o = [];
+    try { foreach ($pdo->query("SELECT car_number, class_category FROM cars WHERE status = 'active'")->fetchAll(PDO::FETCH_ASSOC) as $r) $o[trim((string)$r['car_number'])] = strtoupper(trim((string)$r['class_category'])); } catch (Throwable $e) {}
+    return $o;
+}
+
+/** Classes named in a control's 'classes' field, and whether the list is "everyone except". */
+function rh_tc_class_list(array $c): array {
+    $s = $c['classes'] ?? ''; $not = $s !== '' && $s[0] === '!';
+    $list = array_values(array_filter(array_map('trim', explode(',', ltrim($s, '!')))));
+    return [$list, $not];
+}
+
+/** Does a car of this class run this control? */
+function rh_tc_runs(array $c, string $cls): bool {
+    [$list, $not] = rh_tc_class_list($c);
+    if (!$list) return true;
+    return $not ? !in_array($cls, $list, true) : in_array($cls, $list, true);
+}
+
+/** Target time (seconds) for a car of this class: its class target if the control has one, else the control's. */
+function rh_tc_target(array $c, string $cls): ?int {
+    if ($cls !== '' && ($c['class_targets'] ?? '') !== '') {
+        foreach (explode(';', $c['class_targets']) as $part) {
+            [$k, $v] = array_pad(array_map('trim', explode('=', $part, 2)), 2, '');
+            if (strtoupper($k) === $cls && preg_match('/^(\d+):(\d{2})$/', $v, $m)) return (int)$m[1] * 3600 + (int)$m[2] * 60;
+        }
+    }
+    return $c['target_seconds'] === null ? null : (int)$c['target_seconds'];
+}
+
+/** Classes that run their own itinerary in a leg (named in any control's 'classes' of that leg). */
+function rh_tc_leg_groups(array $controls, $leg): array {
+    $g = [];
+    foreach ($controls as $c) if ($c['leg'] == $leg) foreach (rh_tc_class_list($c)[0] as $k) $g[$k] = true;
+    return array_keys($g);
+}
+
+/** Do two controls share at least one possible class of car (so one can follow the other in a car's chain)? */
+function rh_tc_compatible(array $a, array $b): bool {
+    [$la, $na] = rh_tc_class_list($a); [$lb, $nb] = rh_tc_class_list($b);
+    if (!$la || !$lb) return true;
+    if (!$na && !$nb) return (bool)array_intersect($la, $lb);
+    if ($na && $nb) return true;
+    [$inc, $exc] = $na ? [$lb, $la] : [$la, $lb];
+    return (bool)array_diff($inc, $exc);
+}
+
+/** The control before $controls[$i] in the same leg that a car running $controls[$i] also ran, or null. */
+function rh_tc_prev(array $controls, int $i): ?array {
+    $c = $controls[$i];
+    for ($j = $i - 1; $j >= 0 && $controls[$j]['leg'] == $c['leg']; $j--) if (rh_tc_compatible($controls[$j], $c)) return $controls[$j];
+    return null;
 }
 
 /** Actual times: [control_id][car_number] => ['ts' => int|null, 'src' => string, 'waived' => bool, 'note' => string] */
 function rh_tc_actuals(PDO $pdo, int $eventId, array $controls): array {
     $out = []; $byId = []; $scBySection = [];
-    foreach ($controls as $c) { $byId[(int)$c['id']] = $c; if ($c['tc_type'] === 'sc' && $c['section_id']) $scBySection[(int)$c['section_id']] = (int)$c['id']; }
+    foreach ($controls as $c) { $byId[(int)$c['id']] = $c; if ($c['tc_type'] === 'sc' && $c['section_id']) $scBySection[(int)$c['section_id']][] = (int)$c['id']; }
     $put = function ($cid, $car, $time, $src) use (&$out) {
         $car = trim((string)$car);
         if ($car === '' || !$time || isset($out[$cid][$car]['ts'])) return;
@@ -103,7 +167,7 @@ function rh_tc_actuals(PDO $pdo, int $eventId, array $controls): array {
         $in = implode(',', array_keys($scBySection));
         try {
             foreach ($pdo->query("SELECT rhs.rally_section_id AS sid, s.car_number, s.start_time FROM rhl_start_times s JOIN rhl_sections rhs ON rhs.id = s.section_id WHERE rhs.rally_section_id IN ($in) ORDER BY s.start_time")->fetchAll(PDO::FETCH_ASSOC) as $r)
-                $put($scBySection[(int)$r['sid']], $r['car_number'], $r['start_time'], 'marshal app');
+                foreach ($scBySection[(int)$r['sid']] as $scid) $put($scid, $r['car_number'], $r['start_time'], 'marshal app');
         } catch (Throwable $e) {}
         try {
             $q = $pdo->prepare("SELECT st.section_id AS sid, COALESCE(d.car_number, c.car_number) AS car_number, st.start_time
@@ -111,7 +175,7 @@ function rh_tc_actuals(PDO $pdo, int $eventId, array $controls): array {
                 LEFT JOIN cars c ON st.device_id > 10000 AND c.id = st.device_id - 10000
                 WHERE st.event_id = ? AND st.section_id IN ($in) AND st.start_time IS NOT NULL");
             $q->execute([$eventId]);
-            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $put($scBySection[(int)$r['sid']], $r['car_number'], $r['start_time'], 'start app');
+            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) foreach ($scBySection[(int)$r['sid']] as $scid) $put($scid, $r['car_number'], $r['start_time'], 'start app');
         } catch (Throwable $e) {}
     }
     // 3. TC marshal screen
@@ -156,7 +220,7 @@ function rh_tc_start_order(PDO $pdo): array {
  * A car whose own start is captured always keeps it, and the cars after it follow it.
  */
 function rh_tc_fill_leg_starts(PDO $pdo, array $controls, array &$act): void {
-    $start = null;
+    $start = null; $cls = rh_tc_car_classes($pdo);
     foreach ($controls as $i => $c) {
         $isSc = $c['tc_type'] === 'sc';
         if (empty($c['is_start']) && !$isSc) continue;
@@ -165,8 +229,8 @@ function rh_tc_fill_leg_starts(PDO $pdo, array $controls, array &$act): void {
         if (!$hasCaptured) continue;   // nothing captured yet at this start: nothing worked out
         $start ??= rh_tc_start_order($pdo);
         $gap = $c['start_interval'] !== null && $c['start_interval'] !== '' ? max(0, (int)$c['start_interval']) : 60;
-        $prev = $controls[$i - 1] ?? null;
-        if ($isSc && $prev && $prev['leg'] == $c['leg']) {
+        $prev = rh_tc_prev($controls, $i);
+        if ($isSc && $prev) {
             // order of check-in at the TC before (ties: start order); cars not checked in there are not worked out
             $pid = (int)$prev['id']; $order = [];
             foreach ($act[$pid] ?? [] as $car => $a) if ($a['ts'] !== null) $order[(string)$car] = [$a['ts'], $start[(string)$car] ?? 9999];
@@ -178,15 +242,20 @@ function rh_tc_fill_leg_starts(PDO $pdo, array $controls, array &$act): void {
             if (!$start) continue;
             $cars = array_keys($start); $minStart = fn($car) => null;
         }
-        $last = null;   // start time of the car before in the running order
+        // each class with its own itinerary in this leg (e.g. CRC) is a separate running order with its own first car
+        $groups = rh_tc_leg_groups($controls, $c['leg']);
+        $grp = fn($car) => in_array($cls[$car] ?? '', $groups, true) ? $cls[$car] : '';
+        $last = [];   // start time of the car before in the running order, per group
         foreach ($cars as $car) {
             $car = (string)$car;
+            if (!rh_tc_runs($c, $cls[$car] ?? '')) continue;
+            $gk = $grp($car);
             $a = $act[$cid][$car] ?? null;
-            if ($a && $a['ts'] !== null) { $last = $a['ts']; continue; }
-            if ($last === null) continue;   // before the first captured car: not worked out
-            $ts = $last + $gap; $min = $minStart($car); if ($min !== null && $ts < $min) $ts = $min;
+            if ($a && $a['ts'] !== null) { $last[$gk] = $a['ts']; continue; }
+            if (!isset($last[$gk])) continue;   // before the first captured car of its group: not worked out
+            $ts = $last[$gk] + $gap; $min = $minStart($car); if ($min !== null && $ts < $min) $ts = $min;
             $act[$cid][$car] = ['ts' => $ts, 'src' => 'from 1st car', 'waived' => $a['waived'] ?? false, 'note' => $a['note'] ?? ''];
-            $last = $ts;
+            $last[$gk] = $ts;
         }
     }
 }
@@ -222,12 +291,14 @@ function rh_tc_sync_live(PDO $pdo, int $eventId): void {
 }
 
 /** Stage a control's penalty is filed under: the next stage of the same leg, else the stage before it. */
-function rh_tc_attach_sections(array $controls): array {
+function rh_tc_attach_sections(array $controls, ?string $cls = null): array {
     $map = [];
+    // with a class: only stages that class runs (a CRC penalty at 2A goes under SS2, not SS3)
+    $ok = fn($x, $c) => $cls === null ? rh_tc_compatible($x, $c) : rh_tc_runs($x, $cls);
     foreach ($controls as $i => $c) {
         $sid = null;
-        for ($j = $i + 1; $j < count($controls) && $controls[$j]['leg'] == $c['leg']; $j++) if ($controls[$j]['tc_type'] === 'sc' && $controls[$j]['section_id']) { $sid = (int)$controls[$j]['section_id']; break; }
-        if (!$sid) for ($j = $i - 1; $j >= 0 && $controls[$j]['leg'] == $c['leg']; $j--) if ($controls[$j]['tc_type'] === 'sc' && $controls[$j]['section_id']) { $sid = (int)$controls[$j]['section_id']; break; }
+        for ($j = $i + 1; $j < count($controls) && $controls[$j]['leg'] == $c['leg']; $j++) if ($controls[$j]['tc_type'] === 'sc' && $controls[$j]['section_id'] && $ok($controls[$j], $c)) { $sid = (int)$controls[$j]['section_id']; break; }
+        if (!$sid) for ($j = $i - 1; $j >= 0 && $controls[$j]['leg'] == $c['leg']; $j--) if ($controls[$j]['tc_type'] === 'sc' && $controls[$j]['section_id'] && $ok($controls[$j], $c)) { $sid = (int)$controls[$j]['section_id']; break; }
         $map[(int)$c['id']] = $sid;
     }
     return $map;
@@ -246,17 +317,21 @@ function rh_tc_compute(PDO $pdo, int $eventId, array $cars = []): array {
     $act = rh_tc_actuals($pdo, $eventId, $controls);
     rh_tc_fill_leg_starts($pdo, $controls, $act);
     foreach ($act as $cid => $rows) foreach ($rows as $car => $a) if (!in_array((string)$car, $cars, true)) $cars[] = (string)$car;
-    $attach = rh_tc_attach_sections($controls);
+    $cls = rh_tc_car_classes($pdo);
+    $attachBy = [];
     foreach ($cars as $car) {
-        $car = (string)$car; $ref = null; $leg = null; $lateTotal = 0; $latePen = 0; $out = false;
+        $car = (string)$car; $ref = null; $leg = null; $lateTotal = 0; $latePen = 0; $out = false; $k = $cls[$car] ?? '';
+        $attach = $attachBy[$k] ??= rh_tc_attach_sections($controls, $k);
         foreach ($controls as $c) {
             $cid = (int)$c['id'];
+            if (!rh_tc_runs($c, $k)) continue;   // not in this car's itinerary (e.g. CRC's shorter Leg 1)
+            $tgt = rh_tc_target($c, $k);
             // New leg: the chain restarts, and the 30-minute total counts again (Art. 45.1: "between two overnight regroups")
             if ($leg !== $c['leg']) { $leg = $c['leg']; $ref = null; $lateTotal = 0; $latePen = 0; $out = false; }
             $a = $act[$cid][$car] ?? ['ts' => null, 'src' => '', 'waived' => false, 'note' => ''];
             $due = null;
-            if ($c['tc_type'] !== 'sc' && $c['target_seconds'] !== null && $ref !== null)
-                $due = intdiv($ref, 60) * 60 + (int)$c['target_seconds'];
+            if ($c['tc_type'] !== 'sc' && $tgt !== null && $ref !== null)
+                $due = intdiv($ref, 60) * 60 + $tgt;
             $cell = ['ref' => $ref, 'due' => $due, 'actual' => $a['ts'], 'src' => $a['src'], 'waived' => $a['waived'], 'note' => $a['note'],
                      'diff' => null, 'pen' => 0, 'rule' => '', 'flag' => ''];
             if ($due !== null && $a['ts'] !== null) {

@@ -761,7 +761,8 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
             $t = ($c['tc_type'] === 'sc' || $c['is_start']) ? $g['actual'] : $g['due'];
             if ($t !== null && ($first === null || $t < $first)) $first = $t;
         }
-        $stat[$cid] = ['first' => $first, 'got' => $got];
+        $runs = 0; foreach ($tcCars as $car) if (isset($TC['grid'][$car][$cid])) $runs++;
+        $stat[$cid] = ['first' => $first, 'got' => $got, 'runs' => $runs];
     }
     $tcLegs = []; foreach ($TC['controls'] as $c) $tcLegs[(int)$c['leg']][] = $c;
 ?>
@@ -779,11 +780,13 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
         <td><?= (int)$c['leg'] ?><br><span class="note"><?= h(date('D j M', strtotime($c['date']))) ?></span></td>
         <td class="car"><a href="?<?= $base ?>&view=tc&tc=<?= $cid ?>"><?= h($c['tc_code']) ?></a></td>
         <td><input name="nm[<?= $cid ?>]" value="<?= h($c['tc_name']) ?>" style="width:100%;min-width:180px;padding:5px 7px;border:1px solid #d0d7de;border-radius:5px"></td>
-        <td class="note"><?= h($c['is_start'] ? 'Leg start' : ($TYPE[$c['tc_type']] ?? $c['tc_type'])) ?></td>
+        <td class="note"><?= h($c['is_start'] ? 'Leg start' : ($TYPE[$c['tc_type']] ?? $c['tc_type'])) ?><?php
+          [$cl, $cn] = rh_tc_class_list($c); if ($cl): ?><br><strong style="color:#9a6700"><?= h(($cn ? 'All except ' : 'Only ') . implode(', ', $cl)) ?></strong><?php endif;
+          if ($c['class_targets'] !== ''): ?><br><strong style="color:#9a6700"><?= h(str_replace(['=', ';'], [' target ', ' · '], $c['class_targets'])) ?></strong><?php endif; ?></td>
         <td class="r"><?php if ($c['tc_type'] === 'sc'): ?><span class="note">stage start</span><input type="hidden" name="tg[<?= $cid ?>]" value=""><?php else: ?><input name="tg[<?= $cid ?>]" value="<?= h(rh_tc_dur($c['target_seconds'] === null ? null : (int)$c['target_seconds'])) ?>" placeholder="start" style="width:64px;text-align:right;padding:5px 7px;border:1px solid #d0d7de;border-radius:5px;font-family:monospace"><?php endif; ?></td>
         <td class="r time"><strong><?= h(rh_tc_hm($st['first'])) ?></strong></td>
         <td class="r time" style="color:#8c959f"><?= h($c['plan_due'] ? substr($c['plan_due'], 0, 5) : '') ?></td>
-        <td class="r note"><?= $st['got'] ?>/<?= count($devices) ?></td>
+        <td class="r note"><?= $st['got'] ?>/<?= $st['runs'] ?></td>
         <td><?php if ($c['tc_type'] !== 'sc' && !$c['is_start']): ?><input type="checkbox" name="eo[<?= $cid ?>]" value="1" <?= $c['early_ok'] ? 'checked' : '' ?> title="Early check-in allowed without penalty (only if the Supplementary Regulations or a bulletin say so — Art. 44.2.11)"><?php endif; ?></td>
       </tr>
     <?php endforeach; ?>
@@ -794,7 +797,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
 
 <?php else:
     $c = $tcById[$selTc]; $cid = $selTc; $prev = null;
-    foreach ($TC['controls'] as $x) { if ((int)$x['id'] === $cid) break; $prev = ((int)$x['leg'] === (int)$c['leg']) ? $x : null; }
+    foreach ($TC['controls'] as $xi => $x) if ((int)$x['id'] === $cid) { $prev = rh_tc_prev($TC['controls'], $xi); break; }
     $isSc = $c['tc_type'] === 'sc';
 ?>
 <?php foreach ($tcLegs as $ln => $list): ?>
@@ -810,7 +813,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
   <div class="card-head">
     <span><?= h($c['tc_code'] . ' — ' . $c['tc_name']) ?></span>
     <?= h($c['is_start'] ? 'Leg ' . $c['leg'] . ' start' : ($TYPE[$c['tc_type']] ?? '')) ?> · <?= h(date('D j M', strtotime($c['date']))) ?>
-    <?php if (!$isSc && !$c['is_start']): ?> · target <?= h(rh_tc_dur((int)$c['target_seconds'])) ?> from <?= h($prev ? ($prev['tc_type'] === 'sc' ? $prev['tc_code'] . ' start' : 'TC ' . $prev['tc_code']) : '?') ?><?php endif; ?>
+    <?php if (!$isSc && !$c['is_start']): ?> · target <?= h(rh_tc_dur((int)$c['target_seconds'])) ?><?= $c['class_targets'] !== '' ? ' (' . h(str_replace(['=', ';'], [' ', ', '], $c['class_targets'])) . ')' : '' ?> from <?= h($prev ? ($prev['tc_type'] === 'sc' ? $prev['tc_code'] . ' start' : 'TC ' . $prev['tc_code']) : '?') ?><?php endif; ?>
     · 1st car due <strong><?= h(rh_tc_hm($stat[$cid]['first']) ?: '–') ?></strong> <span style="opacity:.6">(itinerary <?= h($c['plan_due'] ? substr($c['plan_due'], 0, 5) : '–') ?>)</span>
   </div>
   <?php if ($c['is_start'] || $isSc): $gapMin = $c['start_interval'] !== null ? (int)$c['start_interval'] / 60 : 1; ?>
@@ -829,7 +832,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
     <thead><tr><th>Car</th><th>Driver</th><?php if (!$c['is_start'] && !$isSc): ?><th class="r"><?= h($prev ? ($prev['tc_type'] === 'sc' ? $prev['tc_code'] . ' start' : 'TC ' . $prev['tc_code']) : 'Previous') ?></th><th class="r">Due</th><?php endif; ?>
       <th><?= $isSc ? 'Actual start' : ($c['is_start'] ? 'Start time' : 'Actual (time card)') ?></th><th>From</th><?php if (!$c['is_start'] && !$isSc): ?><th>Result</th><th>Waive</th><?php endif; ?><th>Note</th></tr></thead>
     <tbody>
-    <?php foreach ($tcCars as $car): $g = $TC['grid'][$car][$cid] ?? ['ref' => null, 'due' => null, 'actual' => null, 'src' => '', 'waived' => false, 'note' => '', 'diff' => null, 'pen' => 0, 'flag' => '']; $d = $drvBy[$car] ?? []; $mine = $g['src'] === 'time card'; ?>
+    <?php foreach ($tcCars as $car): if (!isset($TC['grid'][$car][$cid]) && $c['classes'] !== '') continue; $g = $TC['grid'][$car][$cid] ?? ['ref' => null, 'due' => null, 'actual' => null, 'src' => '', 'waived' => false, 'note' => '', 'diff' => null, 'pen' => 0, 'flag' => '']; $d = $drvBy[$car] ?? []; $mine = $g['src'] === 'time card'; ?>
       <tr<?= $g['flag'] ? ' style="background:#ffebe9"' : '' ?>>
         <td class="car">#<?= h($car) ?></td>
         <td><?= h($d['driver_name'] ?? '') ?></td>
