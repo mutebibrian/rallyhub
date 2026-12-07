@@ -4,7 +4,8 @@
  *   - stages SS1–SS5 (Leg 1, Fri 11 Dec 2026) and SS6–SS9 (Leg 2, Sat 12 Dec 2026)
  *   - the itinerary (time controls + target times) from "Draft Itinerary 2" (new version, with SS5)
  *     and "Draft Itinerary 2 CRC - Leg One" (CRC: SS1-SS2 only on Leg 1)
- *   - the entry list (25 crews, division and class) from the official ENTRY LIST (Rallix, 5 Dec 2026)
+ *   - the entry list (31 crews, division and class, start order = entry no.) from the official ENTRY LIST
+ *     signed by the Clerk of the Course (generated 7 Dec 2026)
  *   - a "no tracker" record for every crew without a tracker or phone app, so it can still be timed
  *     (TC times, stage starts and finishes, results). It is switched off by itself once a real
  *     tracker is given that car number in Devices.
@@ -90,32 +91,38 @@ $ITIN = [
     [2, '9C',  'Across The Nile Parc Ferme',         'finish',  '0:20', '15:43', null,  '',     ''],
 ];
 // start no., team, car no., driver, co-driver, make, model, division, class
-$ENTRY = [
-    [1,  'Mafu mafu',                  '4',   'Ponsiano LWAKATAKA',     'Paul MUSAAZI',               'VW',         'Polo 2018',              'Prem',  'SPV'],
-    [2,  'HK Rally Team',              '9',   'Haruna KATAZZA',         'David Kent Dave MWESIGWA',   'Subaru',     'Impreza',                'Prem',  'N'],
-    [3,  'Nagawa Dianah',              '11',  'Julius SEMAMBO',         'Nagawa DIANA',               'Toyota',     'Corolla Sprinter',       'Prem',  '2WD'],
-    [4,  'segamu14racing',             '14',  'Musa SSEGAABWE',         'Mathias KIYEGGA',            'Skoda',      'Fabia RS',               'Prem',  'SPV'],
-    [5,  'KAWUNYEMU Rally team',       '15',  'Samuel Kasozi BWETE',    'Uarban MULINDWA',            'Subaru',     'Wagon',                  'Div 1', 'RC2'],
-    [6,  'MOIL RALLY TEAM',            '17',  'Yasin NASSER',           'Ali KATUMBA',                'Ford',       'Fiesta',                 'Prem',  'RC2'],
-    [7,  'IUEA',                       '20',  'Hassan ALWI',            'Nsubuga MUSA',               'Ford',       'ERM Fiesta Proto',       'Div 1', 'SPV'],
-    [8,  'KCB Nash rally team',        '21',  'Nasser MUTEBI',          'Emmanuel MUGULUSI',          'Mitsubishi', 'Lancer Evolution IX',    'Prem',  'SPV'],
-    [9,  'BISANYIRIZO',                '24',  'Isaac SSOZI',            'Jafari LUKENGE',             'Subaru',     'Impreza (GD)',           'Div 1', '4WD'],
-    [10, 'KCB RALLY TEAM',             '25',  'Oscar NTAMBI',           'Luggya PIUS',                'Mitsubishi', 'Evo X',                  'Div 1', 'RC2'],
-    [11, 'Black Yellow Red',           '26',  'Odeon Niwagaba TUMWEBAZE','Mukuye HUSSEIN',            'Toyota',     'Altezza',                'Div 2', '2WD'],
-    [12, 'TUKO PAMOJA',                '28',  'Ismael LULE',            'Nabira DOREEN',              'VW',         'Polo Protol',            'Div 2', 'SPV'],
-    [13, 'RTM FONG',                   '38',  'Godfrey NSEREKO',        'Johnbosco MUSISI',           'Toyota',     'Etios',                  'Div 2', 'RC4'],
-    [14, 'Walts Rally Team',           '44',  'Walter KIBANDE',         'Duncan KATUMBA',             'Subaru',     'Impreza',                'Div 2', 'N'],
-    [15, 'Team 444',                   '45',  'Ahmed Kinobe KATEETE',   'Morgan SSERUGGA',            'Subaru',     'N12B',                   'Div 2', 'N'],
-    [16, 'Ali Motorsports',            '58',  'Muhammed Ali ASHRAF',    'Muhammed ANEES',             'Subaru',     'Impreza',                'Div 2', 'RC2'],
-    [17, 'Serenity Resort Rally Team', '62',  'Mubiru Bernard SANDE',   'Hassan KATEREGGA',           'Toyota',     'FX',                     '',      'CRC'],
-    [18, 'Munyegera',                  '63',  'Geofrey MUYENGERA',      'Saul MUKOSE',                'Subaru',     'Impreza',                '',      'CRC'],
-    [19, 'Bigbangracing',              '67',  'Dennis Karenzi BAHIZI',  'Shaun BAHIZI',               'Subaru',     'GC8',                    '',      'CRC'],
-    [20, 'Segamu 14 Racing',           '69',  'Sharif Hussein MUYANJA', 'Edward KIYINGI',             'Mitsubishi', 'Lancer',                 '',      'CRC'],
-    [21, 'Asiimwe Doreen',             '72',  'Doreen ASIIMWE',         'Isabirye EDGAR',             'Toyota',     'Corolla FX',             '',      'CRC'],
-    [22, 'GASEMBA RALLY TEAM',         '75',  'Salim Gasemba WAISWA',   'Prosperous NAMARA',          'Subaru',     'Impreza WRX',            'Div 2', 'S'],
-    [23, 'HAJJ RALLY TEAM',            '96',  'Hajj Ahmed SENYONJO',    'Keneth KAVUMA',              'Toyota',     'Corolla',                'Div 2', '2WD'],
-    [24, 'MATAYO RALLY TEAM',          '100', 'Jonas Matayo KANSIIME',  'Eva Louise WEIKAMP',         'Mitsubishi', 'Evo VIII',               'Div 1', 'S'],
-    [25, '',                           '108', 'Moses LUMALA',           'Moses MATOVU',               'Ford',       'Fiesta',                 'Prem',  'SPV'],
+$ENTRY = [   // official ENTRY LIST, Clerk of the Course, generated 7 Dec 2026 (31 crews); entry no. = start order (CRC first)
+    [1,  '',                           '110', 'Mustapha KANAKULYA',     'TBA',                        'Subaru',     'Impreza',                '',      'CRC'],
+    [2,  'Asiimwe Doreen',             '72',  'Doreen ASIIMWE',         'Isabirye EDGAR',             'Toyota',     'Corolla FX',             '',      'CRC'],
+    [3,  '',                           '64',  'Samuel SEKANDI',         'Shainah KOBUSINGYE BOONA',   'Toyota',     'Celica',                 '',      'CRC'],
+    [4,  'Serenity Resort Rally Team', '62',  'Mubiru Bernard SANDE',   'Hassan KATEREGGA',           'Toyota',     'FX',                     '',      'CRC'],
+    [5,  'Munyegera',                  '63',  'Geofrey MUYENGERA',      'Saul MUKOSE',                'Subaru',     'Impreza',                '',      'CRC'],
+    [6,  'Segamu 14 Racing',           '69',  'Sharif Hussein MUYANJA', 'Edward KIYINGI',             'Mitsubishi', 'Lancer',                 '',      'CRC'],
+    [7,  'Bigbangracing',              '67',  'Dennis Karenzi BAHIZI',  'Shaun BAHIZI',               'Subaru',     'GC8',                    '',      'CRC'],
+    [8,  'TUKO PAMOJA',                '28',  'Ismael LULE',            'Nabira DOREEN',              'VW',         'Polo Protol',            'Div 2', 'SPV'],
+    [9,  'HAJJ RALLY TEAM',            '96',  'Hajj Ahmed SENYONJO',    'Keneth KAVUMA',              'Toyota',     'Corolla',                'Div 2', '2WD'],
+    [10, 'Black Yellow Red',           '26',  'Odeon Niwagaba TUMWEBAZE','Mukuye HUSSEIN',            'Toyota',     'Altezza',                'Div 2', '2WD'],
+    [11, 'GASEMBA RALLY TEAM',         '75',  'Salim Gasemba WAISWA',   'Prosperous NAMARA',          'Subaru',     'Impreza WRX',            'Div 2', 'S'],
+    [12, '',                           '23',  'Edward KIRUMIRA',        'Ronald BUKENYA',             'Toyota',     'Runx',                   'Prem',  '2WD'],
+    [13, 'Nagawa Dianah',              '11',  'Julius SEMAMBO',         'Nagawa DIANA',               'Toyota',     'Corolla Sprinter',       'Prem',  '2WD'],
+    [14, '',                           '19',  'Ibrahim LUBEGA',         'TBA',                        'Toyota',     'Corolla FX',             'Div 1', '2WD'],
+    [15, 'RTM FONG',                   '38',  'Godfrey NSEREKO',        'Johnbosco MUSISI',           'Toyota',     'Etios',                  'Div 2', '2WD'],
+    [16, 'Team 444',                   '45',  'Ahmed Kinobe KATEETE',   'Morgan SSERUGGA',            'Subaru',     'N12B',                   'Div 2', 'N'],
+    [17, 'Ali Motorsports',            '58',  'Muhammed Ali ASHRAF',    'Muhammed ANEES',             'Subaru',     'Impreza',                'Div 2', 'RC2'],
+    [18, 'BISANYIRIZO',                '24',  'Isaac SSOZI',            'Jafari LUKENGE',             'Subaru',     'Impreza (GD)',           'Div 1', '4WD'],
+    [19, 'Walts Rally Team',           '44',  'Walter KIBANDE',         'Duncan KATUMBA',             'Subaru',     'Impreza',                'Div 2', 'N'],
+    [20, 'KAWUNYEMU Rally team',       '15',  'Samuel Kasozi BWETE',    'Uarban MULINDWA',            'Subaru',     'Wagon',                  'Div 1', 'RC2'],
+    [21, 'HK Rally Team',              '9',   'Haruna KATAZZA',         'David Kent Dave MWESIGWA',   'Subaru',     'Impreza',                'Prem',  'N'],
+    [22, 'KCB RALLY TEAM',             '25',  'Oscar NTAMBI',           'Luggya PIUS',                'Mitsubishi', 'Evo X',                  'Div 1', 'RC2'],
+    [23, '',                           '50',  'Byron RUGOMOKA',         'Mawanda HAKIM',              'Mitsubishi', 'Lancer Evo X',           'Prem',  'N'],
+    [24, 'KCB Nash rally team',        '21',  'Nasser MUTEBI',          'Emmanuel MUGULUSI',          'Mitsubishi', 'Lancer Evolution IX',    'Prem',  'SPV'],
+    [25, 'MATAYO RALLY TEAM',          '100', 'Jonas Matayo KANSIIME',  'Eva Louise WEIKAMP',         'Mitsubishi', 'Evo VIII',               'Div 1', 'S'],
+    [26, 'segamu14racing',             '14',  'Musa SSEGAABWE',         'Mathias KIYEGGA',            'Skoda',      'Fabia RS',               'Prem',  'SPV'],
+    [27, 'MOIL RALLY TEAM',            '17',  'Yasin NASSER',           'Ali KATUMBA',                'Ford',       'Fiesta',                 'Prem',  'RC2'],
+    [28, '',                           '108', 'Moses LUMALA',           'Moses MATOVU',               'Ford',       'Fiesta',                 'Prem',  'SPV'],
+    [29, 'Mafu mafu',                  '4',   'Ponsiano LWAKATAKA',     'Paul MUSAAZI',               'VW',         'Polo 2018',              'Prem',  'SPV'],
+    [30, '',                           '03',  'Duncan MUBIRU',          'Lwanga HAMUZA',              'Ford',       'Fiesta',                 'Prem',  'SPV'],
+    [31, 'IUEA',                       '20',  'Hassan ALWI',            'Nsubuga MUSA',               'Ford',       'ERM Fiesta Proto',       'Div 1', 'SPV'],
 ];
 
 // ── Event ───────────────────────────────────────────────────────────────────
