@@ -45,23 +45,23 @@ $ITIN = [
     [1, '2',   'Walts Auto 1',                       'tc',      '0:40', '10:57'],
     [1, 'SS2', 'Walts Auto 1',                       'sc',      '',     '10:59', 'SS2'],
     [1, '2A',  'Regroup - In',                       'regroup', '0:45', '11:44'],
-    [1, '2B',  'Regroup - Out / Service A - In',     'service', '0:15', '11:59'],
-    [1, '2C',  'Service A - Out',                    'service', '0:30', '12:29'],
+    [1, '2B',  'Regroup - OUT / Service A - In',     'service', '0:15', '11:59'],
+    [1, '2C',  'Service D - Out',                    'service', '0:30', '12:29'],
     [1, '3',   'Yaobai Cement 2',                    'tc',      '0:15', '12:44'],
     [1, 'SS3', 'Yaobai Cement 2',                    'sc',      '',     '12:46', 'SS3'],
     [1, '4',   'Walts Auto 2',                       'tc',      '0:40', '13:26'],
     [1, 'SS4', 'Walts Auto 2',                       'sc',      '',     '13:28', 'SS4'],
     [1, '4A',  'Regroup - In',                       'regroup', '0:35', '14:03'],
-    [1, '4B',  'Regroup - Out / Service B - In',     'service', '0:15', '14:18'],
+    [1, '4B',  'Regroup - OUT / Service B - In',     'service', '0:15', '14:18'],
     [1, '4C',  'Service B - Out',                    'service', '0:45', '15:03'],
-    [1, '4D',  'Overnight Parc Ferme - In',          'finish',  '0:02', '15:05'],
+    [1, '4D',  'Overnight Parc Ferme',               'finish',  '0:02', '15:05'],
     [2, '4E',  'Start - Across The Nile Resort',     'tc',      '',     '10:00'],
     [2, '4F',  'Service C - In',                     'service', '0:02', '10:02'],
     [2, '4G',  'Service C - Out',                    'service', '0:15', '10:17'],
     [2, '6',   'Kcb 1',                              'tc',      '0:20', '10:37'],
     [2, 'SS6', 'Kcb 1',                              'sc',      '',     '10:39', 'SS6'],
     [2, '6A',  'Regroup - In',                       'regroup', '0:20', '10:59'],
-    [2, '6B',  'Regroup - Out / Service D - In',     'service', '0:15', '11:14'],
+    [2, '6B',  'Regroup - OUT / Service D - In',     'service', '0:15', '11:14'],
     [2, '6C',  'Service D - Out',                    'service', '0:30', '11:44'],
     [2, '7',   'IUEA 1',                             'tc',      '0:03', '11:47'],
     [2, 'SS7', 'IUEA 1',                             'sc',      '',     '11:49', 'SS7'],
@@ -70,7 +70,7 @@ $ITIN = [
     [2, '8',   'IUEA 2',                             'tc',      '0:03', '13:54'],
     [2, 'SS8', 'IUEA 2',                             'sc',      '',     '13:56', 'SS8'],
     [2, '8A',  'Regroup - In',                       'regroup', '0:05', '14:01'],
-    [2, '8B',  'Regroup - Out / Service E - In',     'service', '0:15', '14:16'],
+    [2, '8B',  'Regroup Out / Service E - In',       'service', '0:15', '14:16'],
     [2, '8C',  'Service E - Out',                    'service', '0:30', '14:46'],
     [2, '9',   'Kcb Power Stage',                    'tc',      '0:10', '14:56'],
     [2, 'SS9', 'Kcb Power Stage',                    'sc',      '',     '14:58', 'SS9'],
@@ -249,5 +249,5 @@ else {
 }
 
 say("\n" . ($APPLY ? "Done." : "Dry run only. Run again with --apply to make these changes."));
-say("Check in the itinerary: TC 2C says 'Service D - Out' (set as Service A - Out);");
+say("TC codes and names follow Draft Itinerary 2 as printed (TC 2C is 'Service D - Out' on the sheet).");
 say("TC 7A target says 1:00:00 but its 1st-car time 13:49 is 2:00 after SS7 (11:49) — set to 2:00. Edit in Results admin → Itinerary if wrong.");
