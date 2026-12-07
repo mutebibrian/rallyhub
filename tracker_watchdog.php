@@ -11,7 +11,7 @@ $stmt = $pdo->query("
            TIMESTAMPDIFF(SECOND, MAX(g.created_at), NOW()) AS seconds_ago
     FROM devices d
     LEFT JOIN gps_data g ON g.device_id = d.id
-    WHERE d.status = 'active'
+    WHERE d.status = 'active' AND d.imei NOT LIKE 'NOTRACKER-%'   -- crews without a tracker (timing only)
     GROUP BY d.id
 ");
 

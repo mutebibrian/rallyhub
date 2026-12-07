@@ -4,7 +4,10 @@
  *   - stages SS1–SS5 (Leg 1, Fri 11 Dec 2026) and SS6–SS9 (Leg 2, Sat 12 Dec 2026)
  *   - the itinerary (time controls + target times) from "Draft Itinerary 2" (new version, with SS5)
  *     and "Draft Itinerary 2 CRC - Leg One" (CRC: SS1-SS2 only on Leg 1)
- *   - the entry list (26 crews, division and class)
+ *   - the entry list (25 crews, division and class) from the official ENTRY LIST (Rallix, 5 Dec 2026)
+ *   - a "no tracker" record for every crew without a tracker or phone app, so it can still be timed
+ *     (TC times, stage starts and finishes, results). It is switched off by itself once a real
+ *     tracker is given that car number in Devices.
  *
  * Usage (on the server, from /var/www/html):
  *   php tools/setup_jinja_rally.php                 # shows what it would change, changes nothing
@@ -92,7 +95,7 @@ $ENTRY = [
     [2,  'HK Rally Team',              '9',   'Haruna KATAZZA',         'David Kent Dave MWESIGWA',   'Subaru',     'Impreza',                'Prem',  'N'],
     [3,  'Nagawa Dianah',              '11',  'Julius SEMAMBO',         'Nagawa DIANA',               'Toyota',     'Corolla Sprinter',       'Prem',  '2WD'],
     [4,  'segamu14racing',             '14',  'Musa SSEGAABWE',         'Mathias KIYEGGA',            'Skoda',      'Fabia RS',               'Prem',  'SPV'],
-    [5,  'KAWUNYEMU Rally team',       '15',  'Samuel BWETE',           'Uarban MULINDWA',            'Subaru',     'Wagon',                  'Div 1', 'RC2'],
+    [5,  'KAWUNYEMU Rally team',       '15',  'Samuel Kasozi BWETE',    'Uarban MULINDWA',            'Subaru',     'Wagon',                  'Div 1', 'RC2'],
     [6,  'MOIL RALLY TEAM',            '17',  'Yasin NASSER',           'Ali KATUMBA',                'Ford',       'Fiesta',                 'Prem',  'RC2'],
     [7,  'IUEA',                       '20',  'Hassan ALWI',            'Nsubuga MUSA',               'Ford',       'ERM Fiesta Proto',       'Div 1', 'SPV'],
     [8,  'KCB Nash rally team',        '21',  'Nasser MUTEBI',          'Emmanuel MUGULUSI',          'Mitsubishi', 'Lancer Evolution IX',    'Prem',  'SPV'],
@@ -113,7 +116,6 @@ $ENTRY = [
     [23, 'HAJJ RALLY TEAM',            '96',  'Hajj Ahmed SENYONJO',    'Keneth KAVUMA',              'Toyota',     'Corolla',                'Div 2', '2WD'],
     [24, 'MATAYO RALLY TEAM',          '100', 'Jonas Matayo KANSIIME',  'Eva Louise WEIKAMP',         'Mitsubishi', 'Evo VIII',               'Div 1', 'S'],
     [25, '',                           '108', 'Moses LUMALA',           'Moses MATOVU',               'Ford',       'Fiesta',                 'Prem',  'SPV'],
-    [26, '',                           '50',  'Byron RUGOMOKA',         'Kenneth KAVUMA',             'Mitsubishi', 'Evo X',                  'Div 1', 'RC2'],
 ];
 
 // ── Event ───────────────────────────────────────────────────────────────────
@@ -262,7 +264,38 @@ else {
             if (!$ids) $noTracker[] = $car;
         }
     }
-    if ($noTracker) say("! no active tracker has these car numbers yet (assign them in Devices): #" . implode(', #', $noTracker));
+    // Crews without a tracker: a "no tracker" record (IMEI NOTRACKER-<car>) so they are listed for timing and results.
+    // When a real tracker or phone app has the car number, the no-tracker record is switched off (no double entries).
+    if ($devCols) {
+        foreach ($ENTRY as [$no, $team, $car, $drv, $co, $make, $model, $div, $cls]) {
+            $ph = "NOTRACKER-$car";
+            $q = $pdo->prepare("SELECT id, imei, status FROM devices WHERE car_number = ?"); $q->execute([$car]);
+            $real = 0; $phRow = null;
+            foreach ($q->fetchAll() as $d) { if ($d['imei'] === $ph) $phRow = $d; elseif ($d['status'] === 'active') $real++; }
+            if ($real) {
+                if ($phRow && $phRow['status'] === 'active') { say("~ #$car has a tracker now: its no-tracker record is switched off"); if ($APPLY) $pdo->prepare("UPDATE devices SET status = 'inactive' WHERE id = ?")->execute([$phRow['id']]); }
+                continue;
+            }
+            $f = array_filter(['imei' => $ph, 'driver_name' => $drv, 'co_driver' => $co, 'vehicle_name' => trim("$make $model"), 'car_model' => trim("$make $model"),
+                               'car_number' => $car, 'team_name' => $team, 'class' => $cls, 'nationality' => 'UG', 'status' => 'active'],
+                              fn($k) => in_array($k, $devCols, true), ARRAY_FILTER_USE_KEY);
+            if ($phRow) {
+                if ($phRow['status'] !== 'active') say("+ #$car no tracker: listed for timing again");
+                if ($APPLY) $pdo->prepare("UPDATE devices SET " . implode(', ', array_map(fn($k) => "`$k` = ?", array_keys($f))) . " WHERE id = ?")->execute(array_merge(array_values($f), [$phRow['id']]));
+            } else {
+                say("+ #$car $drv: no tracker yet — added for timing (stage and TC times can be captured)");
+                if ($APPLY) {
+                    if (in_array('created_at', $devCols, true)) $f['created_at'] = date('Y-m-d H:i:s');
+                    $idCol = $pdo->query("SHOW COLUMNS FROM devices LIKE 'id'")->fetch();
+                    if ($idCol && stripos((string)$idCol['Extra'], 'auto_increment') === false) $f = ['id' => (int)$pdo->query("SELECT COALESCE(MAX(id), 0) + 1 FROM devices")->fetchColumn()] + $f;
+                    $pdo->prepare("INSERT INTO devices (`" . implode('`,`', array_keys($f)) . "`) VALUES (" . rtrim(str_repeat('?,', count($f)), ',') . ")")->execute(array_values($f));
+                }
+            }
+        }
+        // no-tracker records of cars no longer on the entry list
+        foreach ($pdo->query("SELECT id, car_number FROM devices WHERE imei LIKE 'NOTRACKER-%' AND status = 'active'")->fetchAll() as $d)
+            if (!in_array((string)$d['car_number'], $listed, true)) { say("- #{$d['car_number']} no-tracker record switched off (not on the entry list)"); if ($APPLY) $pdo->prepare("UPDATE devices SET status = 'inactive' WHERE id = ?")->execute([$d['id']]); }
+    }
     $others = [];
     foreach ($curCars as $car => $rows) foreach ($rows as $r) if (!in_array((string)$car, $listed, true) && $r['status'] === 'active') $others[] = "#$car {$r['driver_name']}";
     if ($others) {

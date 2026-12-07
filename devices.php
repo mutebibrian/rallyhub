@@ -38,6 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("INSERT INTO devices (imei,driver_name,vehicle_name,car_number,team_name,status,created_at) VALUES (?,?,?,?,?,?,NOW())")
                     ->execute([$imei,$driver_name,$vehicle_name,$car_number,$team_name,$status]);
             }
+            // a real tracker now has this car number: switch off the car's "no tracker" record (tools/setup_jinja_rally.php)
+            if ($car_number !== '' && $status === 'active' && strpos($imei, 'NOTRACKER-') !== 0)
+                $pdo->prepare("UPDATE devices SET status='inactive' WHERE imei=? AND car_number=?")->execute(['NOTRACKER-' . $car_number, $car_number]);
             header('Location: devices.php?msg=saved'); exit;
         } catch (PDOException $e) { $error = $e->getMessage(); }
     }
