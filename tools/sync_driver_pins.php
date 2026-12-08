@@ -10,11 +10,16 @@
  *   php tools/sync_driver_pins.php --apply      # makes the changes and prints the new PINs
  *   php tools/sync_driver_pins.php --list       # prints every crew's PIN (to hand out), changes nothing
  *   php tools/sync_driver_pins.php --list --csv > /root/driver_pins.csv
+ *   php tools/sync_driver_pins.php --new-weak --apply   # also replaces guessable PINs (same as the car number,
+ *                                                       # or shorter than 4 digits) with new random 4-digit PINs
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/../rh_db.php';
-$opt = getopt('', ['apply', 'list', 'csv']);
+$opt = getopt('', ['apply', 'list', 'csv', 'new-weak']);
 $APPLY = isset($opt['apply']);
+$WEAK = isset($opt['new-weak']);
+/** A PIN anyone could guess: the car number itself (03 / 3), or fewer than 4 digits. */
+function weak_pin(string $pin, string $car): bool { return strlen($pin) < 4 || ltrim($pin, '0') === ltrim($car, '0'); }
 $pdo = rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
@@ -32,6 +37,7 @@ if (isset($opt['list'])) {
     else echo "Driver PINs (entry list, start order)\n";
     foreach ($entry as $c) {
         $p = $pins[trim((string)$c['car_number'])] ?? null; $pin = $p && $p['is_active'] ? $p['pin'] : '(none — run --apply)';
+        if ($p && $p['is_active'] && weak_pin((string)$p['pin'], trim((string)$c['car_number'])) && !isset($opt['csv'])) $pin .= '   <- guessable, replace with --new-weak --apply';
         if (isset($opt['csv'])) fputcsv($f, [$c['car_number'], $c['driver_name'], $c['co_driver_name'], $c['class_category'], $pin]);
         else printf("  #%-4s %-28s %-4s PIN %s\n", $c['car_number'], mb_strimwidth((string)$c['driver_name'], 0, 28), $c['class_category'], $pin);
     }
@@ -44,6 +50,13 @@ $new = []; $upd = 0; $off = 0;
 foreach ($entry as $c) {
     $car = trim((string)$c['car_number']); $p = $pins[$car] ?? null;
     $f = [trim((string)$c['driver_name']), trim((string)$c['co_driver_name']), trim((string)$c['class_category'])];
+    if ($p && $WEAK && weak_pin((string)$p['pin'], $car)) {
+        do { $pin = (string)random_int(1000, 9999); } while (isset($used[$pin]));
+        $used[$pin] = 1; $new[] = [$car, $f[0], $pin];
+        echo "* #$car {$f[0]}: guessable PIN {$p['pin']} replaced" . ($APPLY ? " by $pin" : '') . "\n";
+        if ($APPLY) $pdo->prepare("UPDATE rhl_driver_pins SET driver_name = ?, co_driver_name = ?, car_class = ?, pin = ?, is_active = 1 WHERE id = ?")->execute([...$f, $pin, $p['id']]);
+        continue;
+    }
     if ($p) {
         $same = $p['is_active'] && $p['driver_name'] === $f[0] && (string)$p['co_driver_name'] === $f[1] && (string)$p['car_class'] === $f[2];
         if (!$same) {
