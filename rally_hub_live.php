@@ -378,16 +378,27 @@ if (isset($_GET['api'])) {
         auth('marshal','admin');
         $sid = (int)($_GET['section_id']??0);
         // Return all active driver pins; if section given, also mark who has already started
-        $rows = db()->prepare("
-            SELECT dp.car_number, dp.driver_name, dp.co_driver_name, dp.car_class,
-                   st.start_time
-            FROM rhl_driver_pins dp
-            LEFT JOIN rhl_start_times st
-                   ON st.car_number=dp.car_number AND st.section_id=?
-            WHERE dp.is_active=1
-            ORDER BY dp.car_number+0, dp.car_number");
-        $rows->execute([$sid ?: 0]);
-        out(['cars'=>$rows->fetchAll(),'section_id'=>$sid]);
+        // The official entry list (cars, active) in start order; the driver-PIN list only when there is no entry list
+        $rows = [];
+        try {
+            $q = db()->prepare("
+                SELECT c.car_number, c.driver_name, c.co_driver_name, c.class_category AS car_class, st.start_time
+                FROM cars c
+                LEFT JOIN rhl_start_times st ON st.car_number=c.car_number AND st.section_id=?
+                WHERE c.status='active'
+                ORDER BY COALESCE(NULLIF(c.seeding_number,0),9999), c.car_number+0, c.car_number");
+            $q->execute([$sid ?: 0]); $rows = $q->fetchAll();
+        } catch (Throwable $e) {}
+        if (!$rows) {
+            $q = db()->prepare("
+                SELECT dp.car_number, dp.driver_name, dp.co_driver_name, dp.car_class, st.start_time
+                FROM rhl_driver_pins dp
+                LEFT JOIN rhl_start_times st ON st.car_number=dp.car_number AND st.section_id=?
+                WHERE dp.is_active=1
+                ORDER BY dp.car_number+0, dp.car_number");
+            $q->execute([$sid ?: 0]); $rows = $q->fetchAll();
+        }
+        out(['cars'=>$rows,'section_id'=>$sid]);
     }
 
     // GET STARTED CARS for a section (finish marshal — only cars that have a start time)
@@ -398,10 +409,11 @@ if (isset($_GET['api'])) {
         // Cars that have been started but not yet finished
         $rows = db()->prepare("
             SELECT st.car_number, st.start_time,
-                   dp.driver_name, dp.co_driver_name, dp.car_class,
+                   COALESCE(c.driver_name, dp.driver_name) AS driver_name, COALESCE(c.co_driver_name, dp.co_driver_name) AS co_driver_name, COALESCE(c.class_category, dp.car_class) AS car_class,
                    ff.id AS ff_id, ff.elapsed_seconds, ff.is_dnf
             FROM rhl_start_times st
             LEFT JOIN rhl_driver_pins dp ON dp.car_number=st.car_number
+            LEFT JOIN cars c ON c.car_number=st.car_number AND c.status='active'
             LEFT JOIN rhl_ff_times ff ON ff.car_number=st.car_number AND ff.section_id=st.section_id
             WHERE st.section_id=?
             ORDER BY st.start_time");
@@ -416,9 +428,10 @@ if (isset($_GET['api'])) {
         if (!$sid) out(['error'=>'Missing section_id'],400);
         $rows = db()->prepare("
             SELECT st.car_number, st.start_time, st.marshal_id,
-                   dp.driver_name, dp.co_driver_name, dp.car_class
+                   COALESCE(c.driver_name, dp.driver_name) AS driver_name, COALESCE(c.co_driver_name, dp.co_driver_name) AS co_driver_name, COALESCE(c.class_category, dp.car_class) AS car_class
             FROM rhl_start_times st
             LEFT JOIN rhl_driver_pins dp ON dp.car_number=st.car_number
+            LEFT JOIN cars c ON c.car_number=st.car_number AND c.status='active'
             WHERE st.section_id=?
             ORDER BY st.start_time");
         $rows->execute([$sid]);
