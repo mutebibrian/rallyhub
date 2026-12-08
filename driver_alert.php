@@ -30,16 +30,47 @@ if (isset($_GET['action']) && $_GET['action'] === 'lastpos' && isset($_GET['devi
 
 $raw  = file_get_contents('php://input');
 $data = json_decode($raw, true);
+if (!is_array($data)) $data = $_POST;   // form posts too
+// Button name: type / alert_type / alert; "quit" is the OK button
+$data['type'] = strtolower(trim((string)($data['type'] ?? $data['alert_type'] ?? $data['alert'] ?? '')));
+if ($data['type'] === 'quit') $data['type'] = 'ok';
+if (!isset($data['lat']) && isset($data['latitude']))  $data['lat'] = $data['latitude'];
+if (!isset($data['lng']) && isset($data['longitude'])) $data['lng'] = $data['longitude'];
+if (!isset($data['lng']) && isset($data['lon']))       $data['lng'] = $data['lon'];
 
-if (!$data || empty($data['type']) || empty($data['device_id'])) {
+// Which car: device_id, or the car number (car_number / car), or the signed-in driver's car.
+// A device_id of a record that is switched off (e.g. replaced when the entry list was loaded)
+// is moved to the car's active record, so an app holding an old id still reaches Race Control.
+$carNo = strtoupper(trim((string)($data['car_number'] ?? $data['car'] ?? ($_SESSION['driver_car'] ?? ''))));
+$devId = intval($data['device_id'] ?? 0);
+try {
+    if ($devId) {
+        $q = $pdo->prepare("SELECT car_number, status FROM devices WHERE id = ?"); $q->execute([$devId]); $d0 = $q->fetch(PDO::FETCH_ASSOC);
+        if (!$d0) $devId = 0;
+        elseif ($d0['status'] !== 'active' && $d0['car_number'] !== '') { $carNo = $carNo ?: (string)$d0['car_number']; $devId = 0; }
+    }
+    if (!$devId && $carNo !== '') {
+        $q = $pdo->prepare("SELECT id FROM devices WHERE car_number = ? ORDER BY status = 'active' DESC, imei LIKE 'NOTRACKER-%' ASC, id DESC LIMIT 1");
+        $q->execute([$carNo]); $devId = (int)$q->fetchColumn();
+        if (!$devId && ctype_digit($carNo)) {   // 3 / 03
+            $q = $pdo->prepare("SELECT id FROM devices WHERE car_number REGEXP '^[0-9]+$' AND CAST(car_number AS UNSIGNED) = ? ORDER BY status = 'active' DESC, id DESC LIMIT 1");
+            $q->execute([(int)$carNo]); $devId = (int)$q->fetchColumn();
+        }
+    }
+} catch (Throwable $e) {}
+$data['device_id'] = $devId;
+
+if (empty($data['type']) || empty($data['device_id'])) {
+    error_log('[driver_alert] refused: ' . (empty($data['type']) ? 'no button type' : 'car not found') . ' — ' . substr((string)$raw ?: json_encode($_POST), 0, 300));
     http_response_code(400);
-    echo json_encode(['success' => false, 'error' => 'Missing type or device_id']);
+    echo json_encode(['success' => false, 'error' => empty($data['type']) ? 'Missing button type' : 'Car not found — send device_id or car_number']);
     exit;
 }
 
 // Only the crew may raise an SOS (FIA 2.1.1): an unknown type is rejected,
 // never turned into an SOS.
 if (!in_array($data['type'], ['sos','overtake','danger','ok'], true)) {
+    error_log('[driver_alert] refused: unknown button ' . substr($data['type'], 0, 40));
     http_response_code(400);
     echo json_encode(['success' => false, 'error' => 'Unknown alert type']);
     exit;
