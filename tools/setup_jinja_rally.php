@@ -39,7 +39,7 @@ $LEG_DATE = [1 => '2026-12-11', 2 => '2026-12-12'];
 $STAGES = [   // code, name, km, leg, order
     ['SS1', 'Yaobai Cement 1', 19.40, 1, 1], ['SS2', 'Walts Auto 1', 23.20, 1, 2],
     ['SS3', 'Yaobai Cement 2', 19.40, 1, 3], ['SS4', 'Walts Auto 2', 23.20, 1, 4],
-    ['SS5', 'Yaobai Cement 3', 19.40, 1, 5],
+    ['SS5', 'Yaobai 3', 19.40, 1, 5],
     ['SS6', 'Kcb 1', 13.20, 2, 1], ['SS7', 'IUEA 1', 2.00, 2, 2],
     ['SS8', 'IUEA 2', 2.00, 2, 3], ['SS9', 'Kcb Power Stage', 12.00, 2, 4],
 ];
@@ -62,8 +62,8 @@ $ITIN = [
     [1, '4A',  'Regroup - In',                       'regroup', '0:40', '14:08', null,  '!CRC', ''],
     [1, '4B',  'Regroup - OUT / Service B - In',     'service', '0:20', '14:28', null,  '!CRC', ''],
     [1, '4C',  'Service B - Out',                    'service', '0:30', '14:58', null,  '!CRC', ''],
-    [1, '5',   'Yaobai Cement 3',                    'tc',      '0:15', '15:13', null,  '!CRC', ''],
-    [1, 'SS5', 'Yaobai Cement 3',                    'sc',      '',     '15:15', 'SS5', '!CRC', ''],
+    [1, '5',   'Yaobai 3',                           'tc',      '0:15', '15:13', null,  '!CRC', ''],
+    [1, 'SS5', 'Yaobai 3',                           'sc',      '',     '15:15', 'SS5', '!CRC', ''],
     [1, '5A',  'Service C - In',                     'service', '0:30', '15:45', null,  '!CRC', ''],
     [1, '5B',  'Service C - Out',                    'service', '0:45', '16:30', null,  '!CRC', ''],
     [1, '5C',  'Overnight Parc Ferme - In',          'finish',  '0:05', '16:35', null,  '!CRC', ''],
@@ -314,4 +314,4 @@ else {
 say("\n" . ($APPLY ? "Done." : "Dry run only. Run again with --apply to make these changes."));
 say("Itinerary: Draft Itinerary 2 (Leg 1, Leg 2) and Draft Itinerary 2 CRC - Leg One. CRC runs SS1-SS2 on Leg 1 (start 9:00, 2A and 2C targets 0:45, finish at 2D),");
 say("then the full Leg 2. Capture the first CRC car's start at TC 0 separately: CRC and the main field each follow their own first car.");
-say("Check: SS5 is printed 'Yaobai Cement 2' (set as Yaobai Cement 3); TC 7B has no target printed (set 0:02, 13:37 -> 13:39).");
+say("Check: TC 7B has no target printed (set 0:02, 13:37 -> 13:39).");
