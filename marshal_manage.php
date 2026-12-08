@@ -96,7 +96,7 @@ if ($action !== '' && $action !== 'login') {
             $ins = $pdo->prepare("INSERT INTO rhl_marshal_users (name, username, password_md5, role, checkpoint_type, is_active) VALUES (?, ?, ?, 'marshal', ?, 1)");
             foreach ($rows as [$name, $user, $pw]) {
                 if ($name === '') { $err = 'Type the marshal\'s name.'; continue; }
-                if ($pw !== '' && strlen($pw) < 8) { $err = "Password for $name: at least 8 characters (or leave it empty to make one)."; continue; }
+                if ($pw !== '' && strlen($pw) < 4) { $err = "Password for $name: at least 4 characters (or leave it empty to make one)."; continue; }
                 $pw = $pw !== '' ? $pw : mm_password();
                 $user = mm_username($pdo, $name, $user);
                 $ins->execute([mb_substr($name, 0, 100), $user, rh_pw_hash($pw), $cp]);
@@ -240,7 +240,7 @@ td select{width:auto;padding:6px 8px;font-size:.85rem}
 <label><input type="radio" name="cp" value="start"><span>Start marshal</span></label>
 <label><input type="radio" name="cp" value="flying_finish" checked><span>Finish marshal</span></label></div></div>
 <div class="f"><label for="u1">Username <span style="text-transform:none;font-weight:500">(optional)</span></label><input id="u1" name="username" placeholder="made from the name, e.g. briano" autocapitalize="none" spellcheck="false"></div>
-<div class="f"><label for="p1">Password <span style="text-transform:none;font-weight:500">(optional)</span></label><input id="p1" name="password" placeholder="leave empty to make one, e.g. eagle-gravel-4821" autocapitalize="none" spellcheck="false" minlength="8"><div class="hint">At least 8 characters if you type your own.</div></div>
+<div class="f"><label for="p1">Password <span style="text-transform:none;font-weight:500">(optional)</span></label><input id="p1" name="password" placeholder="leave empty to make one, e.g. eagle-gravel-4821" autocapitalize="none" spellcheck="false" minlength="4"><div class="hint">At least 4 characters if you type your own.</div></div>
 <button class="btn btn-add" type="submit">Create login</button>
 </form>
 </div>

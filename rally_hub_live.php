@@ -608,7 +608,7 @@ if (isset($_GET['api'])) {
     if ($act==='add_marshal') {
         auth('admin');
         require_once __DIR__ . '/rh_passwords.php';
-        if (strlen((string)($body['password'] ?? '')) < 8) out(['error'=>'Password of at least 8 characters required'],400);   // no default password
+        if (strlen((string)($body['password'] ?? '')) < 4) out(['error'=>'Password of at least 4 characters required'],400);   // no default password
         rh_pw_widen(db(), 'rhl_marshal_users', 'password_md5');
         $pw = rh_pw_hash((string)$body['password']);
         db()->prepare("INSERT INTO rhl_marshal_users (name,username,password_md5,role,checkpoint_type) VALUES (?,?,?,?,?)")
