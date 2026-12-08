@@ -3,7 +3,7 @@
  * Sets up the Jinja rally (KCB National Rally Championship) in Rally Hub:
  *   - stages SS1–SS5 (Leg 1, Fri 11 Dec 2026) and SS6–SS9 (Leg 2, Sat 12 Dec 2026)
  *   - the itinerary (time controls + target times) from "Draft Itinerary 2" (new version, with SS5)
- *     and "Draft Itinerary 2 CRC - Leg One" (CRC: SS1-SS2 only on Leg 1)
+ *     and "Draft Itinerary 2 CRC - Leg One" (CRC: SS1-SS2 only on Leg 1; full Leg 2 like NRC, confirmed 8 Dec)
  *   - the entry list (31 crews, division and class, start order = entry no.) from the official ENTRY LIST
  *     signed by the Clerk of the Course (generated 7 Dec 2026)
  *   - a "no tracker" record for every crew without a tracker or phone app, so it can still be timed
@@ -44,7 +44,7 @@ $STAGES = [   // code, name, km, leg, order
     ['SS8', 'IUEA 2', 2.00, 2, 3], ['SS9', 'Kcb Power Stage', 12.00, 2, 4],
 ];
 // leg, code, name, type, target (h:mm, '' = leg start / stage start), 1st car in itinerary, stage code, who runs it, class targets
-// who runs it: '' everyone, 'CRC' only CRC, '!CRC' everyone except CRC ("Draft Itinerary 2 CRC - Leg One": CRC runs SS1-SS2 only on Leg 1)
+// who runs it: '' everyone, 'CRC' only CRC, '!CRC' everyone except CRC ("Draft Itinerary 2 CRC - Leg One": CRC runs SS1-SS2 only on Leg 1; Leg 2: CRC runs all of it with the NRC targets, confirmed 8 Dec)
 $ITIN = [
     [1, '0',   'Start - Across The Nile Resort',     'tc',      '',     '10:00', null,  '',     ''],
     [1, '1',   'Yaobai Cement 1',                    'tc',      '0:15', '10:15', null,  '',     ''],
