@@ -13,6 +13,11 @@
 function rh_results_load(PDO $pdo, int $eventId): array {
     $sections=$pdo->prepare("SELECT * FROM rally_sections WHERE event_id=? AND COALESCE(status,'')<>'cancelled' ORDER BY day_number,sort_order,CAST(SUBSTRING(section_code,3) AS UNSIGNED),section_code");
     $sections->execute([$eventId]);$sections=$sections->fetchAll();
+    // Who runs each stage, from its stage-start control in the itinerary ('' everyone, 'CRC' only CRC, '!CRC' all except CRC)
+    try{$q=$pdo->prepare("SELECT section_id, classes FROM rally_time_controls WHERE event_id=? AND tc_type='sc' AND section_id IS NOT NULL");$q->execute([$eventId]);
+        $_rc=[];foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r)$_rc[(int)$r['section_id']]=(string)($r['classes']??'');
+        foreach($sections as &$_s)$_s['run_classes']=$_rc[(int)$_s['id']]??'';unset($_s);
+    }catch(Throwable $e){}
     $devices=$pdo->query("SELECT * FROM devices WHERE status='active' ORDER BY CAST(car_number AS UNSIGNED)")->fetchAll();
     $results=[];
     if($sections){
@@ -342,6 +347,14 @@ function rh_is_super_special(array $s): bool {
     return stripos((string)($s["section_code"]??""),"SSS")===0 || stripos((string)($s["section_name"]??""),"super special")!==false;
 }
 
+/** Does a car of this class run this stage (the stage's itinerary 'run_classes': '', 'CRC', '!CRC', or a list)? */
+function rh_section_runs(array $s, string $carClass): bool {
+    $c = trim((string)($s['run_classes'] ?? '')); if ($c === '') return true;
+    $not = $c[0] === '!'; $list = array_filter(array_map('trim', explode(',', ltrim($c, '!'))));
+    $k = strtoupper(trim($carClass)); $hit = false;
+    foreach ($list as $x) { $x = strtoupper($x); if ($k === $x || strpos($k, $x . ' ') === 0 || ($x !== '' && strpos($k, $x) === 0)) { $hit = true; break; } }
+    return $not ? !$hit : $hit;
+}
 function overallRows($results,$sections,$devices,$cls,$selSid=0,$requireCurrent=true){
     $secsToUse=[];foreach($sections as $s){$secsToUse[]=$s;if($selSid&&$s["id"]==$selSid)break;}
     // Results by stage and car number
@@ -366,8 +379,10 @@ function overallRows($results,$sections,$devices,$cls,$selSid=0,$requireCurrent=
             if((strpos($d["class"]??"","CRC")===0)!==($cls&&strpos($cls,"CRC")===0))continue;
         }
         if($selSid&&$requireCurrent){$cur=$byCar[$selSid][$n]??null;if(!$cur||in_array($cur["status"],["dnf","dns","dsq"]))continue;}
-        $tot=0;$pen=0;$st=0;$out=false;$missing=[];$times=[];$items=[];$outStatus="";$outAt="";
+        $tot=0;$pen=0;$st=0;$out=false;$missing=[];$times=[];$items=[];$outStatus="";$outAt="";$sched=0;
         foreach($secsToUse as $s){
+            if(!rh_section_runs($s,(string)($d["class"]??"")))continue;   // not on this car's itinerary (e.g. CRC on SS3-SS5): not missing
+            $sched++;
             $r=$byCar[$s["id"]][$n]??null;
             if(!$r||$r["status"]!=="classified"&&!in_array($r["status"],["dnf","dns","dsq"])||($r["status"]==="classified"&&$r["time_seconds"]===null)){$missing[]=$s["section_code"];continue;}
             foreach($r["penalty_items"]??[] as $it)$items[]=$it+["section_code"=>$s["section_code"]];
@@ -378,7 +393,7 @@ function overallRows($results,$sections,$devices,$cls,$selSid=0,$requireCurrent=
         }
         $t[]=array_merge($d,["car_number"=>$n,"total"=>$tot,"penalty"=>$pen,"grand_total"=>$tot+$pen,"stages"=>$st,
                              "missing"=>$missing,"out"=>$out||($st===0),"out_status"=>$outStatus,"out_at"=>$outAt,
-                             "stage_times"=>$times,"penalty_items"=>$items]);
+                             "stage_times"=>$times,"penalty_items"=>$items,"scheduled"=>$sched]);
     }
     // Dead heat (NCR Art. 64.3): best time on the first stage that is not a super special, then the 2nd, ...
     $tieStages=[];foreach($secsToUse as $s)if(!rh_is_super_special($s))$tieStages[]=$s["id"];
@@ -391,7 +406,8 @@ function overallRows($results,$sections,$devices,$cls,$selSid=0,$requireCurrent=
         return 0;
     };
     // Complete cars first (by total), then cars with missing stage times (most stages first), out at the end
-    usort($t,fn($a,$b)=>$a["out"]<=>$b["out"]?:(count($a["missing"])>0)<=>(count($b["missing"])>0)?:$b["stages"]<=>$a["stages"]
+    // a car whose itinerary has fewer stages (CRC) is ranked after the cars that run them all, when shown together
+    usort($t,fn($a,$b)=>$a["out"]<=>$b["out"]?:$b["scheduled"]<=>$a["scheduled"]?:(count($a["missing"])>0)<=>(count($b["missing"])>0)?:$b["stages"]<=>$a["stages"]
         ?:(abs($a["grand_total"]-$b["grand_total"])<0.0001?$tie($a,$b):$a["grand_total"]<=>$b["grand_total"]));
     return $t;
 }
