@@ -24,7 +24,7 @@ if (($argv[1] ?? '') === '--fan-import') {
     $in = json_decode(stream_get_contents(STDIN), true);
     error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING & ~E_DEPRECATED);
     $pdo = null;
-    foreach (['config/database.php', 'config/db.php', 'db.php', 'config.php', 'includes/config.php'] as $f) if (is_file($f)) {
+    foreach (array_unique(array_merge(['config/database.php', 'config/databas.php', 'config/db.php', 'db.php', 'config.php', 'includes/config.php'], glob('config/*.php') ?: [])) as $f) if (is_file($f) && basename($f) !== 'vapid.php') {
         ob_start(); try { require $f; } catch (Throwable $e) {} ob_end_clean();
         if (isset($pdo) && $pdo instanceof PDO) break;
         if (defined('DB_HOST') && defined('DB_NAME')) {
@@ -33,7 +33,7 @@ if (($argv[1] ?? '') === '--fan-import') {
         foreach (['db_host' => 'db_name', 'host' => 'dbname', 'servername' => 'dbname'] as $hv => $nv) if (isset($$hv, $$nv)) {
             $pdo = new PDO("mysql:host={$$hv};dbname={$$nv};charset=utf8mb4", $username ?? $db_user ?? $user ?? '', $password ?? $db_pass ?? $pass ?? ''); break 2; }
     }
-    if (!$pdo instanceof PDO) { echo "!! Could not open the fan site's database from " . getcwd() . " (no config/database.php with \$pdo or DB_ constants)\n"; exit(2); }
+    if (!$pdo instanceof PDO) { echo "!! Could not open the fan site's database from " . getcwd() . " (no database settings found in its config folder)\n"; exit(2); }
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
     echo "Fan site: " . getcwd() . ", database " . $pdo->query("SELECT DATABASE()")->fetchColumn() . "\n";
