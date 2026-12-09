@@ -15,10 +15,13 @@
  * Options:
  *   --name="SS1 / SS3 / SS5 Yaobai Cement"   name of the line on the event map (default: the stage codes + KML name)
  *   --set-distance                             set the stages' distance to the KML length
+ *   --placemark="walts auto"                   use the line with this name (default: the longest line in the file)
+ *   --start=LAT,LNG  --finish=LAT,LNG          exact start / finish boards: the route is cut at the nearest
+ *                                              points and starts / ends exactly there
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/../rh_db.php';
-$opt = getopt('', ['event:', 'kml:', 'stages:', 'name:', 'apply', 'set-distance']);
+$opt = getopt('', ['event:', 'kml:', 'stages:', 'name:', 'apply', 'set-distance', 'placemark:', 'start:', 'finish:']);
 $APPLY = isset($opt['apply']);
 $eid = (int)($opt['event'] ?? 0);
 $file = (string)($opt['kml'] ?? '');
@@ -30,8 +33,10 @@ if (!is_readable($file)) { fwrite(STDERR, "Cannot read $file\n"); exit(1); }
 // ── Route points from the KML: gx:Track (lon lat alt) or LineString coordinates (lon,lat,alt) ──
 $xml = @simplexml_load_file($file);
 if (!$xml) { fwrite(STDERR, "Not a valid KML file: $file\n"); exit(1); }
-$pts = []; $kmlName = '';
+$pts = []; $kmlName = ''; $want = strtolower(trim((string)($opt['placemark'] ?? '')));
 foreach ($xml->xpath('//*[local-name()="Placemark"]') as $pm) {
+    $nm = $pm->xpath('*[local-name()="name"]'); $nm = $nm ? trim((string)$nm[0]) : '';
+    if ($want !== '' && strtolower($nm) !== $want) continue;
     $c = [];
     foreach ($pm->xpath('.//*[local-name()="Track"]/*[local-name()="coord"]') as $g) {
         $p = preg_split('/\s+/', trim((string)$g)); if (count($p) >= 2) $c[] = [(float)$p[1], (float)$p[0]];
@@ -40,9 +45,23 @@ foreach ($xml->xpath('//*[local-name()="Placemark"]') as $pm) {
         foreach (preg_split('/\s+/', trim((string)$ls)) as $t) { $p = explode(',', $t); if (count($p) >= 2) $c[] = [(float)$p[1], (float)$p[0]]; }
     if (count($c) > count($pts)) { $pts = $c; $n = $pm->xpath('*[local-name()="name"]'); $kmlName = $n ? trim((string)$n[0]) : ''; }   // the longest line in the file
 }
-if (count($pts) < 2) { fwrite(STDERR, "No route line found in $file\n"); exit(1); }
+if (count($pts) < 2) { fwrite(STDERR, "No route line" . ($want !== '' ? " named \"{$opt['placemark']}\"" : '') . " found in $file\n"); exit(1); }
 $hv = function ($a, $b) { $R = 6371; $x = deg2rad($b[0] - $a[0]); $y = deg2rad($b[1] - $a[1]);
     $z = sin($x / 2) ** 2 + cos(deg2rad($a[0])) * cos(deg2rad($b[0])) * sin($y / 2) ** 2; return 2 * $R * asin(min(1, sqrt($z))); };
+// Exact start / finish boards: cut the line at the nearest points (the finish is looked for after the start)
+$ll = function ($v, $what) { $p = array_map('trim', explode(',', (string)$v));
+    if (count($p) !== 2 || !is_numeric($p[0]) || !is_numeric($p[1]) || abs((float)$p[0]) > 90 || abs((float)$p[1]) > 180) { fwrite(STDERR, "--$what must be LAT,LNG\n"); exit(1); }
+    return [(float)$p[0], (float)$p[1]]; };
+$near = function ($pt, $from) use (&$pts, $hv) { $bi = $from; $bd = INF;
+    for ($i = $from; $i < count($pts); $i++) { $d = $hv($pt, $pts[$i]); if ($d <= $bd) { $bd = $d; $bi = $i; } }   // <= : the later point wins a tie (loops)
+    return [$bi, $bd]; };
+foreach (['start', 'finish'] as $w) if (isset($opt[$w])) {
+    $b = $ll($opt[$w], $w);
+    [$i, $d] = $near($b, 0);
+    if ($w === 'start') { $pts = array_merge([$b], array_slice($pts, $i + ($d < 0.005 ? 1 : 0))); }
+    else { [$i, $d] = $near($b, 1); $pts = array_merge(array_slice($pts, 0, $i + ($d < 0.005 ? 0 : 1)), [$b]); }
+    printf("  %s board %.6f,%.6f: route cut at the nearest point, %d m away%s\n", $w, $b[0], $b[1], round($d * 1000), $d > 0.2 ? '  (WARNING: far from the line, check the position)' : '');
+}
 $km = 0; $jump = 0; for ($i = 1; $i < count($pts); $i++) { $d = $hv($pts[$i - 1], $pts[$i]); $km += $d; $jump = max($jump, $d); }
 [$sLat, $sLng] = $pts[0]; [$eLat, $eLng] = $pts[count($pts) - 1];
 printf("%s\nKML \"%s\": %d points, %.2f km, start %.6f,%.6f, finish %.6f,%.6f%s\n", $APPLY ? '=== APPLYING ===' : '=== DRY RUN: nothing is changed. Add --apply ===',
