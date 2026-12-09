@@ -1,8 +1,8 @@
 <?php
 /**
  * Sets up the Jinja rally (KCB National Rally Championship) in Rally Hub:
- *   - stages SS1–SS5 (Leg 1, Fri 11 Dec 2026) and SS6–SS9 (Leg 2, Sat 12 Dec 2026)
- *   - the itinerary (time controls + target times) from "Draft Itinerary 2" (new version, with SS5)
+ *   - stages SS1–SS6 (Leg 1, Fri 11 Dec 2026) and SS7–SS9 (Leg 2, Sat 12 Dec 2026)
+ *   - the itinerary (time controls + target times) from the new "Draft Itinerary" Leg One + Leg Two (9 Dec)
  *     and "Draft Itinerary 2 CRC - Leg One" (CRC: SS1-SS2 only on Leg 1; full Leg 2 like NRC, confirmed 8 Dec)
  *   - the entry list (31 crews, division and class, start order = entry no.) from the official ENTRY LIST
  *     signed by the Clerk of the Course (generated 7 Dec 2026)
@@ -38,57 +38,61 @@ say($APPLY ? "=== APPLYING CHANGES ===" : "=== DRY RUN: nothing is changed. Add 
 $LEG_DATE = [1 => '2026-12-11', 2 => '2026-12-12'];
 $STAGES = [   // code, name, km, leg, order
     ['SS1', 'Yaobai Cement 1', 19.40, 1, 1], ['SS2', 'Walts Auto 1', 23.20, 1, 2],
-    ['SS3', 'Yaobai Cement 2', 19.40, 1, 3], ['SS4', 'Walts Auto 2', 23.20, 1, 4],
-    ['SS5', 'Yaobai 3', 19.40, 1, 5],
-    ['SS6', 'Kcb 1', 13.20, 2, 1], ['SS7', 'IUEA 1', 2.00, 2, 2],
-    ['SS8', 'IUEA 2', 2.00, 2, 3], ['SS9', 'Kcb Power Stage', 12.00, 2, 4],
+    ['SS3', 'Yaobai Cement 2', 19.40, 1, 3], ['SS4', 'Kcb 1', 12.20, 1, 4],
+    ['SS5', 'Yaobai Cement 3', 19.40, 1, 5], ['SS6', 'Walts Auto 3', 23.20, 1, 6],
+    ['SS7', 'IUEA 1', 1.80, 2, 1], ['SS8', 'IUEA 2', 1.80, 2, 2],
+    ['SS9', 'Kcb Power Stage', 12.00, 2, 3],
 ];
 // leg, code, name, type, target (h:mm, '' = leg start / stage start), 1st car in itinerary, stage code, who runs it, class targets
-// who runs it: '' everyone, 'CRC' only CRC, '!CRC' everyone except CRC ("Draft Itinerary 2 CRC - Leg One": CRC runs SS1-SS2 only on Leg 1; Leg 2: CRC runs all of it with the NRC targets, confirmed 8 Dec)
+// who runs it: '' everyone, 'CRC' only CRC, '!CRC' everyone except CRC.
+// Source: new "Draft Itinerary" Leg One + Leg Two (received 9 Dec). Assumptions until the Clerk of the Course confirms:
+//   6B  target 0:45 (sheet prints 16:29, 15:42 + 0:45 = 16:27)
+//   8A  target 1:50 (sheet prints 0:45 but 13:55, and 8B-9B follow from 13:55)
+//   9B  target 1:10 (sheet prints 0:10 but 16:52)
+//   Kcb Power Stage numbered SS9 / TC 9 (sheet prints SS10 / TC 10, its own footer says SS7-SS9)
+//   6D, 6G, 7B have no printed target: taken from the 1st car times (0:02, 0:23, 0:10)
+//   CRC: Leg 1 SS1-SS2 then overnight parc ferme at 2D (CRC sheet), Leg 2 everything like NRC (confirmed 8 Dec)
 $ITIN = [
-    [1, '0',   'Start - Across The Nile Resort',     'tc',      '',     '10:00', null,  '',     ''],
-    [1, '1',   'Yaobai Cement 1',                    'tc',      '0:15', '10:15', null,  '',     ''],
-    [1, 'SS1', 'Yaobai Cement 1',                    'sc',      '',     '10:17', 'SS1', '',     ''],
-    [1, '2',   'Walts Auto 1',                       'tc',      '0:40', '10:57', null,  '',     ''],
-    [1, 'SS2', 'Walts Auto 1',                       'sc',      '',     '10:59', 'SS2', '',     ''],
-    [1, '2A',  'Regroup - In',                       'regroup', '0:40', '11:39', null,  '',     'CRC=0:45'],
-    [1, '2B',  'Regroup - OUT / Service A - In',     'service', '0:20', '11:59', null,  '',     ''],
-    [1, '2C',  'Service A - Out',                    'service', '0:30', '12:29', null,  '',     'CRC=0:45'],
-    [1, '2D',  'Overnight Parc Ferme - In',          'finish',  '0:05', '11:54', null,  'CRC',  ''],
-    [1, '3',   'Yaobai Cement 2',                    'tc',      '0:15', '12:44', null,  '!CRC', ''],
-    [1, 'SS3', 'Yaobai Cement 2',                    'sc',      '',     '12:46', 'SS3', '!CRC', ''],
-    [1, '4',   'Walts Auto 2',                       'tc',      '0:40', '13:26', null,  '!CRC', ''],
-    [1, 'SS4', 'Walts Auto 2',                       'sc',      '',     '13:28', 'SS4', '!CRC', ''],
-    [1, '4A',  'Regroup - In',                       'regroup', '0:40', '14:08', null,  '!CRC', ''],
-    [1, '4B',  'Regroup - OUT / Service B - In',     'service', '0:20', '14:28', null,  '!CRC', ''],
-    [1, '4C',  'Service B - Out',                    'service', '0:30', '14:58', null,  '!CRC', ''],
-    [1, '5',   'Yaobai 3',                           'tc',      '0:15', '15:13', null,  '!CRC', ''],
-    [1, 'SS5', 'Yaobai 3',                           'sc',      '',     '15:15', 'SS5', '!CRC', ''],
-    [1, '5A',  'Service C - In',                     'service', '0:30', '15:45', null,  '!CRC', ''],
-    [1, '5B',  'Service C - Out',                    'service', '0:45', '16:30', null,  '!CRC', ''],
-    [1, '5C',  'Overnight Parc Ferme - In',          'finish',  '0:05', '16:35', null,  '!CRC', ''],
-    [2, '5D',  'Start - Across The Nile Resort',     'tc',      '',     '10:00', null,  '',     ''],
-    [2, '5E',  'Service D - In',                     'service', '0:03', '10:03', null,  '',     ''],
-    [2, '5F',  'Service D - Out',                    'service', '0:15', '10:18', null,  '',     ''],
-    [2, '6',   'Kcb 1',                              'tc',      '0:20', '10:38', null,  '',     ''],
-    [2, 'SS6', 'Kcb 1',                              'sc',      '',     '10:40', 'SS6', '',     ''],
-    [2, '6A',  'Service E - In',                     'service', '0:20', '11:00', null,  '',     ''],
-    [2, '6B',  'Service E - Out/Regroup In',         'service', '0:30', '11:30', null,  '',     ''],
-    [2, '6C',  'Regroup - OUT',                      'regroup', '1:00', '12:30', null,  '',     ''],
-    [2, '7',   'IUEA 1',                             'tc',      '0:05', '12:35', null,  '',     ''],
-    [2, 'SS7', 'IUEA 1',                             'sc',      '',     '12:37', 'SS7', '',     ''],
-    [2, '7A',  'Parc Ferme 1 - Regroup - In',        'regroup', '1:00', '13:37', null,  '',     ''],
-    [2, '7B',  'Regroup - Out',                      'regroup', '0:02', '13:39', null,  '',     ''],
-    [2, '8',   'IUEA 2',                             'tc',      '0:05', '13:44', null,  '',     ''],
-    [2, 'SS8', 'IUEA 2',                             'sc',      '',     '13:46', 'SS8', '',     ''],
-    [2, '8A',  'Service E - In',                     'service', '0:05', '13:51', null,  '',     ''],
-    [2, '8B',  'Service E - Out/Regroup In',         'service', '0:30', '14:21', null,  '',     ''],
-    [2, '8C',  'Regroup Out',                        'regroup', '0:20', '14:41', null,  '',     ''],
-    [2, '9',   'Kcb Power stage',                    'tc',      '0:10', '14:51', null,  '',     ''],
-    [2, 'SS9', 'Kcb Power Stage',                    'sc',      '',     '14:53', 'SS9', '',     ''],
-    [2, '9A',  'Service F - In',                     'service', '0:20', '15:13', null,  '',     ''],
-    [2, '9B',  'Service F - Out',                    'service', '0:10', '15:23', null,  '',     ''],
-    [2, '9C',  'Across The Nile Parc Ferme',         'finish',  '0:20', '15:43', null,  '',     ''],
+    [1, '0',   'Start - Across The Nile Resort',          'tc',      '',     '09:00', null,  '',     ''],
+    [1, '1',   'Yaobai Cement 1',                         'tc',      '0:15', '09:15', null,  '',     ''],
+    [1, 'SS1', 'Yaobai Cement 1',                         'sc',      '',     '09:17', 'SS1', '',     ''],
+    [1, '2',   'Walts Auto 1',                            'tc',      '0:40', '09:57', null,  '',     ''],
+    [1, 'SS2', 'Walts Auto 1',                            'sc',      '',     '09:59', 'SS2', '',     ''],
+    [1, '2A',  'Regroup - In',                            'regroup', '0:45', '10:44', null,  '',     ''],
+    [1, '2B',  'Regroup - OUT / Service D - In',          'service', '0:15', '10:59', null,  '',     ''],
+    [1, '2C',  'Service D - Out',                         'service', '0:30', '11:29', null,  '',     'CRC=0:45'],
+    [1, '2D',  'Overnight Parc Ferme - In',               'finish',  '0:05', '11:49', null,  'CRC',  ''],
+    [1, '3',   'Yaobai Cement 2',                         'tc',      '0:15', '11:44', null,  '!CRC', ''],
+    [1, 'SS3', 'Yaobai Cement 2',                         'sc',      '',     '11:46', 'SS3', '!CRC', ''],
+    [1, '4',   'Kcb 1',                                   'tc',      '0:40', '12:26', null,  '!CRC', ''],
+    [1, 'SS4', 'Kcb 1',                                   'sc',      '',     '12:28', 'SS4', '!CRC', ''],
+    [1, '4A',  'Regroup - In',                            'regroup', '0:45', '13:13', null,  '!CRC', ''],
+    [1, '4B',  'Regroup - OUT / Service E - In',          'service', '0:15', '13:28', null,  '!CRC', ''],
+    [1, '4C',  'Service E - Out',                         'service', '0:30', '13:58', null,  '!CRC', ''],
+    [1, '5',   'Yaobai Cement 3',                         'tc',      '0:15', '14:13', null,  '!CRC', ''],
+    [1, 'SS5', 'Yaobai Cement 3',                         'sc',      '',     '14:15', 'SS5', '!CRC', ''],
+    [1, '6',   'Walts Auto 3',                            'tc',      '0:40', '14:55', null,  '!CRC', ''],
+    [1, 'SS6', 'Walts Auto 3',                            'sc',      '',     '14:57', 'SS6', '!CRC', ''],
+    [1, '6A',  'Service F - In',                          'service', '0:45', '15:42', null,  '!CRC', ''],
+    [1, '6B',  'Service Out / Overnight Parc Ferme - In', 'finish',  '0:45', '16:27', null,  '!CRC', ''],
+    [2, '6C',  'Start - Across The Nile Resort',          'tc',      '',     '09:00', null,  '',     ''],
+    [2, '6D',  'Service F - In',                          'service', '0:02', '09:02', null,  '',     ''],
+    [2, '6E',  'Service F - Out',                         'service', '0:15', '09:17', null,  '',     ''],
+    [2, '6F',  'Parc Ferme 1 - Regroup - In',             'regroup', '0:20', '09:37', null,  '',     ''],
+    [2, '6G',  'Regroup - Out',                           'regroup', '0:23', '10:00', null,  '',     ''],
+    [2, '7',   'IUEA 1',                                  'tc',      '0:03', '10:03', null,  '',     ''],
+    [2, 'SS7', 'IUEA 1',                                  'sc',      '',     '10:05', 'SS7', '',     ''],
+    [2, '7A',  'Parc Ferme 1 - Regroup - In',             'regroup', '1:45', '11:50', null,  '',     ''],
+    [2, '7B',  'Regroup - Out',                           'regroup', '0:10', '12:00', null,  '',     ''],
+    [2, '8',   'IUEA 2',                                  'tc',      '0:03', '12:03', null,  '',     ''],
+    [2, 'SS8', 'IUEA 2',                                  'sc',      '',     '12:05', 'SS8', '',     ''],
+    [2, '8A',  'Regroup - In',                            'regroup', '1:50', '13:55', null,  '',     ''],
+    [2, '8B',  'Regroup - Out / Service H - In',          'service', '0:15', '14:10', null,  '',     ''],
+    [2, '8C',  'Service H - Out',                         'service', '0:30', '14:40', null,  '',     ''],
+    [2, '9',   'Kcb Power Stage',                         'tc',      '0:15', '14:55', null,  '',     ''],
+    [2, 'SS9', 'Kcb Power Stage',                         'sc',      '',     '14:57', 'SS9', '',     ''],
+    [2, '9A',  'Service I - In',                          'service', '0:45', '15:42', null,  '',     ''],
+    [2, '9B',  'Service I - Out / End Parc Ferme',        'finish',  '1:10', '16:52', null,  '',     ''],
 ];
 // start no., team, car no., driver, co-driver, make, model, division, class
 $ENTRY = [   // official ENTRY LIST, Clerk of the Course, generated 7 Dec 2026 (31 crews); entry no. = start order (CRC first)
@@ -312,6 +316,7 @@ else {
 }
 
 say("\n" . ($APPLY ? "Done." : "Dry run only. Run again with --apply to make these changes."));
-say("Itinerary: Draft Itinerary 2 (Leg 1, Leg 2) and Draft Itinerary 2 CRC - Leg One. CRC runs SS1-SS2 on Leg 1 (start 9:00, 2A and 2C targets 0:45, finish at 2D),");
-say("then the full Leg 2. Capture the first CRC car's start at TC 0 separately: CRC and the main field each follow their own first car.");
-say("Check: TC 7B has no target printed (set 0:02, 13:37 -> 13:39).");
+say("Itinerary: new Draft Itinerary Leg One + Leg Two (9 Dec). CRC runs SS1-SS2 on Leg 1 (2C target 0:45, finish at 2D), then the full Leg 2.");
+say("Capture the first CRC car's start at TC 0 separately: CRC and the main field each follow their own first car.");
+say("To confirm with the Clerk of the Course: 6B 0:45 (sheet 16:29), 8A 1:50 (sheet prints 0:45), 9B 1:10 (sheet prints 0:10), Power Stage = SS9 (sheet SS10).");
+say("Stage roads changed (SS4 = Kcb, SS6 = Walts Auto): run tools/set_stage_route.php again for SS2/SS6 and SS4/SS9.");
