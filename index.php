@@ -659,11 +659,22 @@ $currentEventId = null;
 try {
     $stmt = $pdo->query("SELECT id, event_name, event_date, status FROM rally_events ORDER BY event_date DESC");
     $events = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    foreach ($events as $event) {
-        if ($event['status'] == 'upcoming') {
-            $currentEventId = $event['id'];
-            break;
+    // Which event opens first: ?event=ID in the link, else the event running now
+    // (status active / live / running / ongoing), else the next rally by date
+    // (from 2 days ago, so it stays selected while it runs), else the newest.
+    $want = isset($_GET['event']) ? (int)$_GET['event'] : 0;
+    foreach ($events as $event) if ((int)$event['id'] === $want) { $currentEventId = $event['id']; break; }
+    if (!$currentEventId) foreach ($events as $event) {
+        if (in_array(strtolower((string)$event['status']), ['active', 'live', 'running', 'ongoing', 'in_progress'], true)) { $currentEventId = $event['id']; break; }
+    }
+    if (!$currentEventId) {
+        $from = date('Y-m-d', strtotime('-2 days')); $best = null;
+        foreach ($events as $event) {
+            $st = strtolower((string)$event['status']);
+            if (in_array($st, ['done', 'completed', 'finished', 'cancelled', 'canceled', 'archived'], true)) continue;
+            if ((string)$event['event_date'] >= $from && ($best === null || (string)$event['event_date'] < (string)$best['event_date'])) $best = $event;
         }
+        if ($best) $currentEventId = $best['id'];
     }
     if (!$currentEventId && count($events) > 0) {
         $currentEventId = $events[0]['id'];
@@ -2339,6 +2350,7 @@ function escapeHtml(text) { if (!text) return ''; return $('<div>').text(text).h
 
 function changeEvent() {
     currentEventId = $('#eventSelector').val();
+    try { const u = new URL(location.href); if (currentEventId && currentEventId !== '0') u.searchParams.set('event', currentEventId); else u.searchParams.delete('event'); history.replaceState(null, '', u); } catch (e) {}
     fetchAndUpdate();
     if (window._reloadSectionTimes) { window._reloadSectionTimes(); } else if (dataTable) dataTable.ajax.url('get_section_times.php?current=1&event_id=' + currentEventId).load();
 }
