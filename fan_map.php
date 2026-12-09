@@ -1,0 +1,124 @@
+<?php
+/**
+ * fan_map.php — adds the stage routes and spectator layers to the fan site's map
+ * (fan.rally-hub.app), like spectators.php: red stage roads with S / FF, numbered viewing
+ * points, dashed green spectator roads, parking / service / VIP areas and a legend.
+ *
+ * The fan site loads it with one line before </body> in its index.php:
+ *   <script src="https://tracking.rally-hub.app/fan_map.php?rally=<?php echo urlencode($selected_rally_key ?? ''); ?>"></script>
+ * It returns JavaScript. For a fan-site rally that is not linked to an event below, it does nothing.
+ * Public data only (routes, viewing points, times); no cars, alerts or crews.
+ */
+require_once __DIR__ . '/rh_db.php';
+require_once __DIR__ . '/rh_spectator_lib.php';
+header('Content-Type: application/javascript; charset=utf-8');
+header('Cache-Control: public, max-age=120');
+
+// fan-site rally key  =>  tracking event id
+$LINK = [
+    'kcb_jinja_nrc8_2026' => 14,
+];
+$rk = (string)($_GET['rally'] ?? '');
+$eid = (int)($_GET['event'] ?? ($LINK[$rk] ?? 0));
+if (!$eid) { echo "/* Rally Hub: no tracking event linked to this rally */\n"; exit; }
+try {
+    $pdo = rh_new_pdo();
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    $d = rh_spectator_data($pdo, $eid);
+} catch (Throwable $e) { echo "/* Rally Hub: data not available */\n"; exit; }
+// stage roads far from the viewing points (> 60 km, e.g. a wrong old route) are left out
+$vs = array_values(array_filter($d['spots'], fn($x) => $x['kind'] === 'view'));
+if ($vs) {
+    $cLa = array_sum(array_column($vs, 'lat')) / count($vs); $cLo = array_sum(array_column($vs, 'lng')) / count($vs);
+    $d['routes'] = array_values(array_filter($d['routes'], fn($r) => hypot(($r['pts'][0][0] - $cLa) * 110.57, ($r['pts'][0][1] - $cLo) * 111.32) < 60));
+}
+$data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) . ' ' . $r['name'], 'pts' => $r['pts']], $d['routes']),
+         'lines' => $d['lines'], 'areas' => $d['areas']];
+?>
+/* Rally Hub stage routes for the fan map */
+(function () {
+  var D = <?= json_encode($data, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+  var tries = 0;
+  function ready() {
+    try { if (typeof L !== 'undefined' && typeof map !== 'undefined' && map && map.addLayer) return start(); } catch (e) {}
+    if (++tries < 150) setTimeout(ready, 200);
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function badge(txt, bg, fg, w) {
+    w = w || 30;
+    return L.divIcon({className: '', iconSize: [w, 30], iconAnchor: [w / 2, 15], popupAnchor: [0, -14],
+      html: '<div style="min-width:' + w + 'px;height:30px;padding:0 4px;box-sizing:border-box;border-radius:15px;background:' + bg + ';color:' + fg +
+            ';border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font:800 12px Inter,system-ui,sans-serif">' + txt + '</div>'});
+  }
+  function start() {
+    var base = L.layerGroup().addTo(map), bounds = [];
+    D.areas.forEach(function (a) {
+      var c = a.kind === 'parking' ? '#1565c0' : a.kind === 'service' ? '#7b1fa2' : '#f2b705';
+      L.polygon(a.pts, {color: c, weight: 2, fillOpacity: .25}).bindTooltip(esc(a.name), {sticky: true}).addTo(base);
+    });
+    D.lines.forEach(function (l) {
+      L.polyline(l.pts, {color: '#1f8a4c', weight: 4, dashArray: '8 6'}).bindTooltip(esc(l.name) + ' (spectator access)', {sticky: true}).addTo(base);
+      bounds = bounds.concat(l.pts);
+    });
+    D.routes.forEach(function (r) {
+      L.polyline(r.pts, {color: '#fff', weight: 8, opacity: .85}).addTo(base);
+      L.polyline(r.pts, {color: '#e10600', weight: 5}).bindTooltip(esc(r.label) + ': closed road, cars racing', {sticky: true}).addTo(base);
+      bounds = bounds.concat(r.pts);
+    });
+    // The page's points (viewing points, service, START / FF) drawn with their own symbols
+    function pinFor(p) {
+      var n = String(p.point_name || ''), lc = n.toLowerCase(), t = p.point_type;
+      if (t === 'stage' || / - start$| - ff\b|flying finish/i.test(n)) return /start$/i.test(n) ? badge('S', '#1f8a4c', '#fff') : badge('FF', '#111', '#fff', 36);
+      if (lc.indexOf('parking') >= 0) return badge('P', '#1565c0', '#fff');
+      if (t === 'service') return badge('&#128295;', '#7b1fa2', '#fff');
+      var m = n.match(/(\d+)\s*$/);
+      return badge(m ? m[1] : '&#9733;', '#f2b705', '#111');
+    }
+    function draw(points) {
+      try { (markers || []).forEach(function (m) { map.removeLayer(m); }); } catch (e) {}
+      var out = [];
+      (points || []).forEach(function (p) {
+        var la = parseFloat(p.latitude), lo = parseFloat(p.longitude);
+        if (!la || !lo) return;
+        var mk = L.marker([la, lo], {icon: pinFor(p)}).addTo(map);
+        mk.bindPopup('<div style="font-family:Inter,system-ui;min-width:200px"><b style="color:#e10600;font-size:1rem">' + esc(p.point_name) + '</b><br>' +
+          (p.stage_name ? '<span style="font-size:.8rem">Stage: ' + esc(p.stage_name) + '</span><br>' : '') +
+          (p.best_for ? '<span style="font-size:.8rem">' + esc(p.best_for) + '</span><br>' : '') +
+          '<hr style="margin:8px 0"><a href="https://www.google.com/maps/dir/?api=1&destination=' + la + ',' + lo + '" target="_blank" rel="noopener" ' +
+          'style="background:#e10600;color:#fff;padding:5px 12px;border-radius:20px;text-decoration:none;font-size:.7rem;display:inline-block">GET DIRECTIONS</a></div>');
+        out.push(mk);
+      });
+      try { markers = out; } catch (e) {}
+      return out;
+    }
+    window.updateMapMarkers = draw;
+    try { updateMapMarkers = draw; } catch (e) {}
+    var pts = (typeof allPoints !== 'undefined' && allPoints) ? allPoints : [];
+    draw(pts);
+    pts.forEach(function (p) { var la = parseFloat(p.latitude), lo = parseFloat(p.longitude); if (la && lo) bounds.push([la, lo]); });
+    if (bounds.length) map.fitBounds(L.latLngBounds(bounds), {padding: [30, 30]});
+    var lg = L.control({position: 'bottomleft'});
+    lg.onAdd = function () {
+      var el = L.DomUtil.create('div');
+      el.style.cssText = 'background:rgba(255,255,255,.95);color:#111;border-radius:8px;font:12px/1.6 Inter,system-ui,sans-serif;box-shadow:0 1px 5px rgba(0,0,0,.3);max-width:190px';
+      var row = function (sw, t) { return '<div style="display:flex;align-items:center;gap:6px">' + sw + t + '</div>'; };
+      var dot = function (c) { return '<span style="flex:0 0 12px;width:12px;height:12px;border-radius:3px;background:' + c + ';display:inline-block"></span>'; };
+      var body = row('<span style="flex:0 0 16px;height:4px;background:#e10600;display:inline-block"></span>', 'Stage (closed road)') +
+        row('<span style="flex:0 0 16px;height:0;border-top:3px dashed #1f8a4c;display:inline-block"></span>', 'Spectator road') +
+        row(dot('#f2b705'), 'Viewing point') + row(dot('#1f8a4c'), 'S: stage start') + row(dot('#111'), 'FF: flying finish') +
+        row(dot('#1565c0'), 'Parking') + row(dot('#7b1fa2'), 'Service park');
+      var open = map.getSize().x >= 600;
+      var paint = function () {
+        el.innerHTML = '<div data-k style="cursor:pointer;font-weight:700;padding:6px 10px">' + (open ? '&#9662; Map key' : '&#9656; Map key') + '</div>' +
+          (open ? '<div style="padding:0 10px 8px">' + body + '</div>' : '');
+        el.querySelector('[data-k]').onclick = function () { open = !open; paint(); };
+      };
+      paint();
+      L.DomEvent.disableClickPropagation(el);
+      return el;
+    };
+    lg.addTo(map);
+  }
+  ready();
+})();
