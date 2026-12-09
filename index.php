@@ -1837,6 +1837,7 @@ body.ops-light .page-wrap .dataTables_wrapper input,body.ops-light .page-wrap .d
             <a href="results_public.php"><i class="fas fa-list-ol"></i>Public Results</a>
             <a href="fan_results.php"><i class="fas fa-users"></i>Fan View</a>
             <a href="track.php" target="_blank"><i class="fas fa-share-nodes"></i>Fan Tracking (public)</a>
+            <a href="spectators.php" target="_blank"><i class="fas fa-binoculars"></i>Spectator Guide (public)</a>
         </div>
     </div>
     <select id="eventSelector" class="ops-event" onchange="changeEvent()" title="Rally event">
