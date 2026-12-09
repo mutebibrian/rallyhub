@@ -55,8 +55,8 @@
     document.documentElement.appendChild(splash);
     var t0 = Date.now(), gone = false;
     var hide = function () { if (gone) return; gone = true; splash.classList.add('out'); setTimeout(function () { splash && splash.remove(); }, 600); };
-    window.addEventListener('load', function () { setTimeout(hide, Math.max(0, 1300 - (Date.now() - t0))); });
-    setTimeout(hide, 6000);                       // never longer than 6 s, even on a slow connection
+    window.addEventListener('load', function () { setTimeout(hide, Math.max(0, 5000 - (Date.now() - t0))); });
+    setTimeout(hide, 8000);                       // shown at least 5 s; never longer than 8 s, even on a slow connection
   }
 
   // ── Install prompt (Android): keep the browser's event to show our own button ──
@@ -101,7 +101,7 @@
   var scheduled = false;
   function schedule() {
     if (scheduled || !canOffer()) return; scheduled = true;
-    timer = setTimeout(showToast, splash ? 4500 : 3000);   // comes 3 s after the page is up, stays 10 s, comes back after 1 and 3 min
+    timer = setTimeout(showToast, splash ? 8000 : 3000);   // comes 3 s after the page is up, stays 10 s, comes back after 1 and 3 min
   }
 
   // ── After the page is built: logo, the page's own install button ──
