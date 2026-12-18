@@ -13,6 +13,13 @@ $updated = '18 December 2026';
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy policy – Rally Hub</title>
+<meta name="description" content="How Rally Hub collects, uses and protects personal information, including WhatsApp stage-time messages.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Privacy policy – Rally Hub">
+<meta property="og:description" content="How Rally Hub collects, uses and protects personal information.">
+<meta property="og:url" content="https://tracking.rally-hub.app/privacy.php">
+<meta property="og:image" content="https://tracking.rally-hub.app/android-chrome-512x512.png">
+<link rel="canonical" href="https://tracking.rally-hub.app/privacy.php">
 <link rel="icon" href="favicon.png">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f24;--muted:#5b6470;--line:#e3e6ea;--accent:#d32f2f}
