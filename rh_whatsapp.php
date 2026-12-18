@@ -64,6 +64,7 @@ function rh_wa_fmt(float $sec): string {
 /** Sends the approved template with 4 text values. Returns ['ok'=>bool, 'id'=>?, 'error'=>?]. */
 function rh_wa_send_template(string $to, array $params): array {
     if (!rh_wa_configured()) return ['ok' => false, 'error' => 'WhatsApp is not set up (wa_token / wa_phone_number_id in config/secrets.php)'];
+    if (!preg_match('/^\d{10,15}$/', $to)) return ['ok' => false, 'error' => 'Not a valid phone number: "' . $to . '"'];
     $ver = (string)(rh_secret('wa_api_version') ?: 'v21.0');
     $url = rtrim((string)(rh_secret('wa_api_base') ?: 'https://graph.facebook.com'), '/') . '/' . rawurlencode($ver) . '/' . rawurlencode((string)rh_secret('wa_phone_number_id')) . '/messages';
     $payload = [
