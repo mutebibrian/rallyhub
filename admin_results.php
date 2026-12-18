@@ -36,6 +36,7 @@ const PTS_NRC     = [50, 45, 40, 37, 34, 31, 29, 27, 25, 23, 21, 19, 17, 15, 13,
 const PTS_DIV     = [20, 15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 2, 2, 2, 2, 1];                            // Table 2, Divisions / 2WD / CRC
 const PTS_PS_NRC  = [10, 9, 8, 7, 6, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 1];                            // Table 1, Power Stage bonus NRC overall
 const PTS_PS_2WD  = [7, 6, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1];                                         // Table 1, Power Stage bonus 2WD
+const PTS_PS_CRC  = PTS_PS_2WD;   // CRC runs the Power Stage too; the NCR table has no CRC column, so the 2WD bonus scale is used
 
 // --- DB ---
 $pdo = rh_new_pdo();
@@ -424,7 +425,7 @@ if ($view === 'print') {
             $rows = $provSheet($k)['rows'];
             [$cat] = $PROV[$k];
             // Power Stage bonus: order on the Power Stage among the category's classified cars (NCR Art. 3.1.1b)
-            $psScale = $cat === 'NRC' ? PTS_PS_NRC : ($cat === '2WD' ? PTS_PS_2WD : null);
+            $psScale = ['NRC' => PTS_PS_NRC, '2WD' => PTS_PS_2WD, 'CRC' => PTS_PS_CRC][$cat] ?? null;
             $psPos = [];
             if ($psScale && $psSec) {
                 $okCars = []; foreach ($rows as $r) if ($r['ok']) $okCars[(string)$r['car_number']] = true;
