@@ -20,4 +20,10 @@ return [
     // current mobile app keeps working). Set to false once the app sends the
     // token — required for FIA compliance (2.3.4 / 2.3.5).
     'allow_legacy_app_calls' => true,
+
+    // WhatsApp stage times (Meta WhatsApp Cloud API) — see rh_whatsapp.php. Leave out to switch off.
+    // 'wa_token'           => 'EAAG...permanent System User access token',
+    // 'wa_phone_number_id' => '123456789012345',   // "Phone number ID" in WhatsApp Manager / API Setup
+    // 'wa_template'        => 'stage_time',        // approved template with 4 body variables
+    // 'wa_template_lang'   => 'en',
 ];

@@ -496,6 +496,12 @@ if (isset($_GET['api'])) {
                  'elapsed_fmt'=> $elapsed!==null ? fmt($elapsed) : null,
                  'is_jump_start'=>(bool)$is_jump,'is_dnf'=>(bool)$dnf];
         if ($jump_msg) $resp['alert'] = $jump_msg;
+        // Stage time to the crew's WhatsApp, sent after the marshal has the reply
+        // (not when the time is below the stage minimum — that is usually a wrong entry, checked first)
+        if ($elapsed !== null && !$dnf && !$is_jump) {
+            require_once __DIR__ . '/rh_whatsapp.php';
+            if (rh_wa_configured()) rh_reply_then($resp, fn() => rh_wa_notify_stage_time(db(), $sid, $car, (float)$elapsed));
+        }
         out($resp);
     }
 

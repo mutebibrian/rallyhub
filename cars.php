@@ -155,7 +155,7 @@ try {
 <div class="container-fluid">
     <div class="page-header">
         <div class="page-title"><i class="fas fa-car-side"></i> Cars & Crews</div>
-        <a href="add_car.php" class="btn-add"><i class="fas fa-plus"></i> Add Car/Crew</a>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><a href="whatsapp_numbers.php" class="btn-add" style="background:#1E9E5A"><i class="fab fa-whatsapp"></i> WhatsApp numbers</a><a href="add_car.php" class="btn-add"><i class="fas fa-plus"></i> Add Car/Crew</a></div>
     </div>
 
     <?php if ($msg === 'saved'): ?><div class="alert-success"><i class="fas fa-check-circle me-2"></i> Car saved successfully.</div><?php endif; ?>
