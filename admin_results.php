@@ -33,7 +33,7 @@ $CSRF = $_SESSION['csrf'];
 define('CLERK_OF_COURSE', '');   // name printed under the Clerk of the Course signature on provisional classifications
 // Championship points on the Provisional Classification (2026 FMU NCR, Art. 3.1, Tables 1 and 2). Last value = that place and below.
 const PTS_NRC     = [50, 45, 40, 37, 34, 31, 29, 27, 25, 23, 21, 19, 17, 15, 13, 11, 9, 7, 5, 3];      // Table 1, FIA & National
-const PTS_DIV     = [20, 15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 2, 2, 2, 2, 1];                            // Table 2, Divisions / 2WD
+const PTS_DIV     = [20, 15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 2, 2, 2, 2, 1];                            // Table 2, Divisions / 2WD / CRC
 const PTS_PS_NRC  = [10, 9, 8, 7, 6, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 1];                            // Table 1, Power Stage bonus NRC overall
 const PTS_PS_2WD  = [7, 6, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1];                                         // Table 1, Power Stage bonus 2WD
 
@@ -398,7 +398,7 @@ if ($view === 'print') {
                 'rows' => classRows($results, $sections, $devices, $legs), 'legs' => array_keys($legs)];
     };
     // Provisional classifications per championship category, at the end of the rally (signed by the Clerk of the Course)
-    $PROV = ['nrc' => ['NRC', 'FMU NRC'], 'prem' => ['Prem', 'FMU NRC Premier'], 'div1' => ['Div.1', 'FMU NRC Div.1'], 'div2' => ['Div.2', 'FMU NRC Div.2'], '2wd' => ['2WD', 'FMU NRC 2WD']];
+    $PROV = ['nrc' => ['NRC', 'FMU NRC'], 'prem' => ['Prem', 'FMU NRC Premier'], 'div1' => ['Div.1', 'FMU NRC Div.1'], 'div2' => ['Div.2', 'FMU NRC Div.2'], '2wd' => ['2WD', 'FMU NRC 2WD'], 'crc' => ['CRC', 'FMU CRC']];
     $provSheet = function ($key) use ($results, $devices, $legs, $sections, $multiLeg, $PROV) {
         [$cat, $label] = $PROV[$key];
         $rows = array_values(array_filter(classRows($results, $sections, $devices, $legs), fn($r) => rh_in_category($r, $cat)));
@@ -648,7 +648,7 @@ table.pvt tr.pdnf td{color:#555;font-style:italic}
     <?php endforeach; ?>
     <a href="?<?= $base ?>&view=print&psheet=final" class="<?= $ps === 'final' ? 'active' : '' ?>">Overall (FMU ALL)</a>
     <span style="color:#a7f3c8;font-size:13px">Provisional:</span>
-    <?php foreach (['nrc' => 'NRC', 'prem' => 'Premier', 'div1' => 'Div.1', 'div2' => 'Div.2', '2wd' => '2WD', 'all' => 'All 5'] as $k => $l): ?><a href="?<?= $base ?>&view=print&psheet=prov_<?= $k ?>" class="<?= $ps === 'prov_' . $k ? 'active' : '' ?>"><?= $l ?></a><?php endforeach; ?>
+    <?php foreach (['nrc' => 'NRC', 'prem' => 'Premier', 'div1' => 'Div.1', 'div2' => 'Div.2', '2wd' => '2WD', 'crc' => 'CRC', 'all' => 'All 6'] as $k => $l): ?><a href="?<?= $base ?>&view=print&psheet=prov_<?= $k ?>" class="<?= $ps === 'prov_' . $k ? 'active' : '' ?>"><?= $l ?></a><?php endforeach; ?>
     <a href="?<?= $base ?>&view=print&psheet=penalties" class="<?= $ps === 'penalties' ? 'active' : '' ?>">Penalties</a>
   </div>
 </div>
