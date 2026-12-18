@@ -26,4 +26,7 @@ return [
     // 'wa_phone_number_id' => '123456789012345',   // "Phone number ID" in WhatsApp Manager / API Setup
     // 'wa_template'        => 'stage_time',        // approved template with 4 body variables
     // 'wa_template_lang'   => 'en',
+    // Contact shown on privacy.php (public page)
+    // 'privacy_email' => '',
+    // 'privacy_phone' => '',
 ];
