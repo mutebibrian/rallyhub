@@ -31,6 +31,11 @@ $CSRF = $_SESSION['csrf'];
 
 // Official printed at the foot of every sheet
 define('CLERK_OF_COURSE', '');   // name printed under the Clerk of the Course signature on provisional classifications
+// Championship points on the Provisional Classification (2026 FMU NCR, Art. 3.1, Tables 1 and 2). Last value = that place and below.
+const PTS_NRC     = [50, 45, 40, 37, 34, 31, 29, 27, 25, 23, 21, 19, 17, 15, 13, 11, 9, 7, 5, 3];      // Table 1, FIA & National
+const PTS_DIV     = [20, 15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 2, 2, 2, 2, 1];                            // Table 2, Divisions / 2WD
+const PTS_PS_NRC  = [10, 9, 8, 7, 6, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 1];                            // Table 1, Power Stage bonus NRC overall
+const PTS_PS_2WD  = [7, 6, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1];                                         // Table 1, Power Stage bonus 2WD
 
 // --- DB ---
 $pdo = rh_new_pdo();
@@ -236,6 +241,13 @@ function ofmt($sec) {   // 0:02:16.20
     $h = (int)($sec / 3600); $m = (int)(fmod($sec, 3600) / 60); $s = $sec - $h * 3600 - $m * 60;
     return sprintf('%d:%02d:%05.2f', $h, $m, $s);
 }
+function hms($sec, $blankZero = false) {   // 02:07:02 (Provisional Classification)
+    if ($sec === null || $sec < 0 || ($blankZero && $sec < 0.5)) return '';
+    $t = (int)round($sec); $h = intdiv($t, 3600);
+    return $h ? sprintf('%02d:%02d:%02d', $h, intdiv($t % 3600, 60), $t % 60) : sprintf('%02d:%02d', intdiv($t, 60), $t % 60);
+}
+function pts(array $scale, $pos) { return ($pos === '' || $pos === null || $pos < 1) ? 0 : $scale[min((int)$pos, count($scale)) - 1]; }
+function nat3($n) { $c = strtoupper(trim((string)$n)) ?: 'UGA'; return ['UG' => 'UGA', 'KE' => 'KEN', 'TZ' => 'TZA', 'TAN' => 'TZA', 'RW' => 'RWA', 'BI' => 'BDI', 'SS' => 'SSD', 'CD' => 'COD'][$c] ?? $c; }
 function odiff($sec) {
     if ($sec === null || abs($sec) < 0.005) return '-';
     $sec = abs($sec); $h = (int)($sec / 3600); $m = (int)(fmod($sec, 3600) / 60); $s = $sec - $h * 3600 - $m * 60;
@@ -392,18 +404,56 @@ if ($view === 'print') {
                 'sub' => 'End of rally — ' . ($multiLeg ? legsLabel(array_keys($legs)) : implode(' · ', array_column($sections, 'section_code'))), 'rows' => $rows, 'legs' => array_keys($legs)];
     };
     $penSheet = ['mode' => 'penalties', 'title' => 'Penalties Applied', 'sub' => '2026 FMU National Competition Rules', 'rows' => $allPens];
+    // Provisional Classification document (portrait, like the FMU's printed sheet): categories one after another,
+    // split into pages; columns Ord N Drivers Clas Team Car Time Pen Total Diff + championship points
+    $psSec = null; foreach ($sections as $s) if (stripos((string)($s['section_name'] ?? ''), 'power') !== false) $psSec = $s;
+    $provDoc = function (array $keys) use ($provSheet, $PROV, $psSec, $results) {
+        $blocks = [];
+        foreach ($keys as $k) {
+            $rows = $provSheet($k)['rows'];
+            [$cat] = $PROV[$k];
+            // Power Stage bonus: order on the Power Stage among the category's classified cars (NCR Art. 3.1.1b)
+            $psScale = $cat === 'NRC' ? PTS_PS_NRC : ($cat === '2WD' ? PTS_PS_2WD : null);
+            $psPos = [];
+            if ($psScale && $psSec) {
+                $okCars = []; foreach ($rows as $r) if ($r['ok']) $okCars[(string)$r['car_number']] = true;
+                $n = 0; foreach (stageRows($results, (int)$psSec['id']) as $sr) if ($sr['ok'] && isset($okCars[(string)$sr['car_number']])) $psPos[(string)$sr['car_number']] = ++$n;
+            }
+            foreach ($rows as &$r) {
+                $r['p_rally'] = $r['ok'] ? pts($cat === 'NRC' ? PTS_NRC : PTS_DIV, $r['pos']) : 0;
+                $r['p_ps'] = $psScale && isset($psPos[(string)$r['car_number']]) ? pts($psScale, $psPos[(string)$r['car_number']]) : 0;
+            }
+            unset($r);
+            $blocks[] = ['label' => $PROV[$k][1], 'rows' => $rows];
+        }
+        // Paginate: about 40 lines fit under the header of a portrait page; a category title + column heads takes 4
+        $pages = [[]]; $used = 0; $CAP = 40;
+        foreach ($blocks as $b) {
+            $rows = $b['rows']; $first = true;
+            do {
+                if ($used + 4 + min(3, max(1, count($rows))) > $CAP && $pages[count($pages) - 1]) { $pages[] = []; $used = 0; }
+                $take = max(1, $CAP - $used - 4);
+                $part = array_splice($rows, 0, $take);
+                $pages[count($pages) - 1][] = ['label' => $b['label'] . ($first ? '' : ' (continued)'), 'rows' => $part];
+                $used += 4 + max(1, count($part)); $first = false;
+            } while ($rows);
+        }
+        $out = []; $n = count($pages);
+        foreach ($pages as $i => $bl) $out[] = ['mode' => 'provdoc', 'page' => $i + 1, 'pages' => $n, 'blocks' => $bl, 'title' => 'Provisional Classification', 'sub' => ''];
+        return $out;
+    };
     if (preg_match('/^ss(\d+)$/', $ps, $m) && isset($secById[(int)$m[1]])) $sheets[] = $stageSheet($secById[(int)$m[1]]);
     elseif (preg_match('/^leg(\d+)$/', $ps, $m) && isset($legs[(int)$m[1]])) { foreach ($legs[(int)$m[1]] as $s) $sheets[] = $stageSheet($s); $sheets[] = $legSheet((int)$m[1]); }
     elseif (preg_match('/^legc(\d+)$/', $ps, $m) && isset($legs[(int)$m[1]])) $sheets[] = $legSheet((int)$m[1]);
     elseif ($ps === 'final') $sheets[] = $finalSheet();
-    elseif (preg_match('/^prov_(\w+)$/', $ps, $m) && isset($PROV[$m[1]])) $sheets[] = $provSheet($m[1]);
-    elseif ($ps === 'prov_all' && $sections) foreach (array_keys($PROV) as $k) $sheets[] = $provSheet($k);
+    elseif (preg_match('/^prov_(\w+)$/', $ps, $m) && isset($PROV[$m[1]])) $sheets = $provDoc([$m[1]]);
+    elseif ($ps === 'prov_all' && $sections) $sheets = $provDoc(array_keys($PROV));
     elseif ($ps === 'penalties') $sheets[] = $penSheet;
     elseif ($sections) {
         $ps = 'all';
         foreach ($legs as $ln => $ls) { foreach ($ls as $s) $sheets[] = $stageSheet($s); if ($multiLeg) $sheets[] = $legSheet($ln); }
         $sheets[] = $finalSheet();
-        foreach (array_keys($PROV) as $k) $sheets[] = $provSheet($k);
+        $sheets = array_merge($sheets, $provDoc(array_keys($PROV)));
         if ($allPens) $sheets[] = $penSheet;
     }
 }
@@ -518,10 +568,33 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
 .sheet-footer{margin-top:auto;padding-top:14px;border-top:1px solid #000;display:flex;justify-content:space-between;gap:20px}
 .sig-block{flex:1}.sig-line{border-bottom:1px solid #000;min-height:26px;margin-bottom:3px}.sig-label{font-size:7pt;font-family:Arial,sans-serif}
 .pub{font-size:7pt;font-family:Arial,sans-serif;margin-top:6px;display:flex;justify-content:space-between}
+/* Provisional Classification: portrait, laid out like the FMU's printed sheet */
+@page prov{size:A4 portrait;margin:10mm 10mm}
+.sheet.prov{page:prov;font-family:Calibri,Carlito,Arial,sans-serif;color:#000}
+@media screen{.sheet.prov{width:210mm;min-height:297mm;padding:10mm}}
+.pv-hdr{display:flex;align-items:center;gap:10px}
+.pv-logo{width:120px;flex-shrink:0}.pv-logo img{max-height:78px;max-width:118px;object-fit:contain}
+.pv-r{width:auto;display:flex;gap:6px;justify-content:flex-end}.pv-r img{max-height:70px;max-width:110px}
+.pv-mid{flex:1;text-align:center}.pv-champ{font-size:15pt}.pv-date{font-size:10.5pt;margin-top:12px}
+.pv-title{text-align:center;font-size:25pt;margin:2px 0 4px}
+.pv-meta{display:flex;justify-content:space-between;font-size:10.5pt;line-height:1.55;margin-bottom:6px}
+.pv-docno{display:inline-block;min-width:40px}
+.pv-cat{text-align:center;font-size:17pt;font-weight:bold;margin:10px 0 2px}
+table.pvt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.6pt}
+table.pvt th{font-size:10pt;font-weight:normal;text-align:left;background:#f1f1f1;padding:1px 2px;white-space:nowrap;overflow:hidden}
+table.pvt td{padding:1px 2px;white-space:nowrap;overflow:hidden;text-overflow:clip;border-bottom:.4px solid #eee}
+table.pvt tbody tr:nth-child(even) td{background:#f7f7f7}
+table.pvt .r{text-align:right}table.pvt td.sm{font-size:6pt}
+table.pvt tr.sep td{font-weight:bold;background:#fff!important;border-bottom:1px solid #000;padding-top:4px}
+table.pvt tr.pdnf td{color:#555;font-style:italic}
+.pv-foot{margin-top:auto;padding:24px 0 6px 40px;font-size:10.5pt;line-height:1.6}
+.sheet.prov,table.pvt th,table.pvt tbody tr:nth-child(even) td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{
   header,.print-toolbar{display:none!important}
   body{background:#fff}
   .sheet{margin:0;padding:0;width:100%;min-height:0;box-shadow:none;height:190mm}
+  .sheet.prov{height:auto;min-height:0;max-height:276mm;overflow:hidden}
+  .sheet.prov .pv-foot{margin-top:18px}
 }
 @media (max-width:700px){header{padding:10px 12px}.container{padding:14px 10px}.row2{flex-wrap:wrap}}
 </style>
@@ -554,6 +627,7 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
 <div class="print-toolbar">
   <strong>🖨️ <?= h($RALLY_NAME) ?></strong>
   <button class="pbtn" onclick="window.print()">Print / Save PDF</button>
+  <?php if (strpos($ps, 'prov_') === 0 || $ps === 'all'): ?><label style="font-size:13px">Document no. <input id="docno" value="<?= h((string)($_GET['docno'] ?? '')) ?>" style="width:70px;padding:4px;border-radius:4px;border:none" oninput="document.querySelectorAll('.pv-docno').forEach(e=>e.textContent=this.value)"></label><?php endif; ?>
   <div class="plinks">
     <a href="?<?= $base ?>&view=print&psheet=all" class="<?= $ps === 'all' ? 'active' : '' ?>">All sheets</a>
     <?php foreach ($legs as $ln => $ls): ?>
@@ -570,6 +644,57 @@ table.rtbl .c-car,table.rtbl .c-drv{font-weight:bold}
 
 <?php if (!$sheets): ?><div class="sheet"><p class="empty">No stages set up for this event yet.</p></div><?php endif; ?>
 <?php foreach ($sheets as $sh): $mode = $sh['mode']; ?>
+<?php if ($mode === 'provdoc'): ?>
+<div class="sheet prov">
+  <img class="sheet-wm" src="uploads/rallyhublogo.png?v=<?= @filemtime(__DIR__ . '/uploads/rallyhublogo.png') ?>" alt="">
+  <div class="pv-hdr">
+    <div class="pv-logo"><img src="<?= h($champLogo) ?>" alt="Championship logo"></div>
+    <div class="pv-mid">
+      <div class="pv-champ"><?= h(trim((string)($branding['championship_name'] ?? '')) ?: $RALLY_NAME) ?></div>
+      <div class="pv-date"><?= h(!empty($branding['date_range']) ? $branding['date_range'] : (!empty($event['event_date']) ? date('d-m-Y', strtotime($event['event_date'])) : '')) ?></div>
+    </div>
+    <div class="pv-logo pv-r"><?php if ($clubLogo): ?><img src="<?= h($clubLogo) ?>" alt="Organising club"><?php endif; ?><img src="<?= h($rallyLogo) ?>" alt="Rally logo"></div>
+  </div>
+  <div class="pv-title">Provisional Classification</div>
+  <div class="pv-meta">
+    <div>Document : <span class="pv-docno"><?= h((string)($_GET['docno'] ?? '')) ?></span><br>Page : <?= (int)$sh['page'] ?> from <?= (int)$sh['pages'] ?></div>
+    <div style="text-align:right">Time : <?= date('H:i') ?><br>Date : <?= date('d-m-Y') ?></div>
+  </div>
+  <?php foreach ($sh['blocks'] as $b): ?>
+  <div class="pv-cat"><?= h($b['label']) ?></div>
+  <table class="pvt">
+    <colgroup><col style="width:4%"><col style="width:4%"><col style="width:27%"><col style="width:5%"><col style="width:11%"><col style="width:12%"><col style="width:7%"><col style="width:5%"><col style="width:7%"><col style="width:6%"><col style="width:3.5%"><col style="width:3%"><col style="width:3%"><col style="width:3.5%"></colgroup>
+    <thead><tr><th>Ord</th><th>N</th><th>Drivers</th><th>Clas</th><th>Team</th><th>Car</th><th class="r">Time</th><th class="r">Pen</th><th class="r">Total</th><th class="r">Diff</th><th class="r">Rall</th><th class="r">Leg</th><th class="r">PS</th><th class="r">Tot</th></tr></thead>
+    <tbody>
+    <?php if (!$b['rows']): ?><tr><td colspan="14" style="text-align:center;color:#666">No classified crews</td></tr><?php endif; ?>
+    <?php $sep = false; foreach ($b['rows'] as $r):
+        if (!$r['ok'] && !$sep) { $sep = true; ?><tr class="sep"><td colspan="14">Not classified</td></tr><?php }
+        $drv = trim((string)($r['driver_name'] ?? '')); $co = trim((string)($r['co_driver'] ?? ''));
+        $crew = $drv . '(' . nat3($r['nationality'] ?? '') . ')' . ($co !== '' ? ' / ' . $co . '(' . nat3(($r['co_nationality'] ?? '') ?: ($r['nationality'] ?? '')) . ')' : '');
+        $pen = (float)$r['penalty']; $tot = $r['p_rally'] + $r['p_ps']; ?>
+      <tr<?= $r['ok'] ? '' : ' class="pdnf"' ?>>
+        <td class="r"><?= h($r['pos']) ?></td>
+        <td class="r"><?= h($r['car_number']) ?></td>
+        <td><?= h($crew) ?></td>
+        <td><?= h((string)($r['class'] ?? '')) ?></td>
+        <td><?= h(trim((string)($r['team_name'] ?? '')) ?: $drv) ?></td>
+        <td><?= h(vehicle($r)) ?></td>
+        <td class="r"><?= $r['ok'] ? hms($r['total']) : '' ?></td>
+        <td class="r"><?= $pen > 0 ? hms($pen) : '' ?></td>
+        <td class="r"><?= $r['ok'] ? hms($r['grand_total']) : h(outText($r)) ?></td>
+        <td class="r sm"><?= $r['ok'] && ($r['dfl'] ?? null) ? hms($r['dfl'], true) : '' ?></td>
+        <td class="r"><?= $r['ok'] ? $r['p_rally'] : '' ?></td>
+        <td class="r"><?= $r['ok'] ? 0 : '' ?></td>
+        <td class="r"><?= $r['ok'] ? $r['p_ps'] : '' ?></td>
+        <td class="r"><?= $r['ok'] ? $tot : '' ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  <?php endforeach; ?>
+  <div class="pv-foot">Clerk of the course :<br><br><?= h(CLERK_OF_COURSE) ?: '..........................................' ?></div>
+</div>
+<?php continue; endif; ?>
 <div class="sheet">
   <img class="sheet-wm" src="uploads/rallyhublogo.png?v=<?= @filemtime(__DIR__ . '/uploads/rallyhublogo.png') ?>" alt="">
   <div class="page-hdr">
