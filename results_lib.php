@@ -281,12 +281,17 @@ function rh_apply_penalties(PDO $pdo, int $eventId, array $sections, array $devi
     };
     // Maximum lateness (Art. 45.1) = retired at that control (Art. 54.1.3): stage times after it are not counted
     $ownFastest = $tcRes ? rh_maxlate_retire($tcRes, $sections, $devices, $results) : [];
+    // Clerk of the Course compensations (negative seconds) give the crew its official stage time
+    $comp = [];
+    foreach ($pens as $p) if (($p['rule'] ?? '') === 'coc_comp' && (float)$p['seconds'] < 0)
+        $comp[(int)$p['section_id']][(string)$p['car_number']] = ($comp[(int)$p['section_id']][(string)$p['car_number']] ?? 0) + (float)$p['seconds'];
     // Fastest classified stage time per stage and category, before any restart is applied
+    // (a compensated time counts as the crew's stage time, as on the stage results)
     $fastest = [];
     foreach ($results as $sid => $rows) foreach ($rows as $r) {
         if (($r['status'] ?? '') !== 'classified' || $r['time_seconds'] === null) continue;
         $cat = rh_penalty_category($r['class'] ?? '', $r['drivetrain'] ?? '');
-        $t = (float)$r['time_seconds'];
+        $t = (float)$r['time_seconds'] + ($comp[(int)$sid][(string)($r['car_number'] ?? '')] ?? 0);
         if (!isset($fastest[$sid][$cat]) || $t < $fastest[$sid][$cat]) $fastest[$sid][$cat] = $t;
     }
     // Art. 54.2.3: a crew deemed retired on the last stage before the overnight regroup keeps its own time
