@@ -238,7 +238,12 @@ $champLogo = eventLogo(array_merge([$branding['championship_logo_path'] ?? ''], 
 // --- Formatting ---
 function ofmt($sec) {   // 0:02:16.20
     if ($sec === null || $sec < 0) return '-';
-    $h = (int)($sec / 3600); $m = (int)(fmod($sec, 3600) / 60); $s = $sec - $h * 3600 - $m * 60;
+    $sec = round($sec, 2);
+    $h = (int)($sec / 3600);
+    $m = (int)(fmod($sec, 3600) / 60);
+    $s = round($sec - $h * 3600 - $m * 60, 2);
+    if ($s >= 60) { $s -= 60; $m++; }
+    if ($m >= 60) { $m -= 60; $h++; }
     return sprintf('%d:%02d:%05.2f', $h, $m, $s);
 }
 function hms($sec, $blankZero = false) {   // 02:07:02 (Provisional Classification)
@@ -250,9 +255,15 @@ function pts(array $scale, $pos) { return ($pos === '' || $pos === null || $pos 
 function nat3($n) { $c = strtoupper(trim((string)$n)) ?: 'UGA'; return ['UG' => 'UGA', 'KE' => 'KEN', 'TZ' => 'TZA', 'TAN' => 'TZA', 'RW' => 'RWA', 'BI' => 'BDI', 'SS' => 'SSD', 'CD' => 'COD'][$c] ?? $c; }
 function odiff($sec) {
     if ($sec === null || abs($sec) < 0.005) return '-';
-    $sec = abs($sec); $h = (int)($sec / 3600); $m = (int)(fmod($sec, 3600) / 60); $s = $sec - $h * 3600 - $m * 60;
+    $sec = round(abs($sec), 2);
+    $h = (int)($sec / 3600);
+    $m = (int)(fmod($sec, 3600) / 60);
+    $s = round($sec - $h * 3600 - $m * 60, 2);
+    if ($s >= 60) { $s -= 60; $m++; }
+    if ($m >= 60) { $m -= 60; $h++; }
     return $h ? sprintf('+%d:%02d:%05.2f', $h, $m, $s) : sprintf('+%d:%05.2f', $m, $s);
 }
+function rstfmt($sec) { $t = (int)round((float)$sec); return '+' . intdiv($t, 60) . ':' . sprintf('%02d', $t % 60); }   // restart penalty "+10:00" / "+5:00"
 function penfmt($sec) {   // "10 s" / "1:30 min"
     $sec = (float)$sec;
     if ($sec <= 0) return '-';
@@ -325,8 +336,8 @@ function classRows(array $results, array $secs, array $devices, array $legs): ar
         $r['ok'] = !$r['out'] && !$r['missing'];
         if (!$r['ok']) { $r['pos'] = ''; continue; }
         $r['pos'] = ++$pos;
-        $r['dfl'] = $lead === null ? null : $r['grand_total'] - $lead;
-        $r['dpv'] = $prev === null ? null : $r['grand_total'] - $prev;
+        $r['dfl'] = $lead === null ? null : round($r['grand_total'] - $lead, 2);
+        $r['dpv'] = $prev === null ? null : round($r['grand_total'] - $prev, 2);
         $lead ??= $r['grand_total']; $prev = $r['grand_total'];
     }
     return $rows;
@@ -395,8 +406,8 @@ if ($view === 'print') {
         foreach ($rows as &$r) {
             if (!$r['ok']) { $r['pos'] = ''; continue; }
             $r['pos'] = ++$pos;
-            $r['dfl'] = $lead === null ? null : $r['grand_total'] - $lead;
-            $r['dpv'] = $prev === null ? null : $r['grand_total'] - $prev;
+            $r['dfl'] = $lead === null ? null : round($r['grand_total'] - $lead, 2);
+            $r['dpv'] = $prev === null ? null : round($r['grand_total'] - $prev, 2);
             $lead ??= $r['grand_total']; $prev = $r['grand_total'];
         }
         unset($r);
@@ -722,7 +733,7 @@ table.pvt tr.pdnf td{color:#555;font-style:italic}
         <td><?= h($r['label']) ?><?= $p['quantity'] !== null ? ' (' . h(qty($p['quantity'])) . ' ' . h($r['unit'] ?? '') . ')' : '' ?></td>
         <td><?= h($r['art']) ?></td>
         <td class="wrap"><?= h(trim($p['reason'] . ($p['decision_ref'] ? ' — Decision ' . $p['decision_ref'] : ''))) ?></td>
-        <td class="t"><?= !empty($r['status']) ? h(statusText($r['status'])) : (!empty($r['restart']) ? 'Fastest + ' . penfmt($p['seconds']) : penfmt($p['seconds'])) ?></td>
+        <td class="t"><?= !empty($r['status']) ? h(statusText($r['status'])) : (!empty($r['restart']) ? 'Restart (' . rstfmt($p['seconds']) . ')' : penfmt($p['seconds'])) ?></td>
       </tr>
     <?php endforeach; ?>
     </tbody>
@@ -1047,7 +1058,7 @@ table.pvt tr.pdnf td{color:#555;font-style:italic}
         <td><?= h($r['label']) ?><?= $p['quantity'] !== null ? '<br><span class="note">' . h(qty($p['quantity'])) . ' ' . h($r['unit'] ?? '') . '</span>' : '' ?><?= in_array((int)$p['id'], $orphanIds, true) ? '<br><span class="pen">not counted: no time on this stage</span>' : '' ?></td>
         <td><?= h($r['art']) ?></td>
         <td><?= h($p['reason']) ?><?= $p['decision_ref'] ? '<br><span class="note">Decision ' . h($p['decision_ref']) . '</span>' : '' ?></td>
-        <td class="r pen"><?= !empty($r['status']) ? h(statusText($r['status'])) : (!empty($r['restart']) ? 'fastest + ' . penfmt($p['seconds']) : penfmt($p['seconds'])) ?></td>
+        <td class="r pen"><?= !empty($r['status']) ? h(statusText($r['status'])) : (!empty($r['restart']) ? rstfmt($p['seconds']) : penfmt($p['seconds'])) ?></td>
         <td class="note"><?= h($p['entered_by']) ?><?= $p['created_at'] ? '<br>' . h(date('j M H:i', strtotime($p['created_at']))) : '' ?></td>
         <td><?php if (!empty($p['tc'])): ?><a class="note" href="?<?= $base ?>&view=tc">change in Time controls</a><?php else: ?><form method="post" onsubmit="return confirm('Remove this penalty?')"><input type="hidden" name="csrf" value="<?= $CSRF ?>"><input type="hidden" name="action" value="void_penalty"><input type="hidden" name="event_id" value="<?= $eventId ?>"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>"><input type="hidden" name="back" value="<?= h($backQS) ?>"><button class="del-btn">Remove</button></form><?php endif; ?></td>
       </tr>
@@ -1092,7 +1103,7 @@ table.pvt tr.pdnf td{color:#555;font-style:italic}
 const RULES = <?= json_encode($RULES, JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 const $ = id => document.getElementById(id);
 let edited = false;
-function fmtPen(s){ if(!(s>0)) return ''; if(s<60) return s+' s'; const m=Math.floor(s/60), r=Math.round(s-m*60); return m+':'+String(r).padStart(2,'0')+' min'; }
+function fmtPen(s){ if(!(s>0)) return ''; s=Math.round(s); if(s<60) return s+' s'; const m=Math.floor(s/60), r=s%60; return m+':'+String(r).padStart(2,'0')+' min'; }
 function calc(){
   const r = RULES[$('pRule').value], q = Math.ceil(parseFloat($('pQty').value)||0), o = $('pOff').value;
   if ('fixed' in r) return r.fixed;
@@ -1112,7 +1123,7 @@ function refresh(){
   if (!edited) $('pSecs').value = r.free ? '' : (calc() || '');
   const s = parseFloat($('pSecs').value) || 0;
   $('pCalc').textContent = r.status ? 'Car marked ' + (r.status === 'dnf' ? 'retired' : 'disqualified') + ' from this stage on'
-    : r.restart ? 'Stage time = fastest of the category + ' + fmtPen(s) : (s ? 'Penalty: ' + fmtPen(s) : '');
+    : r.restart ? 'Restart: fastest time of the category + ' + fmtPen(s) + ' penalty' : (s ? 'Penalty: ' + fmtPen(s) : '');
 }
 $('pRule').onchange = () => { edited = false; refresh(); };
 $('pQty').oninput = $('pOff').onchange = () => { edited = false; refresh(); };
