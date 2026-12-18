@@ -341,12 +341,16 @@ if (isset($_GET['api'])) {
         $u = auth('marshal','admin');
         $sid = (int)($body['section_id']??0);
         $car = canonCar(strtoupper(trim($body['car_number']??'')));
+        // Paired start (sprints, NCR Art. 51.1.1): a second car leaving at the same signal gets the same start time
+        $car2 = canonCar(strtoupper(trim($body['car_number_2']??'')));
         if (!$sid||!$car) out(['error'=>'Missing fields'],400);
+        if ($car2 === $car) $car2 = '';
         $now = msnow();
-        db()->prepare("INSERT INTO rhl_start_times (section_id,car_number,marshal_id,start_time) VALUES (?,?,?,?)
-            ON DUPLICATE KEY UPDATE start_time=VALUES(start_time),marshal_id=VALUES(marshal_id)")
-            ->execute([$sid,$car,$u['id'],$now]);
-        out(['ok'=>true,'car'=>$car,'start_time'=>$now]);
+        $ins = db()->prepare("INSERT INTO rhl_start_times (section_id,car_number,marshal_id,start_time) VALUES (?,?,?,?)
+            ON DUPLICATE KEY UPDATE start_time=VALUES(start_time),marshal_id=VALUES(marshal_id)");
+        $ins->execute([$sid,$car,$u['id'],$now]);
+        if ($car2 !== '') $ins->execute([$sid,$car2,$u['id'],$now]);
+        out(['ok'=>true,'car'=>$car,'car_2'=>$car2,'start_time'=>$now]);
     }
 
     // SET ADMIN START TIME (admin enters scheduled departure time for a car)
@@ -943,6 +947,8 @@ textarea:focus{border-color:var(--gold)}
           </select>
           <div class="card-title" style="margin-top:8px">Car Number</div>
           <input type="text" class="car-input" id="m-car" placeholder="CAR #" inputmode="numeric">
+          <div class="card-title" style="margin-top:8px">Second car starting at the same time <span style="font-weight:400;text-transform:none">(sprint paired start — leave empty for one car)</span></div>
+          <input type="text" class="car-input" id="m-car2" placeholder="2nd CAR # (optional)" inputmode="numeric">
           <button class="btn btn-blue" style="margin-top:4px" onclick="recordStart()">
             🚦 Record Car Departed
           </button>
@@ -1467,12 +1473,13 @@ async function quickDNF(car, sid) {
 // ── RECORD START (start marshal only) ────────────────────────────────────────
 async function recordStart() {
   const car = $('m-car').value.trim().toUpperCase();
+  const car2 = ($('m-car2')?.value || '').trim().toUpperCase();
   const sid = $('m-section-select').value;
   if (!car || !sid) { showResult('Select section and enter car # first','red'); return; }
-  const r = await api('record_start',{section_id:parseInt(sid),car_number:car});
+  const r = await api('record_start',{section_id:parseInt(sid),car_number:car,car_number_2:car2});
   if (r.error) { showResult(r.error,'red'); return; }
-  showResult('✅ Car #'+car+' departed — start time logged','green');
-  $('m-car').value='';
+  showResult(r.car_2 ? '✅ Cars #'+car+' and #'+r.car_2+' departed together — same start time logged' : '✅ Car #'+car+' departed — start time logged','green');
+  $('m-car').value=''; if ($('m-car2')) $('m-car2').value='';
   $('m-car').focus();
   loadRecentTimes();
 }

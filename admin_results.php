@@ -36,6 +36,7 @@ const PTS_NRC     = [50, 45, 40, 37, 34, 31, 29, 27, 25, 23, 21, 19, 17, 15, 13,
 const PTS_DIV     = [20, 15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 2, 2, 2, 2, 1];                            // Table 2, Divisions / 2WD / CRC
 const PTS_PS_NRC  = [10, 9, 8, 7, 6, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 1];                            // Table 1, Power Stage bonus NRC overall
 const PTS_PS_2WD  = [7, 6, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1];                                         // Table 1, Power Stage bonus 2WD
+const PTS_SPRINT  = [10, 8, 7, 6, 5, 4, 3, 2, 1];                                                  // Table 2, Overall Sprint Championship (9th and below: 1)
 const PTS_PS_CRC  = PTS_PS_2WD;   // CRC runs the Power Stage too; the NCR table has no CRC column, so the 2WD bonus scale is used
 
 // --- DB ---
@@ -399,7 +400,11 @@ if ($view === 'print') {
                 'rows' => classRows($results, $sections, $devices, $legs), 'legs' => array_keys($legs)];
     };
     // Provisional classifications per championship category, at the end of the rally (signed by the Clerk of the Course)
-    $PROV = ['nrc' => ['NRC', 'FMU NRC'], 'prem' => ['Prem', 'FMU NRC Premier'], 'div1' => ['Div.1', 'FMU NRC Div.1'], 'div2' => ['Div.2', 'FMU NRC Div.2'], '2wd' => ['2WD', 'FMU NRC 2WD'], 'crc' => ['CRC', 'FMU CRC']];
+    // A stand-alone sprint (event name contains "Sprint") is scored for the Sprint championships only (NCR Art. 7.2.1, 7.4, 7.5,
+    // Table 2): overall Sprint (every crew, CRC and 2WD included), 2WD Sprint, CRC Sprint. Divisions are NRC-only (Art. 7.1).
+    $IS_SPRINT = stripos((string)($event['event_name'] ?? ''), 'sprint') !== false;
+    if ($IS_SPRINT) $PROV = ['sprint' => ['All', 'FMU Sprint Championship'], '2wd' => ['2WD', 'FMU Sprint 2WD'], 'crc' => ['CRC', 'FMU CRC Sprint']];
+    else $PROV = ['nrc' => ['NRC', 'FMU NRC'], 'prem' => ['Prem', 'FMU NRC Premier'], 'div1' => ['Div.1', 'FMU NRC Div.1'], 'div2' => ['Div.2', 'FMU NRC Div.2'], '2wd' => ['2WD', 'FMU NRC 2WD'], 'crc' => ['CRC', 'FMU CRC']];
     $provSheet = function ($key) use ($results, $devices, $legs, $sections, $multiLeg, $PROV) {
         [$cat, $label] = $PROV[$key];
         $rows = array_values(array_filter(classRows($results, $sections, $devices, $legs, '*'), fn($r) => rh_in_category($r, $cat)));   // '*': CRC cars too (the plain overall leaves them out)
@@ -419,20 +424,20 @@ if ($view === 'print') {
     // Provisional Classification document (portrait, like the FMU's printed sheet): categories one after another,
     // split into pages; columns Ord N Drivers Clas Team Car Time Pen Total Diff + championship points
     $psSec = null; foreach ($sections as $s) if (stripos((string)($s['section_name'] ?? ''), 'power') !== false) $psSec = $s;
-    $provDoc = function (array $keys) use ($provSheet, $PROV, $psSec, $results) {
+    $provDoc = function (array $keys) use ($provSheet, $PROV, $psSec, $results, $IS_SPRINT) {
         $blocks = [];
         foreach ($keys as $k) {
             $rows = $provSheet($k)['rows'];
             [$cat] = $PROV[$k];
             // Power Stage bonus: order on the Power Stage among the category's classified cars (NCR Art. 3.1.1b)
-            $psScale = ['NRC' => PTS_PS_NRC, '2WD' => PTS_PS_2WD, 'CRC' => PTS_PS_CRC][$cat] ?? null;
+            $psScale = $IS_SPRINT ? null : (['NRC' => PTS_PS_NRC, '2WD' => PTS_PS_2WD, 'CRC' => PTS_PS_CRC][$cat] ?? null);   // Power Stage bonus: national rallies only (Table 1)
             $psPos = [];
             if ($psScale && $psSec) {
                 $okCars = []; foreach ($rows as $r) if ($r['ok']) $okCars[(string)$r['car_number']] = true;
                 $n = 0; foreach (stageRows($results, (int)$psSec['id']) as $sr) if ($sr['ok'] && isset($okCars[(string)$sr['car_number']])) $psPos[(string)$sr['car_number']] = ++$n;
             }
             foreach ($rows as &$r) {
-                $r['p_rally'] = $r['ok'] ? pts($cat === 'NRC' ? PTS_NRC : PTS_DIV, $r['pos']) : 0;
+                $r['p_rally'] = $r['ok'] ? pts($IS_SPRINT && $cat === 'All' ? PTS_SPRINT : ($cat === 'NRC' ? PTS_NRC : PTS_DIV), $r['pos']) : 0;
                 $r['p_ps'] = $psScale && isset($psPos[(string)$r['car_number']]) ? pts($psScale, $psPos[(string)$r['car_number']]) : 0;
             }
             unset($r);
@@ -649,7 +654,7 @@ table.pvt tr.pdnf td{color:#555;font-style:italic}
     <?php endforeach; ?>
     <a href="?<?= $base ?>&view=print&psheet=final" class="<?= $ps === 'final' ? 'active' : '' ?>">Overall (FMU ALL)</a>
     <span style="color:#a7f3c8;font-size:13px">Provisional:</span>
-    <?php foreach (['nrc' => 'NRC', 'prem' => 'Premier', 'div1' => 'Div.1', 'div2' => 'Div.2', '2wd' => '2WD', 'crc' => 'CRC', 'all' => 'All 6'] as $k => $l): ?><a href="?<?= $base ?>&view=print&psheet=prov_<?= $k ?>" class="<?= $ps === 'prov_' . $k ? 'active' : '' ?>"><?= $l ?></a><?php endforeach; ?>
+    <?php foreach (array_map(fn($p) => preg_replace('/^FMU (NRC )?/', '', $p[1]), $PROV) + ['all' => 'All ' . count($PROV)] as $k => $l): ?><a href="?<?= $base ?>&view=print&psheet=prov_<?= $k ?>" class="<?= $ps === 'prov_' . $k ? 'active' : '' ?>"><?= $l ?></a><?php endforeach; ?>
     <a href="?<?= $base ?>&view=print&psheet=penalties" class="<?= $ps === 'penalties' ? 'active' : '' ?>">Penalties</a>
   </div>
 </div>
