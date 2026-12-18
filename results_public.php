@@ -182,7 +182,7 @@ if($view==='penalties'){
     }catch(Throwable $e){}
     try{require_once __DIR__.'/tc_lib.php';foreach(rh_tc_compute($pdo,$eventId)['penalties'] as $_t)$penPub[]=['where'=>'TC '.$_t['code'],'car'=>$_t['car_number'],'rule'=>$_t['rule'],'qty'=>$_t['minutes'],'sec'=>(float)$_t['seconds'],'note'=>$_t['flag']?'Maximum lateness (Art. 45.1)':''];}catch(Throwable $e){}
     // automatic restarts after retirement (Art. 54.2), worked out in results_lib.php
-    foreach($results as $_sid=>$_rows)foreach($_rows as $_r)foreach($_r['penalty_items']??[] as $_i)if(!empty($_i['auto']))$penPub[]=['where'=>$_codes[$_sid]??'','car'=>$_r['car_number'],'rule'=>$_i['rule'],'qty'=>null,'sec'=>(float)$_i['seconds'],'note'=>$_i['reason'].' — Decision AUTO'];
+    foreach($results as $_sid=>$_rows)foreach($_rows as $_r)foreach($_r['penalty_items']??[] as $_i)if(!empty($_i['auto'])&&($_i['rule']!=='retired'||($_r['status']??'')==='dnf'))$penPub[]=['where'=>$_codes[$_sid]??'','car'=>$_r['car_number'],'rule'=>$_i['rule'],'qty'=>null,'sec'=>(float)$_i['seconds'],'note'=>$_i['reason'].' — Decision AUTO'];
     $_inDiv=array_flip(array_map(fn($d)=>(string)$d['car_number'],$devices));
     if($selCat!=='All')$penPub=array_values(array_filter($penPub,fn($x)=>isset($_inDiv[(string)$x['car']])));
     foreach($penPub as &$_x){$_x['rl']=$_rules[$_x['rule']]??['label'=>$_x['rule'],'art'=>''];}unset($_x);
@@ -717,7 +717,7 @@ $_ct[]=['r'=>$r,'pos'=>$p,'time'=>$tot,'speed'=>$spd,'pen'=>$r["penalty_seconds"
 <td><span class="cn2"><?=htmlspecialchars($x['car'])?></span></td>
 <td class="dn"><?=htmlspecialchars($d['driver_name']??'')?></td>
 <td style="font-family:monospace;font-weight:700"><?=htmlspecialchars($x['where'])?></td>
-<td><?=htmlspecialchars($x['rl']['label'])?><?php if($x['qty']!==null&&!empty($x['rl']['unit'])):?> (<?=htmlspecialchars(rtrim(rtrim((string)$x['qty'],'0'),'.').' '.$x['rl']['unit'])?>)<?php endif;?><div class="spd"><?=htmlspecialchars(trim($x['rl']['art'].($x['note']?' · '.$x['note']:''),' ·'))?></div></td>
+<td><?=htmlspecialchars($x['rl']['label'])?><?php if($x['qty']!==null&&!empty($x['rl']['unit'])):?> (<?=htmlspecialchars((strpos((string)$x['qty'],'.')!==false?rtrim(rtrim((string)$x['qty'],'0'),'.'):(string)$x['qty']).' '.$x['rl']['unit'])?>)<?php endif;?><div class="spd"><?=htmlspecialchars(trim($x['rl']['art'].($x['note']?' · '.$x['note']:''),' ·'))?></div></td>
 <td><?php if(!empty($x['rl']['status'])):?><span class="pen"><?=$x['rl']['status']==='dnf'?'Retired':'DSQ'?></span><?php elseif(!empty($x['rl']['restart'])):?><span class="pen">Fastest <?=fmtPen($x['sec'])?></span><?php else:?><span class="pen"><?=fmtPen($x['sec'])?></span><?php endif;?></td>
 </tr>
 <?php endforeach;?>

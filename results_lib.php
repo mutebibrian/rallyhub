@@ -250,9 +250,11 @@ function rh_apply_penalties(PDO $pdo, int $eventId, array $sections, array $devi
         $pens = $q->fetchAll(PDO::FETCH_ASSOC);
     } catch (Throwable $e) {}
     // Time-control penalties worked out from the TC times (tc_lib.php)
+    $tcRes = null;
     try {
         require_once __DIR__ . '/tc_lib.php';
-        foreach (rh_tc_compute($pdo, $eventId)['penalties'] as $t) {
+        $tcRes = rh_tc_compute($pdo, $eventId);
+        foreach ($tcRes['penalties'] as $t) {
             if (!$t['section_id']) continue;
             $pens[] = ['id' => 0, 'section_id' => $t['section_id'], 'car_number' => $t['car_number'], 'rule' => $t['rule'], 'seconds' => $t['seconds'],
                        'reason' => 'TC ' . $t['code'] . ': ' . $t['minutes'] . ' min ' . ($t['rule'] === 'tc_late' ? 'late' : 'early') . ($t['flag'] ? ' — maximum lateness (Art. 45.1): ' . $t['flag'] : ''),
@@ -269,6 +271,8 @@ function rh_apply_penalties(PDO $pdo, int $eventId, array $sections, array $devi
         foreach ($results[$sid] ?? [] as $k => $r) if ((string)($r['car_number'] ?? '') === $car) return $k;
         return null;
     };
+    // Maximum lateness (Art. 45.1) = retired at that control (Art. 54.1.3): stage times after it are not counted
+    $ownFastest = $tcRes ? rh_maxlate_retire($tcRes, $sections, $devices, $results) : [];
     // Fastest classified stage time per stage and category, before any restart is applied
     $fastest = [];
     foreach ($results as $sid => $rows) foreach ($rows as $r) {
@@ -277,6 +281,9 @@ function rh_apply_penalties(PDO $pdo, int $eventId, array $sections, array $devi
         $t = (float)$r['time_seconds'];
         if (!isset($fastest[$sid][$cat]) || $t < $fastest[$sid][$cat]) $fastest[$sid][$cat] = $t;
     }
+    // Art. 54.2.3: a crew deemed retired on the last stage before the overnight regroup keeps its own time
+    // as the base when it was the fastest of its category there
+    foreach ($ownFastest as [$sid, $cat, $t]) if (!isset($fastest[$sid][$cat]) || $t < $fastest[$sid][$cat]) $fastest[$sid][$cat] = $t;
     $orphans = [];
     foreach ($pens as $p) {
         $sid = (int)$p['section_id']; $car = (string)$p['car_number'];
@@ -334,6 +341,57 @@ function rh_apply_penalties(PDO $pdo, int $eventId, array $sections, array $devi
     }
     rh_auto_restarts($sections, $devices, $results, $fastest, $orphans);
     return $orphans;
+}
+
+/**
+ * Maximum lateness (Art. 45.1) exceeded at a time control = the crew is retired at that control.
+ * Art. 54.1.3: it may restart after the next overnight regroup, so every stage after that control in
+ * the same leg is taken as not completed (a time captured there is not counted). When the control comes
+ * after the last stage of the leg, the crew is deemed retired on that last stage (Art. 54.2.3).
+ * rh_auto_restarts() then gives those stages the restart time if the car comes back in a later leg;
+ * on the last leg it stays out (Art. 54.1.4). A lateness waived by the officials does not count.
+ * Returns [[section_id, category, own time]] for Art. 54.2.3.
+ */
+function rh_maxlate_retire(array $tcRes, array $sections, array $devices, array &$results): array {
+    $own = [];
+    $ctrls = array_values($tcRes['controls'] ?? []);
+    $live = array_flip(array_map(fn($s) => (int)$s['id'], $sections));
+    $clsOf = [];
+    foreach ($devices as $d) { $n = (string)($d['car_number'] ?? ''); if ($n !== '' && !isset($clsOf[$n])) $clsOf[$n] = (string)($d['class'] ?? ''); }
+    foreach ($tcRes['maxlate_all'] ?? [] as $m) {
+        $car = (string)$m['car_number']; $c = $m['control']; $k = $clsOf[$car] ?? '';
+        $idx = null; foreach ($ctrls as $i => $x) if ((int)$x['id'] === (int)$c['id']) { $idx = $i; break; }
+        if ($idx === null) continue;
+        $after = []; $before = null;
+        foreach ($ctrls as $i => $x) {
+            if ($x['tc_type'] !== 'sc' || empty($x['section_id']) || $x['leg'] !== $c['leg'] || !isset($live[(int)$x['section_id']])) continue;
+            if (function_exists('rh_tc_runs') && !rh_tc_runs($x, $k)) continue;
+            if ($i > $idx) $after[] = (int)$x['section_id']; elseif ($i < $idx) $before = (int)$x['section_id'];
+        }
+        $why = 'Retired: maximum lateness at TC ' . $c['tc_code'] . ' (' . $m['flag'] . ', Art. 45.1 / 54.1.3)';
+        $sids = $after;
+        if (!$after && $before !== null) {                     // Art. 54.2.3
+            $sids = [$before];
+            foreach ($results[$before] ?? [] as $r) if ((string)($r['car_number'] ?? '') === $car && ($r['status'] ?? '') === 'classified' && $r['time_seconds'] !== null)
+                $own[] = [$before, rh_penalty_category($k), (float)$r['time_seconds']];
+            $why = 'Deemed retired on the last stage of the leg: maximum lateness at TC ' . $c['tc_code'] . ' (' . $m['flag'] . ', Art. 54.2.3)';
+        }
+        foreach ($sids as $sid) {
+            $found = false;
+            foreach ($results[$sid] ?? [] as $kk => $r) {
+                if ((string)($r['car_number'] ?? '') !== $car || !empty($r['restart'])) continue;
+                $found = true;
+                if (in_array($r['status'] ?? '', ['dsq', 'dns'], true)) continue;
+                $results[$sid][$kk]['status'] = 'dnf';
+                $results[$sid][$kk]['captured_time'] = $r['time_seconds'];
+                $results[$sid][$kk]['time_seconds'] = null;
+                $results[$sid][$kk]['maxlate'] = $why;
+                $results[$sid][$kk]['penalty_items'][] = ['id' => 0, 'rule' => 'retired', 'label' => 'Retired (maximum lateness)', 'art' => 'Art. 45.1 / 54.1.3',
+                    'seconds' => 0.0, 'road' => false, 'tc' => '', 'decision_ref' => 'AUTO', 'auto' => true, 'reason' => $why];
+            }
+        }
+    }
+    return $own;
 }
 
 /**
@@ -405,7 +463,7 @@ function rh_auto_restarts(array $sections, array $devices, array &$results, arra
                 $row['auto_restart'] = true;
                 $row['penalty_items'][] = ['id' => 0, 'rule' => $rule, 'label' => $sss ? 'Restart after retirement (super special)' : 'Restart after retirement (stage)',
                     'art' => 'Art. 54.2', 'seconds' => (float)$sec, 'road' => false, 'tc' => '', 'decision_ref' => 'AUTO', 'auto' => true,
-                    'reason' => 'Automatic: no classified time on ' . $s['section_code'] . ', restarted on ' . $runs[$j]['section_code'],
+                    'reason' => (!empty($row['maxlate']) ? $row['maxlate'] . '; restarted on ' : 'Automatic: no classified time on ' . $s['section_code'] . ', restarted on ') . $runs[$j]['section_code'],
                     'note' => 'stage time = fastest ' . $cat . ' time'];
                 $results[$sid][$k] = $row;
             }

@@ -315,7 +315,7 @@ function rh_tc_attach_sections(array $controls, ?string $cls = null): array {
  */
 function rh_tc_compute(PDO $pdo, int $eventId, array $cars = []): array {
     $controls = rh_tc_controls($pdo, $eventId);
-    $res = ['controls' => $controls, 'grid' => [], 'penalties' => [], 'maxlate' => []];
+    $res = ['controls' => $controls, 'grid' => [], 'penalties' => [], 'maxlate' => [], 'maxlate_all' => []];
     if (!$controls) return $res;
     $act = rh_tc_actuals($pdo, $eventId, $controls);
     rh_tc_fill_leg_starts($pdo, $controls, $act);
@@ -353,6 +353,7 @@ function rh_tc_compute(PDO $pdo, int $eventId, array $cars = []): array {
                         $cell['flag'] = $diff > RH_TC_MAX_ONE_MIN ? "over 15 min late here" : (RH_TC_TOTAL_WHOLE_RALLY ? "over 30 min late in total for the rally" : "over 30 min late in total this leg");
                         $cell['pen'] = max(0, RH_TC_MAX_TOTAL_MIN * RH_TC_LATE_PER_MIN - $latePen);   // lateness counted as 30 min (Art. 45.1)
                         $res['maxlate'][$car] = $cell + ['control' => $c];
+                        if (!$cell['waived']) $res['maxlate_all'][] = ['car_number' => $car, 'control' => $c, 'flag' => $cell['flag']];
                     } elseif ($out) $cell['pen'] = 0;
                 } elseif ($diff < 0 && !$c['early_ok']) {
                     $cell['rule'] = 'tc_early';
