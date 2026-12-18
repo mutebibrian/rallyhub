@@ -181,6 +181,8 @@ if($view==='penalties'){
         foreach($q->fetchAll() as $_p)$penPub[]=['where'=>$_codes[$_p['section_id']]??'','car'=>$_p['car_number'],'rule'=>$_p['rule'],'qty'=>$_p['quantity'],'sec'=>(float)$_p['seconds'],'note'=>trim($_p['reason'].($_p['decision_ref']?' — Decision '.$_p['decision_ref']:''))];
     }catch(Throwable $e){}
     try{require_once __DIR__.'/tc_lib.php';foreach(rh_tc_compute($pdo,$eventId)['penalties'] as $_t)$penPub[]=['where'=>'TC '.$_t['code'],'car'=>$_t['car_number'],'rule'=>$_t['rule'],'qty'=>$_t['minutes'],'sec'=>(float)$_t['seconds'],'note'=>$_t['flag']?'Maximum lateness (Art. 45.1)':''];}catch(Throwable $e){}
+    // automatic restarts after retirement (Art. 54.2), worked out in results_lib.php
+    foreach($results as $_sid=>$_rows)foreach($_rows as $_r)foreach($_r['penalty_items']??[] as $_i)if(!empty($_i['auto']))$penPub[]=['where'=>$_codes[$_sid]??'','car'=>$_r['car_number'],'rule'=>$_i['rule'],'qty'=>null,'sec'=>(float)$_i['seconds'],'note'=>$_i['reason'].' — Decision AUTO'];
     $_inDiv=array_flip(array_map(fn($d)=>(string)$d['car_number'],$devices));
     if($selCat!=='All')$penPub=array_values(array_filter($penPub,fn($x)=>isset($_inDiv[(string)$x['car']])));
     foreach($penPub as &$_x){$_x['rl']=$_rules[$_x['rule']]??['label'=>$_x['rule'],'art'=>''];}unset($_x);

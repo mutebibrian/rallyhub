@@ -242,10 +242,13 @@ function rh_penalty_schema(PDO $pdo): void {
  * Returns the penalties that could not be applied (car has no result on that stage).
  */
 function rh_apply_penalties(PDO $pdo, int $eventId, array $sections, array $devices, array &$results): array {
-    try { rh_penalty_schema($pdo); } catch (Throwable $e) { return []; }
-    $q = $pdo->prepare("SELECT * FROM rally_penalties WHERE event_id = ? AND voided_at IS NULL ORDER BY id");
-    $q->execute([$eventId]);
-    $pens = $q->fetchAll(PDO::FETCH_ASSOC);
+    $pens = [];
+    try {
+        rh_penalty_schema($pdo);
+        $q = $pdo->prepare("SELECT * FROM rally_penalties WHERE event_id = ? AND voided_at IS NULL ORDER BY id");
+        $q->execute([$eventId]);
+        $pens = $q->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {}
     // Time-control penalties worked out from the TC times (tc_lib.php)
     try {
         require_once __DIR__ . '/tc_lib.php';
@@ -256,7 +259,6 @@ function rh_apply_penalties(PDO $pdo, int $eventId, array $sections, array $devi
                        'decision_ref' => '', 'tc' => $t['code']];
         }
     } catch (Throwable $e) { error_log('[tc] ' . $e->getMessage()); }
-    if (!$pens) return [];
     $legOf = [];
     foreach ($sections as $s) $legOf[(int)$s['id']] = (int)($s['day_number'] ?: 1);
     $rules = rh_penalty_rules();
@@ -330,7 +332,86 @@ function rh_apply_penalties(PDO $pdo, int $eventId, array $sections, array $devi
         $results[$sid][$k]['penalty_seconds'] = (float)($results[$sid][$k]['penalty_seconds'] ?? 0) + (float)$p['seconds'];
         $results[$sid][$k]['penalty_items'][] = $item;
     }
+    rh_auto_restarts($sections, $devices, $results, $fastest, $orphans);
     return $orphans;
+}
+
+/**
+ * Restart after retirement, applied automatically (NCR 2026 Art. 54).
+ * A car that has no classified time on a stage it is due to run (no time, retired / DNF,
+ * did not start the stage) and that has a classified time on a LATER stage has retired and
+ * restarted. Every stage it missed until it came back gets, as its stage time, the fastest
+ * time of its category (4WD / 2WD / CRC) on that stage plus 10 min (5 min on a super special)
+ * (Art. 54.2.1-54.2.2). This also covers the stages of the same section after the one it
+ * retired on (Art. 54.1.1: the crew restarts at the start of the next section).
+ *  - Only one restart per leg (Art. 54.1.6): a second retirement in the same leg is not filled.
+ *  - A car that never comes back is not given anything (retired for good, Art. 54.1.4).
+ *  - DSQ: never. Stages already given a restart by hand are left as they are.
+ *  - Stages the car's class does not run (CRC on Leg 1) are skipped.
+ */
+function rh_auto_restarts(array $sections, array $devices, array &$results, array $fastest, array &$orphans): void {
+    if (!$sections) return;
+    $byCar = [];
+    foreach ($results as $sid => $rows) foreach ($rows as $k => $r) { $n = (string)($r['car_number'] ?? ''); if ($n !== '' && !isset($byCar[$sid][$n])) $byCar[$sid][$n] = $k; }
+    $seen = [];
+    foreach ($devices as $d) {
+        $car = (string)($d['car_number'] ?? '');
+        if ($car === '' || isset($seen[$car])) continue;
+        $seen[$car] = true;
+        $runs = array_values(array_filter($sections, fn($s) => rh_section_runs($s, (string)($d['class'] ?? ''))));
+        $n = count($runs); $state = []; $keys = [];
+        foreach ($runs as $i => $s) {
+            $sid = (int)$s['id']; $k = $byCar[$sid][$car] ?? null; $r = $k !== null ? $results[$sid][$k] : null;
+            $keys[$i] = $k; $st = (string)($r['status'] ?? '');
+            if ($st === 'dsq') continue 2;
+            if (!empty($r['restart'])) $state[$i] = 'restart';
+            elseif ($r && $st === 'classified' && $r['time_seconds'] !== null) $state[$i] = 'ok';
+            else $state[$i] = 'out';
+        }
+        if (!in_array('ok', $state, true)) continue;          // never ran a stage: not entered / did not start
+        $cat = rh_penalty_category((string)($d['class'] ?? ''));
+        $usedLeg = [];
+        for ($i = 0; $i < $n; ) {
+            if ($state[$i] === 'ok') { $i++; continue; }
+            $j = $i; while ($j < $n && $state[$j] !== 'ok') $j++;
+            if ($j >= $n) break;                                // did not come back
+            $leg = (int)($runs[$i]['day_number'] ?: 1);
+            $codes = implode(', ', array_map(fn($s) => $s['section_code'], array_slice($runs, $i, $j - $i)));
+            if (isset($usedLeg[$leg])) {
+                $orphans[] = ['id' => 0, 'car_number' => $car, 'section_id' => (int)$runs[$i]['id'], 'rule' => 'restart_ss', 'seconds' => 0,
+                              'reason' => '', 'decision_ref' => 'AUTO', 'why' => "second retirement in Leg $leg ($codes): only one restart per leg (Art. 54.1.6), so not classified"];
+                $i = $j; continue;
+            }
+            $usedLeg[$leg] = true;
+            for ($x = $i; $x < $j; $x++) {
+                if ($state[$x] !== 'out') continue;
+                $s = $runs[$x]; $sid = (int)$s['id'];
+                $base = $fastest[$sid][$cat] ?? (!empty($fastest[$sid]) ? min($fastest[$sid]) : null);
+                if ($base === null) {
+                    $orphans[] = ['id' => 0, 'car_number' => $car, 'section_id' => $sid, 'rule' => 'restart_ss', 'seconds' => 0, 'reason' => '', 'decision_ref' => 'AUTO',
+                                  'why' => 'automatic restart: no classified time on this stage to base it on'];
+                    continue;
+                }
+                $sss = rh_is_super_special($s); $sec = $sss ? 300 : 600; $rule = $sss ? 'restart_sss' : 'restart_ss';
+                $k = $keys[$x];
+                $row = $k !== null ? $results[$sid][$k] : ($d + ['car_number' => $car, 'device_id' => 'pen_' . $car, 'penalty_seconds' => 0]);
+                if ($k === null) $k = 'pen_' . $car;
+                $row['section_id'] = $sid;
+                $row['status'] = 'classified';
+                $row['time_seconds'] = $base;
+                $row['penalty_seconds'] = (float)($row['penalty_seconds'] ?? 0) + $sec;
+                $row['time_source'] = 'restart';
+                $row['restart'] = true;
+                $row['auto_restart'] = true;
+                $row['penalty_items'][] = ['id' => 0, 'rule' => $rule, 'label' => $sss ? 'Restart after retirement (super special)' : 'Restart after retirement (stage)',
+                    'art' => 'Art. 54.2', 'seconds' => (float)$sec, 'road' => false, 'tc' => '', 'decision_ref' => 'AUTO', 'auto' => true,
+                    'reason' => 'Automatic: no classified time on ' . $s['section_code'] . ', restarted on ' . $runs[$j]['section_code'],
+                    'note' => 'stage time = fastest ' . $cat . ' time'];
+                $results[$sid][$k] = $row;
+            }
+            $i = $j;
+        }
+    }
 }
 
 /**
@@ -342,9 +423,11 @@ function rh_apply_penalties(PDO $pdo, int $eventId, array $sections, array $devi
  * missing stage time is listed after them ("missing SSx") instead of looking
  * faster than everyone else. DNF / DNS / DSQ on any stage = out.
  */
-/** Super special stage: code SSS… or "super special" in the name. */
+/** Super special stage: code SSS…, "super special" in the name, or 3 km or less. */
 function rh_is_super_special(array $s): bool {
-    return stripos((string)($s["section_code"]??""),"SSS")===0 || stripos((string)($s["section_name"]??""),"super special")!==false;
+    // also a stage of 3 km or less (the IUEA SSS7/SSS8 are loaded as SS7/SS8, 1.80 km)
+    $km = (float)($s["distance_km"]??0);
+    return stripos((string)($s["section_code"]??""),"SSS")===0 || stripos((string)($s["section_name"]??""),"super special")!==false || ($km > 0 && $km <= 3.0);
 }
 
 /** Does a car of this class run this stage (the stage's itinerary 'run_classes': '', 'CRC', '!CRC', or a list)? */
