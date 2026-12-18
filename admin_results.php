@@ -316,14 +316,14 @@ function stageRows(array $results, int $sid): array {
     return $rows;
 }
 /** Classification over a set of stages (one leg, or the whole rally), with each leg's total. */
-function classRows(array $results, array $secs, array $devices, array $legs): array {
+function classRows(array $results, array $secs, array $devices, array $legs, string $cls = 'All'): array {   // $cls '*' = every car, CRC included
     // only stages already run (someone has a time on them): before the rally, or part-way
     // through, cars are not listed as having "no time" on stages nobody has driven yet
     $run = fn($s) => !empty($results[$s['id']]);
     $secs = array_values(array_filter($secs, $run));
     foreach ($legs as $ln => $ls) { $legs[$ln] = array_values(array_filter($ls, $run)); if (!$legs[$ln]) unset($legs[$ln]); }
     $last = end($secs); if (!$last) return [];
-    $rows = overallRows($results, $secs, $devices, 'All', (int)$last['id'], false);
+    $rows = overallRows($results, $secs, $devices, $cls, (int)$last['id'], false);
     // Cars with no result at all on these stages did not take part: leave them off
     $rows = array_values(array_filter($rows, fn($r) => $r['stages'] > 0 || !empty($r['out_status'])));
     $pos = 0; $lead = $prev = null;
@@ -402,7 +402,7 @@ if ($view === 'print') {
     $PROV = ['nrc' => ['NRC', 'FMU NRC'], 'prem' => ['Prem', 'FMU NRC Premier'], 'div1' => ['Div.1', 'FMU NRC Div.1'], 'div2' => ['Div.2', 'FMU NRC Div.2'], '2wd' => ['2WD', 'FMU NRC 2WD'], 'crc' => ['CRC', 'FMU CRC']];
     $provSheet = function ($key) use ($results, $devices, $legs, $sections, $multiLeg, $PROV) {
         [$cat, $label] = $PROV[$key];
-        $rows = array_values(array_filter(classRows($results, $sections, $devices, $legs), fn($r) => rh_in_category($r, $cat)));
+        $rows = array_values(array_filter(classRows($results, $sections, $devices, $legs, '*'), fn($r) => rh_in_category($r, $cat)));   // '*': CRC cars too (the plain overall leaves them out)
         $pos = 0; $lead = $prev = null;   // positions within the category
         foreach ($rows as &$r) {
             if (!$r['ok']) { $r['pos'] = ''; continue; }
