@@ -38,6 +38,7 @@ function rh_results_load(PDO $pdo, int $eventId): array {
             JOIN devices d ON d.id = st.device_id
             WHERE st.event_id = ? AND st.section_id IN ($in)
               AND st.status IN ('completed','notional','dnf','dns')
+              AND d.car_number NOT IN ('44', '100')   -- set on the server: tracker stage times of these cars are not used
             ORDER BY st.section_id, st.device_id,
                      FIELD(st.status,'completed','notional','dnf','dns'),
                      st.total_seconds ASC
@@ -153,12 +154,13 @@ function rh_entry_list(PDO $pdo): array {
         $cols = $pdo->query("SHOW COLUMNS FROM cars")->fetchAll(PDO::FETCH_COLUMN);
         $div = in_array('division', $cols, true) ? 'division' : "''";
         $conat = in_array('co_driver_nationality', $cols, true) ? 'co_driver_nationality' : "''";
-        foreach ($pdo->query("SELECT car_number, driver_name, co_driver_name, team_name, car_make, car_model, class_category, nationality, seeding_number, $div AS division, $conat AS co_nationality FROM cars WHERE status = 'active'")->fetchAll(PDO::FETCH_ASSOC) as $c) {
+        $drv = in_array('drivetrain', $cols, true) ? 'drivetrain' : "''";
+        foreach ($pdo->query("SELECT car_number, driver_name, co_driver_name, team_name, car_make, car_model, class_category, nationality, seeding_number, $div AS division, $conat AS co_nationality, $drv AS drivetrain FROM cars WHERE status = 'active'")->fetchAll(PDO::FETCH_ASSOC) as $c) {
             $n = trim((string)$c['car_number']); if ($n === '') continue;
             $cache[$n] = ['car_number' => $n, 'driver_name' => trim((string)$c['driver_name']), 'co_driver' => trim((string)$c['co_driver_name']),
                 'team_name' => trim((string)$c['team_name']), 'car_model' => trim($c['car_make'] . ' ' . $c['car_model']),
                 'class' => trim((string)$c['class_category']), 'nationality' => trim((string)$c['nationality']),
-                'division' => trim((string)$c['division']), 'co_nationality' => strtoupper(trim((string)$c['co_nationality'])), 'seeding' => (int)$c['seeding_number']];
+                'division' => trim((string)$c['division']), 'co_nationality' => strtoupper(trim((string)$c['co_nationality'])), 'seeding' => (int)$c['seeding_number'], 'drivetrain' => strtoupper(trim((string)$c['drivetrain']))];
         }
     } catch (Throwable $e) {}
     return $cache;
@@ -181,6 +183,7 @@ function rh_penalty_rules(): array {
         'restart_ss'  => ['label' => 'Restart after retirement (stage)',         'art' => 'Art. 54.2', 'fixed' => 600, 'restart' => true, 'help' => 'Stage time = fastest time of the category on this stage + 10 min'],
         'restart_sss' => ['label' => 'Restart after retirement (super special)', 'art' => 'Art. 54.2', 'fixed' => 300, 'restart' => true, 'help' => 'Stage time = fastest time of the category on this stage + 5 min'],
         'stewards'    => ['label' => "Stewards' / Clerk of Course decision", 'art' => '',           'free' => true,                       'help' => 'Enter the time given in the decision', 'road' => true],
+        'coc_comp'    => ['label' => 'CoC compensation', 'art' => '', 'free' => true, 'help' => 'Time taken off the stage by a Clerk of Course decision (enter as negative seconds)'],
         'retired'     => ['label' => 'Retired (DNF) on this stage',      'art' => 'Art. 45 / 54',    'status' => 'dnf',                    'help' => 'Car is out from this stage on, unless it restarts (Art. 54)'],
         'dsq'         => ['label' => 'Disqualified',                     'art' => 'Art. 34.3.4 / Stewards', 'status' => 'dsq',             'help' => "Stewards' decision; car is out from this stage on"],
     ];
@@ -197,18 +200,23 @@ function rh_in_category(array $d, string $cat): bool {
         case 'Prem':  return !$crc && strpos($div, 'prem') === 0;
         case 'Div.1': return !$crc && $div === 'div1';
         case 'Div.2': return !$crc && $div === 'div2';
-        case '2WD':   return !$crc && rh_penalty_category($d['class'] ?? '') === '2WD';
+        case '2WD':   return !$crc && rh_penalty_category($d['class'] ?? '', $d['drivetrain'] ?? '') === '2WD';
         case 'CRC':   return $crc;
     }
     return true;
 }
 
 /** Category for Art. 54.2.2 (fastest time of the 4WD, 2WD or CRC category). */
-function rh_penalty_category(?string $class): string {
-    $c = strtoupper((string)$class);
-    if (strpos($c, 'CRC') === 0) return 'CRC';
-    // 2WD classes (front- or rear-wheel drive): 2WD, RC4, RC5, R1, R2, R3
-    return preg_match('/2WD|\bRC[45]\b|\bR[123]\b/', $c) ? '2WD' : '4WD';
+function rh_penalty_category(?string $class, ?string $drive = ''): string {
+    // The car's drivetrain from the entry list (cars.drivetrain), when the officials have set it
+    $d = strtoupper(trim((string)$drive));
+    if (in_array($d, ['4WD', '2WD', 'CRC'], true)) return $d;
+    $c = strtoupper(trim((string)$class));
+    if (strpos($c, 'CRC') !== false) return 'CRC';
+    if (strpos($c, '4WD') !== false) return '4WD';
+    if (preg_match('/\b2WD\b/', $c)) return '2WD';
+    // 2026 NCR Art. 7 & 12: Prem, Div 1, Div 2, SPV are not drivetrains: unknown, the officials must set it
+    return '';
 }
 
 function rh_penalty_schema(PDO $pdo): void {
@@ -277,7 +285,7 @@ function rh_apply_penalties(PDO $pdo, int $eventId, array $sections, array $devi
     $fastest = [];
     foreach ($results as $sid => $rows) foreach ($rows as $r) {
         if (($r['status'] ?? '') !== 'classified' || $r['time_seconds'] === null) continue;
-        $cat = rh_penalty_category($r['class'] ?? '');
+        $cat = rh_penalty_category($r['class'] ?? '', $r['drivetrain'] ?? '');
         $t = (float)$r['time_seconds'];
         if (!isset($fastest[$sid][$cat]) || $t < $fastest[$sid][$cat]) $fastest[$sid][$cat] = $t;
     }
@@ -317,9 +325,10 @@ function rh_apply_penalties(PDO $pdo, int $eventId, array $sections, array $devi
         if (!empty($rule['restart'])) {
             $d = $devByCar[$car] ?? null;
             $row = $k !== null ? $results[$sid][$k] : null;
-            $cat = rh_penalty_category($row['class'] ?? ($d['class'] ?? ''));
-            $base = $fastest[$sid][$cat] ?? ($fastest[$sid] ? min($fastest[$sid]) : null);
-            if ($base === null) { $orphans[] = $p + ['why' => 'no classified time on this stage to base the restart time on']; continue; }
+            $cat = rh_penalty_category($row['class'] ?? ($d['class'] ?? ''), $row['drivetrain'] ?? ($d['drivetrain'] ?? ''));
+            if ($cat === '') { $orphans[] = $p + ['why' => 'the car\'s drivetrain (4WD / 2WD / CRC) is not set in the entry list (Art. 54.2.2)']; continue; }
+            $base = $fastest[$sid][$cat] ?? null;
+            if ($base === null) { $orphans[] = $p + ['why' => "no classified $cat time on this stage to base the restart time on"]; continue; }
             if ($row === null) {
                 $row = ($d ?: []) + ['car_number' => $car, 'driver_name' => 'Car ' . $car, 'device_id' => 'pen_' . $car];
                 $k = 'pen_' . $car;
@@ -356,8 +365,8 @@ function rh_maxlate_retire(array $tcRes, array $sections, array $devices, array 
     $own = [];
     $ctrls = array_values($tcRes['controls'] ?? []);
     $live = array_flip(array_map(fn($s) => (int)$s['id'], $sections));
-    $clsOf = [];
-    foreach ($devices as $d) { $n = (string)($d['car_number'] ?? ''); if ($n !== '' && !isset($clsOf[$n])) $clsOf[$n] = (string)($d['class'] ?? ''); }
+    $clsOf = []; $drvOf = [];
+    foreach ($devices as $d) { $n = (string)($d['car_number'] ?? ''); if ($n !== '' && !isset($clsOf[$n])) { $clsOf[$n] = (string)($d['class'] ?? ''); $drvOf[$n] = (string)($d['drivetrain'] ?? ''); } }
     foreach ($tcRes['maxlate_all'] ?? [] as $m) {
         $car = (string)$m['car_number']; $c = $m['control']; $k = $clsOf[$car] ?? '';
         $idx = null; foreach ($ctrls as $i => $x) if ((int)$x['id'] === (int)$c['id']) { $idx = $i; break; }
@@ -373,7 +382,7 @@ function rh_maxlate_retire(array $tcRes, array $sections, array $devices, array 
         if (!$after && $before !== null) {                     // Art. 54.2.3
             $sids = [$before];
             foreach ($results[$before] ?? [] as $r) if ((string)($r['car_number'] ?? '') === $car && ($r['status'] ?? '') === 'classified' && $r['time_seconds'] !== null)
-                $own[] = [$before, rh_penalty_category($k), (float)$r['time_seconds']];
+                $own[] = [$before, rh_penalty_category($k, $drvOf[$car] ?? ''), (float)$r['time_seconds']];
             $why = 'Deemed retired on the last stage of the leg: maximum lateness at TC ' . $c['tc_code'] . ' (' . $m['flag'] . ', Art. 54.2.3)';
         }
         foreach ($sids as $sid) {
@@ -427,7 +436,7 @@ function rh_auto_restarts(array $sections, array $devices, array &$results, arra
             else $state[$i] = 'out';
         }
         if (!in_array('ok', $state, true)) continue;          // never ran a stage: not entered / did not start
-        $cat = rh_penalty_category((string)($d['class'] ?? ''));
+        $cat = rh_penalty_category((string)($d['class'] ?? ''), (string)($d['drivetrain'] ?? ''));
         $usedLeg = [];
         for ($i = 0; $i < $n; ) {
             if ($state[$i] === 'ok') { $i++; continue; }
@@ -444,10 +453,11 @@ function rh_auto_restarts(array $sections, array $devices, array &$results, arra
             for ($x = $i; $x < $j; $x++) {
                 if ($state[$x] !== 'out') continue;
                 $s = $runs[$x]; $sid = (int)$s['id'];
-                $base = $fastest[$sid][$cat] ?? (!empty($fastest[$sid]) ? min($fastest[$sid]) : null);
+                $base = $cat !== '' ? ($fastest[$sid][$cat] ?? null) : null;
                 if ($base === null) {
                     $orphans[] = ['id' => 0, 'car_number' => $car, 'section_id' => $sid, 'rule' => 'restart_ss', 'seconds' => 0, 'reason' => '', 'decision_ref' => 'AUTO',
-                                  'why' => 'automatic restart: no classified time on this stage to base it on'];
+                                  'why' => $cat === '' ? "automatic restart: the car's drivetrain (4WD / 2WD / CRC) is not set in the entry list (Art. 54.2.2)"
+                                                       : "automatic restart: no classified $cat time on this stage to base it on"];
                     continue;
                 }
                 $sss = rh_is_super_special($s); $sec = $sss ? 300 : 600; $rule = $sss ? 'restart_sss' : 'restart_ss';
@@ -532,7 +542,7 @@ function overallRows($results,$sections,$devices,$cls,$selSid=0,$requireCurrent=
             $st++;$tot+=(float)$r["time_seconds"];$pen+=$p;
             $times[$s["id"]]=["time"=>(float)$r["time_seconds"],"penalty"=>$p];
         }
-        $t[]=array_merge($d,["car_number"=>$n,"total"=>$tot,"penalty"=>$pen,"grand_total"=>$tot+$pen,"stages"=>$st,
+        $t[]=array_merge($d,["car_number"=>$n,"total"=>$tot,"penalty"=>$pen,"grand_total"=>round($tot+$pen, 2),"stages"=>$st,
                              "missing"=>$missing,"out"=>$out||($st===0),"out_status"=>$outStatus,"out_at"=>$outAt,
                              "stage_times"=>$times,"penalty_items"=>$items,"scheduled"=>$sched]);
     }

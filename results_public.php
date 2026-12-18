@@ -36,7 +36,7 @@ if(!in_array($view,['stage','overall','leg','winners','penalties','entry'],true)
 $selLeg=intval($_GET['leg']??0);if(!isset($days[$selLeg]))$selLeg=(int)array_key_first($days);
 $multiLeg=count($days)>1;
 $selSec=null;foreach($sections as $s){if($s['id']==$selSection){$selSec=$s;break;}}
-function fmtT($s){if(!$s)return "--:--:--";$h=floor($s/3600);$m=floor(fmod($s,3600)/60);$sc=floor(fmod($s,60));$cs=round(fmod($s,1)*100);return $h.":".str_pad($m,2,"0",STR_PAD_LEFT).":".str_pad($sc,2,"0",STR_PAD_LEFT).".".str_pad($cs,2,"0",STR_PAD_LEFT);}
+function fmtT($s){if(!$s)return "--:--:--";$s=round($s,2);$h=floor($s/3600);$m=floor(fmod($s,3600)/60);$sc=floor(fmod($s,60));$cs=round(fmod($s,1)*100);if($cs>=100){$cs-=100;$sc++;}if($sc>=60){$sc-=60;$m++;}if($m>=60){$m-=60;$h++;}return $h.":".str_pad($m,2,"0",STR_PAD_LEFT).":".str_pad($sc,2,"0",STR_PAD_LEFT).".".str_pad($cs,2,"0",STR_PAD_LEFT);}
 function fmtD($s){if(!$s||$s<=0)return "";return "+".number_format($s,1);}
 function srcBadge($src){
     if($src==='completed') return '<span class="src-badge src-auto" title="Auto-timed by system"></span>';
@@ -93,7 +93,7 @@ function flagE($code){
     $f=mb_chr(0x1F1E6+ord($c[0])-65,'UTF-8').mb_chr(0x1F1E6+ord($c[1])-65,'UTF-8');
     return '<span class="flg" style="font-size:1.2em;line-height:1;margin-right:4px;vertical-align:middle">'.$f.'</span>';
 }
-function fmtPen($s){$s=(float)$s;if($s<=0)return "";if($s<60)return "+".rtrim(rtrim(number_format($s,1),"0"),".")."s";$m=intdiv((int)round($s),60);return "+".$m.":".str_pad((string)((int)round($s)-$m*60),2,"0",STR_PAD_LEFT);}
+function fmtPen($s){$s=(float)$s;if($s<=0)return "";$s=round($s);if($s<60)return "+".$s."s";$m=floor($s/60);$r=$s%60;return "+".$m.":".str_pad((string)$r,2,"0",STR_PAD_LEFT);}
 function penTitle($items){$o=[];foreach($items??[] as $i)$o[]=($i['section_code']??'').' '.$i['label'].($i['seconds']>0?' +'.ltrim(fmtPen($i['seconds']),'+'):'').($i['art']?' ('.$i['art'].')':'');return htmlspecialchars(implode("\n",$o));}
 // Entry List tab: the entry list (crews, class, car with its logo), in start order
 function entryListHtml(){global $pdo,$selCat;$e=array_values(array_filter(rh_entry_list($pdo),fn($r)=>$GLOBALS['selCat']==='All'||rh_in_category($r,$GLOBALS['selCat'])));if(!$e)return '<div class="nr">No crews in this category</div>';
