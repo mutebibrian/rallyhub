@@ -1,0 +1,6 @@
+# Fan app scripts change between events: browsers must check for a newer copy every time
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|webp|png)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
