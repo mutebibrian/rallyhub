@@ -25,6 +25,7 @@
     ],
     results: 'https://tracking.rally-hub.app/results_public.php?event_id=15',
     eventId: 15,
+    startListConfirmed: false,   // crews not yet confirmed: the start list shows 'Upcoming' only. Set to true once the entry list is final.
     mapQuery: 'Festino City, Mukono, Uganda'
   };
 
@@ -207,7 +208,7 @@
 
     container.insertBefore(wrap, container.firstChild);
     tick(); setInterval(tick, 1000);
-    loadStartList(); setInterval(loadStartList, 300000);
+    loadStartList(); if (EV.startListConfirmed) setInterval(loadStartList, 300000);
   }
 
   function showResults(done) {
@@ -218,8 +219,11 @@
       '<div class="bd-res"><iframe id="bdResults" title="Live results" src="' + EV.results + '"></iframe></div>';
   }
 
+  var SOON_START = '<div class="bd-soon"><i class="fas fa-list-ol"></i><div><span class="bd-pill">Upcoming</span><b>Official start list</b><p>The crews and their start order will be published here ahead of the event.</p></div></div>';
+
   function loadStartList() {
     var box = document.getElementById('bdStartList'); if (!box) return;
+    if (!EV.startListConfirmed) { box.innerHTML = SOON_START; return; }
     fetch(startListUrl, {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.published || !d.entries || !d.entries.length) {
         box.innerHTML = '<div class="bd-soon"><i class="fas fa-list-ol"></i><div><span class="bd-pill">Upcoming</span><b>Official start list</b><p>The crews and their start order will be published here ahead of the event.</p></div></div>';
