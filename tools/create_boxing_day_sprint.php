@@ -1,5 +1,5 @@
 <?php
-// Creates the event "BOXING DAY CHAMPIONS SPRINT 2026" (Mukono, one-day sprint, 26 December 2026).
+// Creates the event "BOXING DAY CHAMPIONS SPRINT 2026" (Festino City, Mukono, one-day sprint, 26 December 2026).
 // Safe to run more than once: an event with the same name is updated, not duplicated.
 //   php tools/create_boxing_day_sprint.php           preview, nothing changed
 //   php tools/create_boxing_day_sprint.php --apply   create / update it
@@ -17,7 +17,7 @@ function cols(PDO $pdo, string $t): array { try { return $pdo->query("SHOW COLUM
 
 $NAME = 'BOXING DAY CHAMPIONS SPRINT 2026';
 $DATE = '2026-12-26';
-$LOC  = 'Mukono';
+$LOC  = 'Festino City, Mukono';
 $DESC = "The Boxing Day Champions Sprint is the traditional season-ending event on the motorsport calendar, scheduled for 26th December 2026. As the final sprint of the year, the event brings together drivers and co-drivers for one last competitive outing before the close of the motorsport season.\n\n"
       . "It promises an exciting day of rally action as competitors take to the stages to battle for the final honours of the year. The event also provides an opportunity for motorsport fans to come together and celebrate another season of competition, skill and sportsmanship.";
 
