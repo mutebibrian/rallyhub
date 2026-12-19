@@ -91,6 +91,12 @@
     '.bd-crew b{display:block;font-size:.92rem}.bd-crew small{display:block;color:var(--bd-mute);font-size:.76rem;line-height:1.35}' +
     '.bd-empty{background:var(--bd-card);border:1px dashed var(--bd-line);border-radius:16px;padding:1.4rem;text-align:center;color:var(--bd-mute)}' +
     '.bd-empty i{font-size:1.6rem;color:#e10600;display:block;margin-bottom:.5rem}' +
+    '.bd-pill{font:800 .62rem/1 Inter,sans-serif;letter-spacing:1.5px;text-transform:uppercase;font-style:normal;color:#b45309;background:#fff5db;border:1px solid #fde4a5;padding:.38rem .65rem;border-radius:999px;margin-left:.6rem;white-space:nowrap;order:1}' +
+    '.bd-pill.live{color:#fff;background:#e10600;border-color:#e10600}.bd-pill.done{color:#166534;background:#dcfce7;border-color:#bbf7d0}' +
+    '.bd-soon{display:flex;align-items:center;gap:1rem;background:var(--bd-card);border:1px solid var(--bd-line);border-radius:18px;padding:1.1rem 1.2rem;color:var(--bd-text)}' +
+    '.bd-soon>i{flex:0 0 52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:1.3rem;color:#fff;background:linear-gradient(135deg,#e10600,#ff7a3d)}' +
+    '.bd-soon b{display:block;font-size:1.02rem;margin-bottom:.2rem}.bd-soon p{margin:0;color:var(--bd-mute);font-size:.88rem;line-height:1.5}' +
+    '.bd-soon .bd-pill{margin:0 0 .45rem;display:inline-block}' +
     '.bd-map{border-radius:18px;overflow:hidden;border:1px solid var(--bd-line);background:var(--bd-card)}' +
     '.bd-map iframe{display:block;width:100%;height:320px;border:0}' +
     '.bd-map .bd-map-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;padding:.9rem 1rem;color:var(--bd-text)}' +
@@ -102,7 +108,7 @@
     '@media(max-width:520px){.bd-stages{grid-template-columns:1fr}.bd-seg{min-width:62px}.bd-seg b{font-size:1.8rem}.bd-btn{flex:1 1 100%;justify-content:center}.bd-res iframe{height:700px}.bd-map iframe{height:260px}}';
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
-  function header(id, icon, text) { return '<div class="section-header" id="' + id + '"><i class="fas ' + icon + '"></i> <span>' + text + '</span></div>'; }
+  function header(id, icon, text, pill) { return '<div class="section-header" id="' + id + '"><i class="fas ' + icon + '"></i> <span>' + text + '</span>' + (pill ? '<em class="bd-pill" data-bd-pill>' + pill + '</em>' : '') + '</div>'; }
 
   function build() {
     var container = document.querySelector('.container');
@@ -154,7 +160,7 @@
 
     var stagesHtml = EV.stages.map(function (s) {
       return '<div class="bd-stage"><div class="bd-code">' + esc(s.code) + '</div><div><h4>' + esc(s.name) + '</h4>' +
-        '<p><i class="fas fa-clock"></i> Start 11:00 &nbsp;·&nbsp; two cars at once</p></div><span class="bd-st" data-bd-st>UPCOMING</span></div>';
+        '<p><i class="fas fa-clock"></i> Start 11:00 &nbsp;·&nbsp; two cars per start</p></div><span class="bd-st" data-bd-st>UPCOMING</span></div>';
     }).join('');
 
     var wrap = document.createElement('div'); wrap.className = 'bd-wrap'; wrap.id = 'bdEvent';
@@ -166,13 +172,13 @@
           '<h2>' + esc(EV.name) + '</h2><p class="bd-line">' + esc(EV.tagline) + '</p>' +
           '<p class="bd-about">' + esc(EV.about) + '</p>' +
           '<ul class="bd-facts">' +
-            '<li><i class="far fa-calendar-alt"></i><div><b>' + esc(EV.dateText) + '</b><small>First car at 11:00 · one-day sprint</small></div></li>' +
+            '<li><i class="far fa-calendar-alt"></i><div><b>' + esc(EV.dateText) + '</b><small>First start 11:00 · one-day sprint</small></div></li>' +
             '<li><i class="fas fa-location-dot"></i><div><b>' + esc(EV.venue) + '</b><small>Venue and spectator area</small></div></li>' +
             '<li><i class="fas fa-trophy"></i><div><b>' + esc(EV.round) + '</b><small>2 stages: Lane A and Lane B</small></div></li>' +
           '</ul>' +
           '<div class="bd-org"><img src="' + base + 'fmu-logo.png" alt="FMU logo"><div><small>Organised under the</small><b>' + esc(EV.organiser) + '</b></div></div>' +
           '<div class="bd-btns"><a class="bd-btn red" href="' + mapsDir + '" target="_blank" rel="noopener"><i class="fas fa-diamond-turn-right"></i> Get directions</a>' +
-          '<a class="bd-btn ghost" href="#bd-results"><i class="fas fa-trophy"></i> Results</a></div>' +
+          '<a class="bd-btn ghost" href="#bd-results"><i class="fas fa-trophy"></i> Live results</a></div>' +
         '</div>' +
       '</div></div>' +
 
@@ -185,31 +191,38 @@
 
       header('bd-stages', 'fa-flag-checkered', 'STAGES') +
       '<div class="bd-stages">' + stagesHtml + '</div>' +
-      '<p class="bd-note">Sprint format: two cars start at the same time, one on each lane.</p>' +
+      '<p class="bd-note">Sprint format: two cars start simultaneously, one on each lane.</p>' +
 
-      header('bd-startlist', 'fa-list-ol', 'START LIST') +
+      header('bd-startlist', 'fa-list-ol', 'START LIST', 'Upcoming') +
       '<div id="bdStartList"><div class="bd-empty"><i class="fas fa-list-ol"></i>Loading the start list&hellip;</div></div>' +
 
       header('bd-directions', 'fa-diamond-turn-right', 'DIRECTIONS · FESTINO CITY, MUKONO') +
       '<div class="bd-map"><iframe loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Map of Festino City, Mukono" src="' + mapsEmbed + '"></iframe>' +
-        '<div class="bd-map-foot"><div><b>' + esc(EV.venue) + '</b><small>Follow the event signs and marshals on the day</small></div>' +
+        '<div class="bd-map-foot"><div><b>' + esc(EV.venue) + '</b><small>On the day, please follow the event signage and the marshals&rsquo; instructions</small></div>' +
         '<a class="bd-btn red" href="' + mapsDir + '" target="_blank" rel="noopener"><i class="fas fa-location-arrow"></i> Open in Google Maps</a></div></div>' +
 
-      header('bd-results', 'fa-trophy', 'RESULTS') +
-      '<div class="bd-res-bar"><span id="bdResNote">Results appear here as soon as stage times are captured.</span>' +
-        '<a class="bd-btn ghost" href="' + EV.results + '" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square"></i> Full results page</a></div>' +
-      '<div class="bd-res"><iframe id="bdResults" loading="lazy" title="Live results" src="' + EV.results + '"></iframe></div>';
+      header('bd-results', 'fa-trophy', 'LIVE RESULTS') +
+      '<div id="bdResBox"><div class="bd-soon"><i class="fas fa-stopwatch"></i><div><span class="bd-pill">Upcoming</span>' +
+        '<b>Live results will appear here</b><p>Follow every stage time as it happens, from the first start at 11:00 on Saturday 26 December. Check back here to catch up on the action.</p></div></div></div>';
 
     container.insertBefore(wrap, container.firstChild);
     tick(); setInterval(tick, 1000);
     loadStartList(); setInterval(loadStartList, 300000);
   }
 
+  function showResults(done) {
+    var box = document.getElementById('bdResBox'); if (!box || box.getAttribute('data-on')) return;
+    box.setAttribute('data-on', '1');
+    box.innerHTML = '<div class="bd-res-bar"><span id="bdResNote">' + (done ? 'Final times as captured. The official classification is published by the Clerk of the Course.' : 'Live: stage times update every minute.') + '</span>' +
+      '<a class="bd-btn ghost" href="' + EV.results + '" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square"></i> Full results page</a></div>' +
+      '<div class="bd-res"><iframe id="bdResults" title="Live results" src="' + EV.results + '"></iframe></div>';
+  }
+
   function loadStartList() {
     var box = document.getElementById('bdStartList'); if (!box) return;
     fetch(startListUrl, {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.published || !d.entries || !d.entries.length) {
-        box.innerHTML = '<div class="bd-empty"><i class="fas fa-hourglass-half"></i><b>Start list coming soon</b><br>The crews and their start order will be published here before the event.</div>';
+        box.innerHTML = '<div class="bd-soon"><i class="fas fa-list-ol"></i><div><span class="bd-pill">Upcoming</span><b>Official start list</b><p>The crews and their start order will be published here ahead of the event.</p></div></div>';
         return;
       }
       var groups = [], byG = {};
@@ -223,7 +236,7 @@
           }).join('') + '</div>';
       }).join('') + '</div><p class="bd-note">' + d.entries.length + ' crews · first start ' + esc(d.first_start) + '</p>';
     }).catch(function () {
-      if (!box.querySelector('.bd-sl')) box.innerHTML = '<div class="bd-empty"><i class="fas fa-hourglass-half"></i><b>Start list coming soon</b></div>';
+      if (!box.querySelector('.bd-sl')) box.innerHTML = '<div class="bd-soon"><i class="fas fa-list-ol"></i><div><span class="bd-pill">Upcoming</span><b>Official start list</b><p>The crews and their start order will be published here ahead of the event.</p></div></div>';
     });
   }
 
@@ -238,11 +251,13 @@
     } else if (!body.getAttribute('data-state') || body.getAttribute('data-state') !== (done ? 'done' : 'live')) {
       body.setAttribute('data-state', done ? 'done' : 'live');
       body.innerHTML = done
-        ? '<div class="bd-live"><i class="fas fa-flag-checkered"></i> FINISHED</div><a class="bd-btn ghost" style="margin-top:.8rem" href="#bd-results">See the results</a>'
+        ? '<div class="bd-live"><i class="fas fa-flag-checkered"></i> FINISHED</div><a class="bd-btn ghost" style="margin-top:.8rem" href="#bd-results">View the results</a>'
         : '<div class="bd-live"><i class="fas fa-broadcast-tower"></i> LIVE NOW</div><a class="bd-btn ghost" style="margin-top:.8rem" href="#bd-results">Live results</a>';
       document.querySelectorAll('[data-bd-st]').forEach(function (el) { el.textContent = done ? 'FINISHED' : 'LIVE'; el.className = 'bd-st ' + (done ? 'done' : 'live'); });
       var tag = document.querySelector('.bd-tag'); if (tag) tag.lastChild.textContent = done ? 'Finished' : 'Live now';
-      var note = document.getElementById('bdResNote'); if (note) note.textContent = done ? 'Final times as captured. Official results follow from the Clerk of the Course.' : 'Live: refreshes every minute.';
+      showResults(done);
+      var note = document.getElementById('bdResNote'); if (note) note.textContent = done ? 'Final times as captured. The official classification is published by the Clerk of the Course.' : 'Live: stage times update every minute.';
+      document.querySelectorAll('[data-bd-pill]').forEach(function (el) { el.textContent = done ? 'Finished' : 'Live'; el.className = 'bd-pill ' + (done ? 'done' : 'live'); });
     }
     if (statusBar && statusBar.text) {
       var label = done ? 'Finished: Boxing Day Champions Sprint' : live ? 'LIVE: Boxing Day Champions Sprint' : 'Next: Boxing Day Champions Sprint';
