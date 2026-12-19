@@ -7,6 +7,9 @@ require_once __DIR__ . '/fia_auth.php';   // session + shared login
 if (empty($_SESSION['logged_in'])) { header('Location: login.php?redirect=control_centre.php'); exit; }
 if (!in_array($_SESSION['role'] ?? '', ['admin', 'coc'], true)) { header('Location: index.php?error=access_denied'); exit; }
 
+// Event the marshal app is on (for links that need an event)
+$activeEv = 0; try { $activeEv = rh_active_event_id(fia_db()); } catch (Throwable $e) {}
+
 // [file, label, description, icon]
 $groups = [
     'Race Control & Safety' => [
@@ -32,6 +35,7 @@ $groups = [
         ['results_entry.php', 'Results Entry',   'Enter stage times',                  'fa-stopwatch'],
         ['results.php',       'Results',         'Stage and overall results',          'fa-list-ol'],
         ['admin_results.php', 'Results Admin',   'Penalties and results export',       'fa-scale-balanced'],
+        ['admin_results.php?' . ($activeEv ? 'event_id=' . $activeEv . '&' : '') . 'view=print&psheet=sprint', 'Sprint Results Sheet', 'Loop 1 / Loop 2 classification (sprints), print or PDF', 'fa-flag-checkered'],
         ['log_export.php',    'Tracking Log Export', 'CSV logs for Stewards (FIA format)', 'fa-file-csv'],
         ['driver_report.php', 'Driver Tracking Report', 'PDF for Stewards: best speeds, times, coordinates', 'fa-file-pdf'],
         ['coverage_report.php', 'Coverage Report', 'Network coverage of the stages (FIA 2.2.4)', 'fa-signal'],
@@ -103,7 +107,7 @@ h2{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:1.05rem;t
     <?php foreach ($groups as $title => $pages): ?>
     <h2><?= htmlspecialchars($title) ?></h2>
     <div class="grid">
-        <?php foreach ($pages as [$file, $label, $desc, $icon]): $exists = is_file(__DIR__ . '/' . $file); ?>
+        <?php foreach ($pages as [$file, $label, $desc, $icon]): $exists = is_file(__DIR__ . '/' . strtok($file, '?')); ?>
         <a class="tile<?= $exists ? '' : ' missing' ?>" href="<?= htmlspecialchars($file) ?>">
             <i class="fas <?= $icon ?>"></i>
             <div><b><?= htmlspecialchars($label) ?></b><span><?= htmlspecialchars($exists ? $desc : 'Page file is missing on this server') ?></span></div>
