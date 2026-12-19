@@ -50,12 +50,17 @@ foreach ($data['entry'] ?? [] as $entry) {
                 $e = $s['errors'][0];
                 $err = '#' . ($e['code'] ?? '?') . ' ' . ($e['title'] ?? '') . (isset($e['error_data']['details']) ? ' - ' . $e['error_data']['details'] : '');
             }
-            $q = $pdo->prepare("SELECT id, status FROM rhl_wa_log WHERE wa_message_id = ? ORDER BY id DESC LIMIT 1");
+            $q = $pdo->prepare("SELECT id, status, car_number, section_id, phone, message, elapsed_seconds FROM rhl_wa_log WHERE wa_message_id = ? ORDER BY id DESC LIMIT 1");
             $q->execute([$id]);
             if ($row = $q->fetch(PDO::FETCH_ASSOC)) {
                 // reports can arrive out of order: never step back (read -> delivered)
                 if (($rank[$st] ?? 0) >= ($rank[$row['status']] ?? 0) || $st === 'failed') {
                     $pdo->prepare("UPDATE rhl_wa_log SET status = ?, error = COALESCE(?, error) WHERE id = ?")->execute([$st, $err, $row['id']]);
+                }
+                // a stage time WhatsApp could not deliver: send it by SMS instead
+                if ($st === 'failed' && $row['status'] !== 'failed' && $row['section_id'] !== null && $row['elapsed_seconds'] !== null && rh_sms_configured()) {
+                    try { rh_sms_stage_time($pdo, (string)$row['car_number'], (int)$row['section_id'], ltrim((string)$row['phone'], '+'), explode(' | ', (string)$row['message']), (float)$row['elapsed_seconds']); }
+                    catch (Throwable $e) { error_log('SMS backup: ' . $e->getMessage()); }
                 }
             } else {
                 // a message sent outside Rally Hub's log (e.g. a manual test) - record the report anyway

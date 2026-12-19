@@ -28,6 +28,10 @@ return [
     // 'wa_template_lang'   => 'en',
     // 'wa_verify_token'    => '',   // any word; paste the same in Meta > WhatsApp > Configuration > Webhook
     // 'wa_app_secret'      => '',   // Meta > App settings > Basic > App secret (checks webhook signatures)
+    // SMS backup (Africa's Talking): username ('sandbox' to test), API key, optional sender ID
+    // 'at_username' => '',
+    // 'at_api_key'  => '',
+    // 'at_sender'   => '',
     // Contact shown on privacy.php (public page)
     // 'privacy_email' => '',
     // 'privacy_phone' => '',

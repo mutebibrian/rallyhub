@@ -24,6 +24,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $u->execute([$norm === '' ? null : '+' . $norm, (int)$id]); $n++;
         }
         $msg = "Saved $n number(s)." . ($bad ? ' Not saved (not a phone number): ' . implode(', ', $bad) : '');
+    } elseif (isset($_POST['test_sms'])) {
+        $c = $pdo->prepare("SELECT car_number, driver_name, whatsapp FROM cars WHERE id = ?");
+        $c->execute([(int)$_POST['test_sms']]);
+        $cr = $c->fetch(PDO::FETCH_ASSOC);
+        $to = rh_wa_normalize((string)($cr['whatsapp'] ?? ''));
+        if (!$cr || $to === '') $err = 'No number saved for that car.';
+        else {
+            $r = rh_sms_stage_time($pdo, (string)$cr['car_number'], null, $to, [$cr['driver_name'] ?: 'Car ' . $cr['car_number'], 'TEST stage', 'Rally Hub test', '0:00.00'], null);
+            if ($r['ok']) $msg = 'Test SMS sent to car ' . $cr['car_number'] . ' (+' . $to . ').'; else $err = 'Test SMS to car ' . $cr['car_number'] . ' failed: ' . $r['error'];
+        }
     } elseif (isset($_POST['test'])) {
         $c = $pdo->prepare("SELECT car_number, driver_name, whatsapp FROM cars WHERE id = ?");
         $c->execute([(int)$_POST['test']]);
@@ -77,7 +87,7 @@ button.sm{padding:5px 10px;font-size:.8rem;background:#555}
 <div class="wrap">
   <a href="cars.php" class="muted">← Cars &amp; crews</a>
   <h1>WhatsApp stage times</h1>
-  <div class="sub">When the flying-finish marshal records a car's time, the crew gets it on WhatsApp straight away.</div>
+  <div class="sub">When the flying-finish marshal records a car's time, the crew gets it on WhatsApp straight away — or by SMS if WhatsApp can't deliver it.</div>
 
   <?php if ($msg): ?><div class="ok"><?= h($msg) ?></div><?php endif; ?>
   <?php if ($err): ?><div class="bad"><?= h($err) ?></div><?php endif; ?>
@@ -88,6 +98,7 @@ button.sm{padding:5px 10px;font-size:.8rem;background:#555}
     <?php else: ?>
       ⚠️ <b>Not sending yet.</b> Add <code>wa_token</code> and <code>wa_phone_number_id</code> to <code>config/secrets.php</code> on the server (see <code>config/secrets.example.php</code>). Numbers can be saved now.
     <?php endif; ?>
+    <div style="margin-top:6px"><?php if (rh_sms_configured()): ?>✅ SMS backup is set up (Africa's Talking<?= rh_secret('at_username') === 'sandbox' ? ', <b>sandbox: test only, real phones get nothing</b>' : '' ?>) — a time WhatsApp cannot deliver is sent by SMS.<?php else: ?>⚪ SMS backup not set up (add <code>at_username</code> and <code>at_api_key</code> to <code>config/secrets.php</code>).<?php endif; ?></div>
     <div class="muted" style="margin-top:6px"><?= $withNo ?> of <?= count($cars) ?> crews have a number. Only crews who agreed to receive messages should be added.</div>
   </div></div>
 
@@ -103,7 +114,7 @@ button.sm{padding:5px 10px;font-size:.8rem;background:#555}
           <td class="hide-sm"><?= h($c['class_category']) ?></td>
           <td><input type="tel" name="wa[<?= (int)$c['id'] ?>]" value="<?= h($c['whatsapp']) ?>" placeholder="0772 123456" inputmode="tel"></td>
           <td class="hide-sm"><?php if ($l): ?><span class="pill <?= strpos($l['status'], 'fail') !== false ? 'p-failed' : 'p-sent' ?>"><?= h($l['status']) ?></span> <span class="muted"><?= h(date('j M H:i', strtotime($l['created_at']))) ?></span><?php endif; ?></td>
-          <td><?php if (trim((string)$c['whatsapp']) !== '' && rh_wa_configured()): ?><button class="sm" name="test" value="<?= (int)$c['id'] ?>" formnovalidate>Test</button><?php endif; ?></td>
+          <td><?php if (trim((string)$c['whatsapp']) !== '' && rh_wa_configured()): ?><button class="sm" name="test" value="<?= (int)$c['id'] ?>" formnovalidate>Test</button><?php endif; ?> <?php if (trim((string)$c['whatsapp']) !== '' && rh_sms_configured()): ?><button class="sm" name="test_sms" value="<?= (int)$c['id'] ?>" formnovalidate>SMS</button><?php endif; ?></td>
         </tr>
       <?php endforeach; ?>
       <?php if (!$cars): ?><tr><td colspan="6" class="muted">No active crews on the entry list.</td></tr><?php endif; ?>
@@ -120,8 +131,8 @@ button.sm{padding:5px 10px;font-size:.8rem;background:#555}
         <tr>
           <td class="muted"><?= h(date('j M H:i:s', strtotime($r['created_at']))) ?></td>
           <td class="car"><?= h($r['car_number']) ?></td>
-          <td><?= h($r['section_code'] ?: ($r['message'] === 'TEST' ? 'test' : '')) ?><?= $r['elapsed_seconds'] !== null ? ' · ' . h(rh_wa_fmt((float)$r['elapsed_seconds'])) : '' ?></td>
-          <td class="hide-sm muted">+<?= h($r['phone']) ?></td>
+          <td><?= h($r['section_code'] ?: ($r['message'] === 'TEST' || strpos((string)$r['message'], 'TEST stage') !== false ? 'test' : '')) ?><?= $r['elapsed_seconds'] !== null ? ' · ' . h(rh_wa_fmt((float)$r['elapsed_seconds'])) : '' ?></td>
+          <td class="hide-sm muted">+<?= h(ltrim((string)$r['phone'], '+')) ?></td>
           <td><span class="pill <?= strpos($r['status'], 'fail') !== false ? 'p-failed' : 'p-sent' ?>"><?= h($r['status']) ?></span><?= $r['error'] ? '<div class="muted">' . h($r['error']) . '</div>' : '' ?></td>
         </tr>
       <?php endforeach; ?>

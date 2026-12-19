@@ -500,7 +500,7 @@ if (isset($_GET['api'])) {
         // (not when the time is below the stage minimum — that is usually a wrong entry, checked first)
         if ($elapsed !== null && !$dnf && !$is_jump) {
             require_once __DIR__ . '/rh_whatsapp.php';
-            if (rh_wa_configured()) rh_reply_then($resp, fn() => rh_wa_notify_stage_time(db(), $sid, $car, (float)$elapsed));
+            if (rh_wa_configured() || rh_sms_configured()) rh_reply_then($resp, fn() => rh_wa_notify_stage_time(db(), $sid, $car, (float)$elapsed));
         }
         out($resp);
     }

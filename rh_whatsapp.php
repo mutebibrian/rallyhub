@@ -15,6 +15,7 @@
  * Every send (or failure) is logged in rhl_wa_log; the same time for the same car and stage is sent once.
  */
 require_once __DIR__ . '/rh_secrets.php';
+require_once __DIR__ . '/rh_sms.php';
 
 function rh_wa_schema(PDO $pdo): void {
     static $done = false; if ($done) return; $done = true;
@@ -106,9 +107,9 @@ function rh_wa_notify_stage_time(PDO $pdo, int $rhlSectionId, string $car, float
     $c->execute([$car]);
     $cr = $c->fetch(PDO::FETCH_ASSOC);
     $phone = rh_wa_normalize((string)($cr['whatsapp'] ?? ''));
-    if ($phone === '') return 'no WhatsApp number';
+    if ($phone === '') return 'no phone number';
     // Same time already sent for this car and stage: do not send again (a corrected time is sent)
-    $d = $pdo->prepare("SELECT 1 FROM rhl_wa_log WHERE car_number = ? AND section_id = ? AND status IN ('sent','delivered','read') AND ABS(elapsed_seconds - ?) < 0.005 LIMIT 1");
+    $d = $pdo->prepare("SELECT 1 FROM rhl_wa_log WHERE car_number = ? AND section_id = ? AND status IN ('sent','delivered','read','sms sent') AND ABS(elapsed_seconds - ?) < 0.005 LIMIT 1");
     $d->execute([$car, $rhlSectionId, $elapsed]);
     if ($d->fetch()) return 'already sent';
     $s = $pdo->prepare("SELECT s.section_code, s.section_name, COALESCE(e.event_name, s.event_name) AS event_name
@@ -118,10 +119,15 @@ function rh_wa_notify_stage_time(PDO $pdo, int $rhlSectionId, string $car, float
     $stage = trim(($sr['section_code'] ?? '') . ' ' . ($sr['section_name'] ?? '')) ?: 'the stage';
     $stage = preg_replace('/^(\S+)\s+\1\b\s*/i', '$1 ', $stage);   // "SS1 SS1 Name" -> "SS1 Name"
     $params = [trim((string)($cr['driver_name'] ?? '')) ?: 'Car ' . $car, $stage, trim((string)($sr['event_name'] ?? '')) ?: 'the rally', rh_wa_fmt($elapsed)];
-    $r = rh_wa_send_template($phone, $params);
-    $pdo->prepare("INSERT INTO rhl_wa_log (car_number, section_id, phone, message, elapsed_seconds, status, wa_message_id, error) VALUES (?,?,?,?,?,?,?,?)")
-        ->execute([$car, $rhlSectionId, $phone, implode(' | ', $params), $elapsed, $r['ok'] ? 'sent' : 'failed', $r['id'] ?? null, $r['error'] ?? null]);
-    return $r['ok'] ? 'sent' : 'failed: ' . $r['error'];
+    if (rh_wa_configured()) {
+        $r = rh_wa_send_template($phone, $params);
+        $pdo->prepare("INSERT INTO rhl_wa_log (car_number, section_id, phone, message, elapsed_seconds, status, wa_message_id, error) VALUES (?,?,?,?,?,?,?,?)")
+            ->execute([$car, $rhlSectionId, $phone, implode(' | ', $params), $elapsed, $r['ok'] ? 'sent' : 'failed', $r['id'] ?? null, $r['error'] ?? null]);
+        if ($r['ok']) return 'sent';
+    }
+    // WhatsApp not set up or refused it: SMS backup (Africa's Talking)
+    if (rh_sms_configured()) { $s = rh_sms_stage_time($pdo, $car, $rhlSectionId, $phone, $params, $elapsed); return $s['ok'] ? 'sms sent' : 'sms failed: ' . $s['error']; }
+    return isset($r) ? 'failed: ' . $r['error'] : 'nothing set up';
 }
 
 /** Sends the JSON reply to the marshal now, then runs $after (so a slow WhatsApp call never holds up the marshal). */
