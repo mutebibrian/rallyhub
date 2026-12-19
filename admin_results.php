@@ -385,6 +385,8 @@ $selLeg = (int)($_GET['leg'] ?? 0); if (!isset($legs[$selLeg])) $selLeg = (int)(
 $sheets = []; $ps = 'all';
 if ($view === 'print') {
     $ps = (string)($_GET['psheet'] ?? 'all');
+    // Sprint sheet (two lanes, Loop 1 / Loop 2), laid out like the FMU sprint classification
+    if ($ps === 'sprint' && stripos((string)($event['event_name'] ?? ''), 'sprint') !== false) require __DIR__ . '/sprint_sheet.php';
     $stageSheet = function ($s) use ($results, $multiLeg) {
         $d = (float)($s['distance_km'] ?? 0);
         return ['mode' => 'stage', 'title' => 'Unofficial Classification — FMU ALL',
@@ -653,6 +655,7 @@ table.pvt tr.pdnf td{color:#555;font-style:italic}
       <?php foreach ($ls as $s): ?><a href="?<?= $base ?>&view=print&psheet=ss<?= (int)$s['id'] ?>" class="<?= $ps === 'ss' . $s['id'] ? 'active' : '' ?>"><?= h($s['section_code']) ?></a><?php endforeach; ?>
     <?php endforeach; ?>
     <a href="?<?= $base ?>&view=print&psheet=final" class="<?= $ps === 'final' ? 'active' : '' ?>">Overall (FMU ALL)</a>
+    <?php if (!empty($IS_SPRINT)): ?><a href="?<?= $base ?>&view=print&psheet=sprint" style="background:#f5b400;color:#111;font-weight:bold">Sprint sheet (Loop 1 / Loop 2)</a><?php endif; ?>
     <span style="color:#a7f3c8;font-size:13px">Provisional:</span>
     <?php foreach (array_map(fn($p) => preg_replace('/^FMU (NRC )?/', '', $p[1]), $PROV) + ['all' => 'All ' . count($PROV)] as $k => $l): ?><a href="?<?= $base ?>&view=print&psheet=prov_<?= $k ?>" class="<?= $ps === 'prov_' . $k ? 'active' : '' ?>"><?= $l ?></a><?php endforeach; ?>
     <a href="?<?= $base ?>&view=print&psheet=penalties" class="<?= $ps === 'penalties' ? 'active' : '' ?>">Penalties</a>
