@@ -4,7 +4,7 @@ if(isset($_GET['logout'])){session_destroy();header('Location: start_marshal.php
 require_once __DIR__ . '/rh_db.php';
 $pdo=rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
-$eventId=13;$PIN='2026';
+$eventId=rh_active_event_id($pdo,13);$PIN='2026';
 // Signed-in staff (admin, COC, organiser, marshal) don't need the PIN.
 if(!empty($_SESSION['logged_in'])&&in_array($_SESSION['role']??'',['admin','coc','organiser','marshal'],true))$_SESSION['sm_auth']=true;
 if($_SERVER['REQUEST_METHOD']==='POST'&&isset($_POST['pin'])){

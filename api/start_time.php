@@ -12,7 +12,7 @@ $pdo = rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
 $action = $_GET['action'] ?? 'save_start';
-$eventId = 13;
+$eventId = rh_active_event_id($pdo, 13);
 
 if ($action === 'cars') {
     $rows = $pdo->query("SELECT id, car_number, driver_name, COALESCE(device_id,0) as device_id FROM cars ORDER BY car_number+0")->fetchAll(PDO::FETCH_ASSOC);

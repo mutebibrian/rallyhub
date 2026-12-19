@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__ . '/marshal_auth.php';
 require_once 'config/database.php';
-$eventId = 13;
+require_once __DIR__ . "/rh_db.php";
+$eventId = rh_active_event_id($pdo, 13);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     header('Content-Type: application/json');
