@@ -1,0 +1,222 @@
+/*
+ * Featured event on fan.rally-hub.app: BOXING DAY CHAMPIONS SPRINT 2026.
+ * Loaded by fan_app.js. On the fan site's front page (no ?rally= chosen) it replaces the
+ * previous rally's sections with this event: details, countdown, the two sprint lanes,
+ * directions to Festino City and the live results. Picking an older rally from the
+ * "Select event" list still shows that rally as before.
+ */
+(function () {
+  'use strict';
+  var EV = {
+    key: 'boxing_day_2026',
+    name: 'BOXING DAY CHAMPIONS SPRINT 2026',
+    tagline: 'The Boxing Day racing tradition',
+    start: new Date('2026-12-26T11:00:00+03:00'),     // Saturday 26 December 2026, 11:00 Kampala time
+    endOfDay: new Date('2026-12-26T18:00:00+03:00'),
+    showUntil: new Date('2027-01-10T00:00:00+03:00'), // front page goes back to normal after this
+    dateText: 'Saturday 26th December 2026',
+    venue: 'Festino City, Mukono',
+    round: 'Round 4',
+    organiser: 'Federation of Motorsport Clubs of Uganda',
+    about: 'The traditional season-ending event on the motorsport calendar. As the final sprint of the year it brings drivers and co-drivers together for one last competitive outing, and fans together to celebrate another season of competition, skill and sportsmanship.',
+    stages: [
+      {code: 'SS1', name: 'Lane A'},
+      {code: 'SS2', name: 'Lane B'}
+    ],
+    results: 'https://tracking.rally-hub.app/results_public.php?event_id=15',
+    mapQuery: 'Festino City, Mukono, Uganda'
+  };
+
+  var params = new URLSearchParams(location.search);
+  var chosen = params.get('rally');
+  if (chosen && chosen !== EV.key) return;            // an older rally was picked: leave the page as it is
+  if (new Date() > EV.showUntil && chosen !== EV.key) return;
+
+  var base = (document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*$/, '') : 'https://tracking.rally-hub.app/fan_app/';
+  var mapsDir = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(EV.mapQuery);
+  var mapsEmbed = 'https://maps.google.com/maps?q=' + encodeURIComponent(EV.mapQuery) + '&z=14&output=embed';
+
+  var css = '' +
+    '.bd-wrap{--bd-card:#fff;--bd-line:#e2e8f0;--bd-text:#0f172a;--bd-mute:#64748b;--bd-soft:#f1f5f9;margin:0 0 2rem}' +
+    'body.dark .bd-wrap{--bd-card:#111a2e;--bd-line:#1f2b44;--bd-text:#f1f5f9;--bd-mute:#94a3b8;--bd-soft:#0f172a}' +
+    '.bd-hero{position:relative;border-radius:22px;overflow:hidden;background:var(--bd-card);border:1px solid var(--bd-line);box-shadow:0 20px 50px -20px rgba(225,6,0,.35)}' +
+    '.bd-hero::before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,#e10600,#f59e0b,#facc15,#111);z-index:2}' +
+    '.bd-hero-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:0;align-items:stretch}' +
+    '.bd-poster{display:flex;align-items:center;background:#0b0f19}.bd-poster img{display:block;width:100%;height:auto}' +
+    '.bd-info{padding:1.6rem 1.6rem 1.4rem;color:var(--bd-text);min-width:0}' +
+    '.bd-tag{display:inline-flex;align-items:center;gap:.45rem;font:800 .66rem/1 Inter,sans-serif;letter-spacing:2px;text-transform:uppercase;color:#b45309;background:#fff5db;border:1px solid #fde4a5;padding:.42rem .75rem;border-radius:999px}' +
+    '.bd-tag i{width:8px;height:8px;border-radius:50%;background:#f59e0b;animation:bdPing 1.6s infinite}' +
+    '@keyframes bdPing{0%{box-shadow:0 0 0 0 rgba(245,158,11,.6)}70%{box-shadow:0 0 0 8px rgba(245,158,11,0)}100%{box-shadow:0 0 0 0 rgba(245,158,11,0)}}' +
+    '.bd-info h2{font:900 clamp(1.45rem,3.4vw,2.4rem)/1.08 Inter,sans-serif;margin:.8rem 0 .3rem;letter-spacing:-.3px;overflow-wrap:anywhere;hyphens:auto}' +
+    '.bd-info .bd-line{color:#e10600;font-weight:700;font-style:italic;margin:0 0 .9rem}' +
+    '.bd-info p.bd-about{color:var(--bd-mute);font-size:.92rem;line-height:1.6;margin:0 0 1rem}' +
+    '.bd-facts{display:grid;gap:.55rem;margin:0 0 1rem;padding:0;list-style:none}' +
+    '.bd-facts li{display:flex;align-items:center;gap:.75rem;font-size:.95rem}' +
+    '.bd-facts li>i{flex:0 0 38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#e10600,#ff7a3d);font-size:.95rem}' +
+    '.bd-facts b{display:block}.bd-facts small{color:var(--bd-mute);font-size:.78rem}' +
+    '.bd-org{display:flex;align-items:center;gap:.8rem;padding:.7rem .9rem;border-radius:14px;background:var(--bd-soft);border:1px solid var(--bd-line)}' +
+    '.bd-org img{height:42px;width:auto;background:#fff;border-radius:8px;padding:3px}' +
+    '.bd-org small{display:block;color:var(--bd-mute);font-size:.72rem}.bd-org b{font-size:.92rem}' +
+    '.bd-btns{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}' +
+    '.bd-btn{display:inline-flex;align-items:center;gap:.5rem;border-radius:999px;padding:.7rem 1.2rem;font:700 .88rem Inter,sans-serif;text-decoration:none;cursor:pointer;border:0}' +
+    '.bd-btn.red{background:linear-gradient(135deg,#e10600,#ff4d3d);color:#fff;box-shadow:0 8px 20px -6px rgba(225,6,0,.55)}' +
+    '.bd-btn.ghost{background:var(--bd-card);color:var(--bd-text);border:1px solid var(--bd-line)}' +
+    '.bd-count{margin-top:1.4rem;border-radius:22px;padding:1.4rem 1rem;text-align:center;color:#fff;background:radial-gradient(ellipse at 80% 0%,rgba(250,204,21,.35),transparent 60%),linear-gradient(135deg,#b30000,#e10600 55%,#ff5a1f)}' +
+    '.bd-count h3{margin:0 0 .3rem;font:800 .78rem Inter,sans-serif;letter-spacing:3px;text-transform:uppercase;opacity:.9}' +
+    '.bd-count .bd-when{font-size:.9rem;opacity:.95;margin-bottom:.9rem}' +
+    '.bd-segs{display:flex;justify-content:center;gap:.6rem}' +
+    '.bd-seg{min-width:74px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:.7rem .4rem;backdrop-filter:blur(4px)}' +
+    '.bd-seg b{display:block;font:900 2.3rem/1 Inter,monospace;font-variant-numeric:tabular-nums}' +
+    '.bd-seg span{font:700 .62rem Inter,sans-serif;letter-spacing:2px;text-transform:uppercase;opacity:.85}' +
+    '.bd-live{font:900 1.6rem Inter,sans-serif;letter-spacing:1px}' +
+    '.bd-stages{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem}' +
+    '.bd-stage{background:var(--bd-card);border:1px solid var(--bd-line);border-radius:18px;padding:1.1rem;color:var(--bd-text);display:flex;gap:.9rem;align-items:center}' +
+    '.bd-stage .bd-code{flex:0 0 58px;height:58px;border-radius:14px;display:grid;place-items:center;font:900 1.05rem Inter,sans-serif;color:#fff;background:#0f172a}' +
+    '.bd-stage:nth-child(2) .bd-code{background:#e10600}' +
+    '.bd-stage h4{margin:0;font:800 1.1rem Inter,sans-serif}.bd-stage p{margin:.2rem 0 0;color:var(--bd-mute);font-size:.82rem}' +
+    '.bd-stage .bd-st{margin-left:auto;font:800 .62rem Inter,sans-serif;letter-spacing:1.5px;padding:.35rem .6rem;border-radius:999px;background:#fff5db;color:#b45309;white-space:nowrap}' +
+    '.bd-stage .bd-st.live{background:#e10600;color:#fff}.bd-stage .bd-st.done{background:#dcfce7;color:#166534}' +
+    '.bd-note{margin:.8rem 0 0;font-size:.82rem;color:var(--bd-mute);text-align:center}' +
+    '.bd-map{border-radius:18px;overflow:hidden;border:1px solid var(--bd-line);background:var(--bd-card)}' +
+    '.bd-map iframe{display:block;width:100%;height:320px;border:0}' +
+    '.bd-map .bd-map-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;padding:.9rem 1rem;color:var(--bd-text)}' +
+    '.bd-map .bd-map-foot b{display:block}.bd-map .bd-map-foot small{color:var(--bd-mute)}' +
+    '.bd-res{border-radius:18px;overflow:hidden;border:1px solid var(--bd-line);background:#fff}' +
+    '.bd-res iframe{display:block;width:100%;height:820px;border:0}' +
+    '.bd-res-bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between;margin:0 0 .8rem;color:var(--bd-mute);font-size:.85rem}' +
+    '@media(max-width:820px){.bd-hero-grid{grid-template-columns:1fr}.bd-poster img{height:auto}.bd-info{padding:1.2rem}}' +
+    '@media(max-width:520px){.bd-stages{grid-template-columns:1fr}.bd-seg{min-width:62px}.bd-seg b{font-size:1.8rem}.bd-btn{flex:1 1 100%;justify-content:center}.bd-res iframe{height:700px}.bd-map iframe{height:260px}}';
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
+  function header(id, icon, text) { return '<div class="section-header" id="' + id + '"><i class="fas ' + icon + '"></i> <span>' + text + '</span></div>'; }
+
+  function build() {
+    var container = document.querySelector('.container');
+    if (!container || document.getElementById('bdEvent')) return;
+    var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+    // Title and badge
+    document.title = 'Rally Hub | ' + EV.name;
+    document.querySelectorAll('.rally-badge').forEach(function (b) { b.textContent = EV.name; });
+
+    // Hide the previous rally's own sections (its countdown, map, viewing points, start list, itinerary)
+    var hideSel = ['.stats-grid', '#liveNowBanner', '#countdownContainer', '#nextStageBanner', '.map-container',
+                   '.filter-buttons', '#viewingPointsList', '#startListContainer', '.schedule-table'];
+    hideSel.forEach(function (s) { document.querySelectorAll(s).forEach(function (el) { el.style.display = 'none'; }); });
+    document.querySelectorAll('.container > .section-header').forEach(function (h) {
+      if (h.id !== 'sec-fankit') h.style.display = 'none';
+    });
+    document.querySelectorAll('.tip-box p').forEach(function (p) { if (/#\w+Rally|#KCB|#NRC/.test(p.textContent)) p.textContent = '#BoxingDaySprint #FMU #RallyHub'; });
+
+    // Top status bar: show this event instead of the previous rally's schedule
+    var bar = document.getElementById('stageStatusBar');
+    if (bar) {
+      bar.id = 'bdStatusBar';                          // the page's own updater no longer finds it
+      statusBar = {bar: bar, text: document.getElementById('stageStatusText'), clock: document.getElementById('stageStatusTime')};
+      if (statusBar.text) statusBar.text.id = 'bdStatusText';
+      if (statusBar.clock) statusBar.clock.id = 'bdStatusTime';
+    }
+
+    // Section links
+    var nav = document.getElementById('sectionNav');
+    if (nav) nav.innerHTML =
+      '<a href="#bd-countdown"><i class="fas fa-hourglass-half"></i> Countdown</a>' +
+      '<a href="#bd-stages"><i class="fas fa-flag-checkered"></i> Stages</a>' +
+      '<a href="#bd-directions"><i class="fas fa-diamond-turn-right"></i> Directions</a>' +
+      '<a href="#bd-results"><i class="fas fa-trophy"></i> Results</a>' +
+      '<a href="#sec-fankit"><i class="fas fa-backpack"></i> Fan Kit</a>';
+
+    // Event selector: this event first; choosing it shows the front page
+    var sel = document.getElementById('rallySelect');
+    if (sel && !sel.querySelector('option[value="' + EV.key + '"]')) {
+      var o = document.createElement('option'); o.value = EV.key; o.textContent = EV.name;
+      sel.insertBefore(o, sel.firstChild); sel.value = EV.key;
+    }
+    var loadBtn = document.getElementById('loadEventBtn');
+    if (loadBtn) loadBtn.addEventListener('click', function (e) {
+      if (sel && sel.value === EV.key) { e.stopImmediatePropagation(); location.href = location.pathname; }
+    }, true);
+
+    var stagesHtml = EV.stages.map(function (s) {
+      return '<div class="bd-stage"><div class="bd-code">' + esc(s.code) + '</div><div><h4>' + esc(s.name) + '</h4>' +
+        '<p><i class="fas fa-clock"></i> Start 11:00 &nbsp;·&nbsp; two cars at once</p></div><span class="bd-st" data-bd-st>UPCOMING</span></div>';
+    }).join('');
+
+    var wrap = document.createElement('div'); wrap.className = 'bd-wrap'; wrap.id = 'bdEvent';
+    wrap.innerHTML =
+      '<div class="bd-hero"><div class="bd-hero-grid">' +
+        '<a class="bd-poster" href="' + base + 'boxing-day-2026.webp" target="_blank" rel="noopener"><img src="' + base + 'boxing-day-2026.webp" alt="' + esc(EV.name) + ' poster" width="1200" height="800"></a>' +
+        '<div class="bd-info">' +
+          '<span class="bd-tag"><i></i>Upcoming event</span>' +
+          '<h2>' + esc(EV.name) + '</h2><p class="bd-line">' + esc(EV.tagline) + '</p>' +
+          '<p class="bd-about">' + esc(EV.about) + '</p>' +
+          '<ul class="bd-facts">' +
+            '<li><i class="far fa-calendar-alt"></i><div><b>' + esc(EV.dateText) + '</b><small>First car at 11:00 · one-day sprint</small></div></li>' +
+            '<li><i class="fas fa-location-dot"></i><div><b>' + esc(EV.venue) + '</b><small>Venue and spectator area</small></div></li>' +
+            '<li><i class="fas fa-trophy"></i><div><b>' + esc(EV.round) + '</b><small>2 stages: Lane A and Lane B</small></div></li>' +
+          '</ul>' +
+          '<div class="bd-org"><img src="' + base + 'fmu-logo.png" alt="FMU logo"><div><small>Organised under the</small><b>' + esc(EV.organiser) + '</b></div></div>' +
+          '<div class="bd-btns"><a class="bd-btn red" href="' + mapsDir + '" target="_blank" rel="noopener"><i class="fas fa-diamond-turn-right"></i> Get directions</a>' +
+          '<a class="bd-btn ghost" href="#bd-results"><i class="fas fa-trophy"></i> Results</a></div>' +
+        '</div>' +
+      '</div></div>' +
+
+      header('bd-countdown', 'fa-hourglass-half', 'COUNTDOWN TO THE START') +
+      '<div class="bd-count"><h3>Boxing Day Champions Sprint</h3><div class="bd-when">' + esc(EV.dateText) + ' · 11:00 AM · ' + esc(EV.venue) + '</div>' +
+        '<div id="bdCountBody"><div class="bd-segs">' +
+          '<div class="bd-seg"><b data-u="d">-</b><span>Days</span></div><div class="bd-seg"><b data-u="h">-</b><span>Hrs</span></div>' +
+          '<div class="bd-seg"><b data-u="m">-</b><span>Min</span></div><div class="bd-seg"><b data-u="s">-</b><span>Sec</span></div>' +
+        '</div></div></div>' +
+
+      header('bd-stages', 'fa-flag-checkered', 'STAGES') +
+      '<div class="bd-stages">' + stagesHtml + '</div>' +
+      '<p class="bd-note">Sprint format: two cars start at the same time, one on each lane.</p>' +
+
+      header('bd-directions', 'fa-diamond-turn-right', 'DIRECTIONS · FESTINO CITY, MUKONO') +
+      '<div class="bd-map"><iframe loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Map of Festino City, Mukono" src="' + mapsEmbed + '"></iframe>' +
+        '<div class="bd-map-foot"><div><b>' + esc(EV.venue) + '</b><small>Follow the event signs and marshals on the day</small></div>' +
+        '<a class="bd-btn red" href="' + mapsDir + '" target="_blank" rel="noopener"><i class="fas fa-location-arrow"></i> Open in Google Maps</a></div></div>' +
+
+      header('bd-results', 'fa-trophy', 'RESULTS') +
+      '<div class="bd-res-bar"><span id="bdResNote">Results appear here as soon as stage times are captured.</span>' +
+        '<a class="bd-btn ghost" href="' + EV.results + '" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square"></i> Full results page</a></div>' +
+      '<div class="bd-res"><iframe id="bdResults" loading="lazy" title="Live results" src="' + EV.results + '"></iframe></div>';
+
+    container.insertBefore(wrap, container.firstChild);
+    tick(); setInterval(tick, 1000);
+  }
+
+  var lastReload = 0, statusBar = null;
+  function tick() {
+    var now = new Date(), body = document.getElementById('bdCountBody');
+    if (!body) return;
+    var diff = EV.start - now, live = diff <= 0 && now < EV.endOfDay, done = now >= EV.endOfDay;
+    if (diff > 0) {
+      var s = Math.floor(diff / 1000), v = {d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60};
+      body.querySelectorAll('[data-u]').forEach(function (el) { var n = v[el.getAttribute('data-u')]; el.textContent = el.getAttribute('data-u') === 'd' ? n : String(n).padStart(2, '0'); });
+    } else if (!body.getAttribute('data-state') || body.getAttribute('data-state') !== (done ? 'done' : 'live')) {
+      body.setAttribute('data-state', done ? 'done' : 'live');
+      body.innerHTML = done
+        ? '<div class="bd-live"><i class="fas fa-flag-checkered"></i> FINISHED</div><a class="bd-btn ghost" style="margin-top:.8rem" href="#bd-results">See the results</a>'
+        : '<div class="bd-live"><i class="fas fa-broadcast-tower"></i> LIVE NOW</div><a class="bd-btn ghost" style="margin-top:.8rem" href="#bd-results">Live results</a>';
+      document.querySelectorAll('[data-bd-st]').forEach(function (el) { el.textContent = done ? 'FINISHED' : 'LIVE'; el.className = 'bd-st ' + (done ? 'done' : 'live'); });
+      var tag = document.querySelector('.bd-tag'); if (tag) tag.lastChild.textContent = done ? 'Finished' : 'Live now';
+      var note = document.getElementById('bdResNote'); if (note) note.textContent = done ? 'Final times as captured. Official results follow from the Clerk of the Course.' : 'Live: refreshes every minute.';
+    }
+    if (statusBar && statusBar.text) {
+      var label = done ? 'Finished: Boxing Day Champions Sprint' : live ? 'LIVE: Boxing Day Champions Sprint' : 'Next: Boxing Day Champions Sprint';
+      if (diff > 0) { var dd = Math.floor(diff / 864e5), hh = Math.floor(diff % 864e5 / 36e5), mm = Math.floor(diff % 36e5 / 6e4);
+        label += ' \u2014 in ' + (dd ? dd + 'd ' : '') + hh + 'h ' + mm + 'm'; }
+      statusBar.bar.className = 'stage-status-bar ' + (done ? 'complete' : live ? 'live' : 'upcoming');
+      if (statusBar.text.textContent !== label) statusBar.text.textContent = label;
+      if (statusBar.clock) statusBar.clock.textContent = done || live ? '' : 'Sat 26 Dec 11:00';
+    }
+    if (live && Date.now() - lastReload > 60000) {      // live results refresh every minute during the event
+      var f = document.getElementById('bdResults');
+      if (lastReload && f) f.src = EV.results + '&t=' + Date.now();
+      lastReload = Date.now();
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
+})();
