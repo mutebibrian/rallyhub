@@ -480,7 +480,7 @@ nav{background:#050608!important;border-bottom:1px solid rgba(255,255,255,.14)!i
 .nav-links a{color:#f3f4f6!important}
 .nav-links a:hover{color:#f3b34b!important}
 .nav-links .nav-cta{color:#fff!important}
-@media(max-width:800px){
+@media(max-width:1100px){
   .nav-toggle{display:flex!important}
   .nav-links{display:none!important}
   .nav-links.open{display:flex!important;position:fixed;top:calc(72px + env(safe-area-inset-top,0px))!important;left:0;right:0;flex-direction:column;align-items:stretch;gap:1.1rem;padding:1.35rem 24px 1.6rem!important;background:#050608!important;border-top:1px solid rgba(255,255,255,.12)!important;border-bottom:1px solid rgba(255,255,255,.18)!important;box-shadow:0 14px 24px rgba(0,0,0,.24);z-index:99}
@@ -565,6 +565,88 @@ section{scroll-margin-top:92px}
  .cta-actions a{width:100%;justify-content:center}
 }
 </style>
+<style id="rallyhub-2027-redesign">
+/* ── Hero: always dark, cinematic, with the live map ───────────────────── */
+.hero{background:#05070a!important;min-height:min(940px,100svh);padding-block:8.5rem 5rem}
+.hero-bg{opacity:1!important;filter:none!important;background:
+  radial-gradient(ellipse 60% 70% at 78% 40%,rgba(237,27,47,.16),transparent 65%),
+  linear-gradient(90deg,rgba(5,7,10,.97) 0%,rgba(5,7,10,.9) 38%,rgba(5,7,10,.55) 70%,rgba(5,7,10,.35) 100%),
+  linear-gradient(0deg,#05070a 0%,transparent 40%),
+  url("assets/img/rally-car-stage-uganda.webp") 70% 45%/cover no-repeat!important}
+.hero-grid{opacity:.22!important;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px)!important;background-size:56px 56px!important;mask-image:radial-gradient(ellipse 80% 70% at 60% 40%,#000 30%,transparent 80%)}
+.hero-inner{grid-template-columns:.95fr 1.05fr!important;gap:3.2rem!important}
+.hero-title{color:#fff!important;text-shadow:0 2px 30px rgba(0,0,0,.45)!important;font-size:clamp(3.2rem,6.4vw,5.9rem)!important}
+.hero-title .accent{color:#ff3449!important;background:linear-gradient(92deg,#ff3449,#ff6b3d);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero-title .gold{color:#ffc45b!important}
+.hero-desc{color:#cfd5e0!important;font-size:1.06rem}
+.hero .hero-eyebrow{color:#ff8a96!important;background:rgba(237,27,47,.14)!important;border-color:rgba(237,27,47,.36)!important}
+.hero .stat-num-sm{color:#fff!important}.hero .stat-label-sm{color:#9aa4b5!important}
+.hero-stats{padding-top:1.6rem;border-top:1px solid rgba(255,255,255,.1)}
+.hero .btn-secondary{color:#fff!important;background:rgba(255,255,255,.06)!important;border:1px solid rgba(255,255,255,.28)!important}
+.hero .btn-secondary:hover{background:rgba(255,255,255,.12)!important}
+/* live map */
+.lm-wrap{position:relative}
+.lm-frame{background:rgba(10,14,20,.94)!important;border:1px solid rgba(255,255,255,.14)!important;border-radius:18px!important;box-shadow:0 30px 90px rgba(0,0,0,.6),0 0 0 1px rgba(237,27,47,.22),0 0 80px rgba(237,27,47,.12)!important;transform:perspective(1600px) rotateY(-4deg) rotateX(2deg);transition:transform .6s ease}
+.lm-frame:hover{transform:none}
+.lm-frame .device-bar{background:rgba(255,255,255,.03);border-bottom:1px solid rgba(255,255,255,.08)}
+.lm-frame .device-url{color:#8c96a8}
+.lm-live{margin-left:auto;display:inline-flex;align-items:center;gap:.4rem;font:700 .66rem/1 var(--font-ui);letter-spacing:.14em;color:#ff5a68;background:rgba(237,27,47,.14);border:1px solid rgba(237,27,47,.35);padding:.3rem .55rem;border-radius:999px}
+.lm-live-dot{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 0 currentColor;animation:lmPing 1.6s infinite}
+@keyframes lmPing{0%{box-shadow:0 0 0 0 rgba(255,90,104,.6)}70%{box-shadow:0 0 0 8px rgba(255,90,104,0)}100%{box-shadow:0 0 0 0 rgba(255,90,104,0)}}
+.lm-body{display:grid;grid-template-columns:1fr 172px}
+.lm-map{position:relative;min-width:0}
+.lm-map svg{display:block;width:100%;height:auto}
+.lm-route{fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:.95}
+.lm-glow{fill:none;stroke-width:9;opacity:.22;filter:url(#lmBlur)}
+.lm-car-dot{stroke:#fff;stroke-width:2.2}
+.lm-car-num{font:800 12px/1 "Barlow Condensed",var(--font-ui),sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.lm-car-tag{font:700 9px/1 var(--font-ui),sans-serif;fill:#e7ebf2}
+.lm-trail{fill:none;stroke-width:6;stroke-linecap:round;opacity:.45}
+.lm-flag{font:700 8px/1 var(--font-ui),sans-serif;fill:#cfd5e0}
+.lm-legend{position:absolute;left:10px;top:9px;display:flex;flex-wrap:wrap;gap:.35rem .7rem;font:600 .64rem/1.2 var(--font-ui);color:#aeb7c6}
+.lm-legend span{display:inline-flex;align-items:center;gap:.3rem;background:rgba(5,7,10,.7);padding:.22rem .45rem;border-radius:6px;border:1px solid rgba(255,255,255,.07)}
+.lm-legend i{width:12px;height:3px;border-radius:2px;display:inline-block}
+.lm-panel{border-left:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;min-width:0}
+.lm-panel-head,.lm-panel-foot{display:flex;justify-content:space-between;align-items:center;padding:.55rem .7rem;font:700 .62rem/1 var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:#8c96a8}
+.lm-panel-head{border-bottom:1px solid rgba(255,255,255,.07)}
+#lmClock{font-family:ui-monospace,Menlo,monospace;letter-spacing:.02em;color:#e7ebf2}
+.lm-panel-foot{margin-top:auto;border-top:1px solid rgba(255,255,255,.07);letter-spacing:.06em}
+.lm-panel-foot b{color:#fff;font-size:.8rem}.lm-sos b{color:#22c55e}
+.lm-list{list-style:none;margin:0;padding:.25rem .35rem;display:flex;flex-direction:column;gap:2px}
+.lm-list li{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:.45rem;padding:.34rem .35rem;border-radius:7px;font:600 .7rem/1.15 var(--font-ui);color:#dfe4ec;transition:background .3s}
+.lm-list li:hover{background:rgba(255,255,255,.05)}
+.lm-list .no{display:grid;place-items:center;width:22px;height:18px;border-radius:5px;color:#fff;font:800 .7rem/1 "Barlow Condensed",sans-serif}
+.lm-list .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lm-list .nm small{display:block;color:#7f8a9c;font-weight:500;font-size:.6rem;margin-top:1px}
+.lm-list .sp{font:700 .7rem/1 ui-monospace,Menlo,monospace;color:#fff;text-align:right}
+.lm-list .sp small{display:block;font:600 .52rem/1.2 var(--font-ui);color:#7f8a9c;letter-spacing:.06em;text-transform:uppercase}
+.lm-list li.stopped .sp{color:#f3b34b}.lm-list li.stopped{background:rgba(243,179,75,.08)}
+.hero .fc{background:rgba(14,19,27,.92)!important;border-color:rgba(255,255,255,.14)!important;backdrop-filter:blur(10px);box-shadow:0 16px 40px rgba(0,0,0,.45)!important}
+.hero .fc-label{color:#8c96a8!important}.hero .fc-val{color:#fff!important}.hero .fc-val small{color:#9aa4b5}
+.hero .fc-top{top:-18px;right:-10px}.hero .fc-bot{bottom:-18px;left:-14px}
+@media(max-width:1100px){.lm-body{grid-template-columns:1fr}.lm-panel{border-left:0;border-top:1px solid rgba(255,255,255,.08)}.lm-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.lm-frame{transform:none}}
+@media(max-width:800px){.hero-inner{grid-template-columns:1fr!important}.hero-visual{display:block!important;max-width:680px;margin:0 auto;width:100%}}
+@media(max-width:600px){.hero{padding-block:6.8rem 3rem}.lm-list{grid-template-columns:1fr}.lm-list li:nth-child(n+5){display:none}.hero .fc{display:none}}
+
+/* ── Com-Box: ready ────────────────────────────────────────────────────── */
+.combox-ready{display:inline-flex!important;align-items:center;gap:.45rem;background:#15803d!important;color:#fff!important;box-shadow:0 8px 24px rgba(21,128,61,.35)}
+.combox-ready .lm-live-dot{color:#bbf7d0}
+.combox-img{aspect-ratio:723/320;object-fit:cover;object-position:50% 100%;width:100%;height:auto}
+
+/* ── Site-wide polish ──────────────────────────────────────────────────── */
+nav{backdrop-filter:saturate(160%) blur(14px);-webkit-backdrop-filter:saturate(160%) blur(14px)}
+.eyebrow{display:inline-flex;align-items:center;gap:.5rem}
+.eyebrow::before{content:"";width:22px;height:2px;border-radius:2px;background:currentColor;opacity:.8}
+.section-title{text-wrap:balance}
+.svc-card,.safety-card,.pkg-card,.trust-card,.step{transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s,border-color .35s!important}
+.svc-card:hover,.safety-card:hover,.pkg-card:hover,.trust-card:hover,.step:hover{transform:translateY(-4px)!important;border-color:rgba(237,27,47,.35)!important;box-shadow:0 22px 50px rgba(18,31,53,.14)!important}
+.btn-primary{background:linear-gradient(135deg,#ff3449,#d8142a)!important;transition:transform .25s,box-shadow .25s,filter .25s!important}
+.btn-primary:hover{filter:brightness(1.08);box-shadow:0 14px 34px rgba(237,27,47,.38)!important}
+.logos-bar{border-block:1px solid rgba(255,255,255,.06)}
+.logo-pill{transition:border-color .25s,color .25s}.logo-pill:hover{border-color:rgba(237,27,47,.5);color:var(--fg)}
+img{max-width:100%}
+@media(prefers-reduced-motion:reduce){.lm-frame{transform:none!important}.lm-live-dot{animation:none}*{scroll-behavior:auto!important}}
+</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -613,16 +695,50 @@ section{scroll-margin-top:92px}
       </div>
     </div>
     <div class="hero-visual">
-      <div style="position:relative">
-        <div class="device-frame">
+      <div class="lm-wrap">
+        <div class="device-frame lm-frame">
           <div class="device-bar">
             <div class="d-dot"></div><div class="d-dot"></div><div class="d-dot"></div>
             <span class="device-url">Rally Hub — Rally Control</span>
+            <span class="lm-live"><span class="lm-live-dot"></span>LIVE</span>
           </div>
-          <img class="hero-shot" src="assets/img/rally-control-dashboard-dark.webp" width="1440" height="900" alt="Rally Hub control-room dashboard: stage tabs, stage cards, live map with stage routes and the crew panel with each car's state and speed" fetchpriority="high">
+          <div class="lm-body">
+            <div class="lm-map">
+              <svg id="lmSvg" viewBox="0 0 600 440" role="img" aria-label="Live map: rally cars moving along three special stages, each car shown with its number and safety colour">
+                <defs>
+                  <pattern id="lmGrid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="rgba(255,255,255,.045)" stroke-width="1"/></pattern>
+                  <radialGradient id="lmGlow" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#1b2a22"/><stop offset="1" stop-color="#0b1015"/></radialGradient>
+                  <filter id="lmBlur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3.2"/></filter>
+                </defs>
+                <rect width="600" height="440" fill="url(#lmGlow)"/>
+                <g opacity=".5" fill="none" stroke="#2c3d33" stroke-width="1">
+                  <path d="M-20 90 C 90 60 160 120 260 96 S 450 40 640 80"/><path d="M-20 170 C 100 140 200 200 300 170 S 470 120 640 160"/>
+                  <path d="M-20 300 C 120 270 210 330 330 300 S 500 250 640 290"/><path d="M-20 380 C 110 350 230 410 350 380 S 520 340 640 370"/>
+                </g>
+                <rect width="600" height="440" fill="url(#lmGrid)"/>
+                <g id="lmRoutes">
+                  <path class="lm-glow" d="M229.5 97.1 L213.0 118.5 L206.3 124.4 L203.4 116.9 L203.4 102.7 L193.3 100.2 L192.6 98.1 L193.9 93.2 L191.9 88.7 L189.0 86.0 L187.7 81.6 L144.6 99.5 L127.8 96.7 L126.4 103.8 L123.2 108.8 L123.5 111.8 L126.8 114.3 L123.2 126.3 L132.7 139.7 L131.3 147.1 L134.1 150.3 L132.9 155.2 L139.2 161.3 L140.0 173.7 L125.5 166.3 L80.9 164.6 L67.5 154.5 L34.1 145.3 L38.5 155.2 L37.2 172.6 L44.0 196.6 L43.6 207.0 L51.5 210.5 L53.3 199.3 L61.2 192.1 L67.2 181.4 L77.2 172.6 L79.4 176.4 L103.6 177.2 L103.7 183.6 L109.2 184.1 L109.0 192.9 L111.1 204.1 L130.9 198.0 L130.1 188.6 L150.4 181.3 L151.9 182.8 L160.5 181.8 L189.4 169.8 L212.4 151.9 L211.8 138.1 L239.0 126.5 L236.4 119.9 L243.3 116.6 L241.1 109.9 L246.5 106.5 L241.9 93.2 L245.2 90.8 L247.9 91.1 L250.2 95.0 L248.6 96.5" stroke="#ff3449"/><path class="lm-route" id="lmR0" d="M229.5 97.1 L213.0 118.5 L206.3 124.4 L203.4 116.9 L203.4 102.7 L193.3 100.2 L192.6 98.1 L193.9 93.2 L191.9 88.7 L189.0 86.0 L187.7 81.6 L144.6 99.5 L127.8 96.7 L126.4 103.8 L123.2 108.8 L123.5 111.8 L126.8 114.3 L123.2 126.3 L132.7 139.7 L131.3 147.1 L134.1 150.3 L132.9 155.2 L139.2 161.3 L140.0 173.7 L125.5 166.3 L80.9 164.6 L67.5 154.5 L34.1 145.3 L38.5 155.2 L37.2 172.6 L44.0 196.6 L43.6 207.0 L51.5 210.5 L53.3 199.3 L61.2 192.1 L67.2 181.4 L77.2 172.6 L79.4 176.4 L103.6 177.2 L103.7 183.6 L109.2 184.1 L109.0 192.9 L111.1 204.1 L130.9 198.0 L130.1 188.6 L150.4 181.3 L151.9 182.8 L160.5 181.8 L189.4 169.8 L212.4 151.9 L211.8 138.1 L239.0 126.5 L236.4 119.9 L243.3 116.6 L241.1 109.9 L246.5 106.5 L241.9 93.2 L245.2 90.8 L247.9 91.1 L250.2 95.0 L248.6 96.5" stroke="#ff3449"/>
+                  <path class="lm-glow" d="M482.9 144.5 L486.9 144.3 L493.5 146.9 L500.3 145.6 L505.8 147.4 L526.4 160.0 L529.4 163.4 L525.9 164.6 L517.9 173.9 L506.8 176.6 L494.9 177.1 L486.2 185.2 L483.2 189.1 L490.0 197.5 L489.0 205.9 L490.3 211.7 L502.6 206.6 L513.2 209.2 L518.9 212.2 L542.0 208.9 L539.5 219.4 L540.0 223.4 L533.6 236.2 L539.1 236.9 L565.3 232.6 L565.5 246.2 L559.0 253.9 L555.9 260.1 L557.6 268.8 L556.4 290.4 L532.9 297.9 L528.0 296.1 L522.3 290.9 L510.4 290.1 L499.1 291.3 L489.6 288.5 L488.0 294.9 L487.8 306.7 L486.0 308.3 L478.5 308.1 L473.2 310.8 L467.7 320.9 L463.2 324.2 L434.5 332.0 L433.2 333.2 L433.0 337.5 L428.3 338.9 L415.8 340.3 L400.2 338.4 L388.6 342.8 L385.5 341.4 L380.6 342.5 L369.0 340.6 L357.0 343.1 L353.1 345.5 L354.5 355.8 L356.2 356.9 L351.9 358.2 L345.3 357.7 L335.4 354.1 L331.6 351.1 L329.0 351.3 L329.0 347.9 L326.9 343.8 L318.4 338.7 L316.7 338.3 L313.1 340.5 L305.5 340.6 L296.7 336.4 L298.0 329.7" stroke="#a855f7"/><path class="lm-route" id="lmR1" data-c="1" d="M482.9 144.5 L486.9 144.3 L493.5 146.9 L500.3 145.6 L505.8 147.4 L526.4 160.0 L529.4 163.4 L525.9 164.6 L517.9 173.9 L506.8 176.6 L494.9 177.1 L486.2 185.2 L483.2 189.1 L490.0 197.5 L489.0 205.9 L490.3 211.7 L502.6 206.6 L513.2 209.2 L518.9 212.2 L542.0 208.9 L539.5 219.4 L540.0 223.4 L533.6 236.2 L539.1 236.9 L565.3 232.6 L565.5 246.2 L559.0 253.9 L555.9 260.1 L557.6 268.8 L556.4 290.4 L532.9 297.9 L528.0 296.1 L522.3 290.9 L510.4 290.1 L499.1 291.3 L489.6 288.5 L488.0 294.9 L487.8 306.7 L486.0 308.3 L478.5 308.1 L473.2 310.8 L467.7 320.9 L463.2 324.2 L434.5 332.0 L433.2 333.2 L433.0 337.5 L428.3 338.9 L415.8 340.3 L400.2 338.4 L388.6 342.8 L385.5 341.4 L380.6 342.5 L369.0 340.6 L357.0 343.1 L353.1 345.5 L354.5 355.8 L356.2 356.9 L351.9 358.2 L345.3 357.7 L335.4 354.1 L331.6 351.1 L329.0 351.3 L329.0 347.9 L326.9 343.8 L318.4 338.7 L316.7 338.3 L313.1 340.5 L305.5 340.6 L296.7 336.4 L298.0 329.7" stroke="#a855f7"/>
+                  <path class="lm-glow" d="M229.5 97.1 L211.7 119.8 L205.9 124.2 L203.4 116.6 L203.1 102.3 L193.3 100.2 L192.6 98.1 L194.1 94.0 L191.7 88.3 L188.8 85.7 L188.0 81.8 L145.8 99.2 L127.8 96.7 L125.9 104.8 L123.2 108.8 L124.0 112.5 L126.8 114.3 L123.2 126.3 L132.7 139.7 L131.3 146.7 L133.8 149.6 L132.8 154.7 L139.1 160.9 L140.0 173.7 L151.4 182.7 L159.8 182.3 L165.2 179.0 L189.4 169.8 L212.4 151.9 L211.8 138.1 L239.0 126.5 L236.4 119.9 L243.5 116.4 L241.1 109.9 L246.8 106.7 L241.7 93.8 L244.2 91.2 L247.3 90.9 L250.2 95.0 L248.9 96.7" stroke="#3b82f6"/><path class="lm-route" id="lmR2" d="M229.5 97.1 L211.7 119.8 L205.9 124.2 L203.4 116.6 L203.1 102.3 L193.3 100.2 L192.6 98.1 L194.1 94.0 L191.7 88.3 L188.8 85.7 L188.0 81.8 L145.8 99.2 L127.8 96.7 L125.9 104.8 L123.2 108.8 L124.0 112.5 L126.8 114.3 L123.2 126.3 L132.7 139.7 L131.3 146.7 L133.8 149.6 L132.8 154.7 L139.1 160.9 L140.0 173.7 L151.4 182.7 L159.8 182.3 L165.2 179.0 L189.4 169.8 L212.4 151.9 L211.8 138.1 L239.0 126.5 L236.4 119.9 L243.5 116.4 L241.1 109.9 L246.8 106.7 L241.7 93.8 L244.2 91.2 L247.3 90.9 L250.2 95.0 L248.9 96.7" stroke="#3b82f6"/>
+                </g>
+                <g id="lmFlags"></g>
+                <g id="lmCars"></g>
+              </svg>
+              <div class="lm-legend">
+                <span><i style="background:#ff3449"></i>SS2 Walts Auto</span>
+                <span><i style="background:#a855f7"></i>SS3 Yaobai</span>
+                <span><i style="background:#3b82f6"></i>SS6 Power Stage</span>
+              </div>
+            </div>
+            <aside class="lm-panel" aria-label="Cars on stage">
+              <div class="lm-panel-head"><span>Crews</span><span id="lmClock">--:--:--</span></div>
+              <ol id="lmList" class="lm-list"></ol>
+              <div class="lm-panel-foot"><span><b id="lmOn">0</b> on stage</span><span class="lm-sos"><b id="lmSos">0</b> SOS</span></div>
+            </aside>
+          </div>
         </div>
-        <div class="fc fc-top"><div class="fc-label">Cars Tracked</div><div class="fc-val">GPS <small>live</small></div></div>
-        <div class="fc fc-bot"><div class="fc-label">Safety Status</div><div class="fc-val">SOS · OK <small>red flag</small></div></div>
+        <div class="fc fc-top"><div class="fc-label">Cars Tracked</div><div class="fc-val"><span id="lmCount">9</span> <small>live GPS</small></div></div>
+        <div class="fc fc-bot"><div class="fc-label">Safety Status</div><div class="fc-val" id="lmSafety">All OK <small>no red flag</small></div></div>
       </div>
     </div>
   </div>
@@ -846,20 +962,20 @@ section{scroll-margin-top:92px}
 <section class="combox-section" id="combox">
   <div class="wrap combox-inner">
     <div class="combox-img-wrap">
-      <div class="combox-badge">In Development</div>
-      <img src="assets/img/rally-com-box-concept.webp" width="723" height="401" loading="lazy" alt="Rally Com-Box concept design with SOS, OK, Quit, Danger, Overtake, Red Flag and Buzzer buttons and a status screen" class="combox-img">
+      <div class="combox-badge combox-ready"><span class="lm-live-dot"></span>Available now</div>
+      <img src="assets/img/rally-com-box-concept.webp" width="723" height="401" loading="lazy" alt="Rally Com-Box with SOS, OK, Quit, Danger, Overtake, Red Flag and Buzzer buttons and a status screen" class="combox-img">
     </div>
     <div>
       <span class="eyebrow">Rally Com-Box</span>
       <h2 class="section-title">A dedicated safety panel for every car.</h2>
-      <p style="color:var(--fg2);line-height:1.72;margin-bottom:1.6rem;">The Rally Com-Box is Rally Hub's in-car safety and communication unit, now in development. It will put the event signals (SOS, OK, Danger, Overtake and Red Flag) on physical buttons, with a status screen showing GPS, 4G and battery.</p>
+      <p style="color:var(--fg2);line-height:1.72;margin-bottom:1.6rem;">The Rally Com-Box is Rally Hub's in-car safety and communication unit, ready for your event. It puts the event signals (SOS, OK, Danger, Overtake and Red Flag) on physical buttons that crews can press with gloves on, with a status screen showing GPS, 4G and battery. Every press reaches Rally Control instantly.</p>
       <div class="btn-row">
         <div class="btn-spec"><div class="btn-dot" style="background:#E8192C"></div><div><div class="btn-spec-label">SOS &amp; Red Flag</div><div class="btn-spec-desc">Emergency and stage-stop signals between the car and Rally Control</div></div></div>
         <div class="btn-spec"><div class="btn-dot" style="background:#22C55E"></div><div><div class="btn-spec-label">OK</div><div class="btn-spec-desc">Tells Rally Control and following cars that the crew is safe</div></div></div>
         <div class="btn-spec"><div class="btn-dot" style="background:#2563EB"></div><div><div class="btn-spec-label">Overtake</div><div class="btn-spec-desc">Asks the car ahead to let a faster car pass</div></div></div>
         <div class="btn-spec"><div class="btn-dot" style="background:#F5A623"></div><div><div class="btn-spec-label">Status Display</div><div class="btn-spec-desc">GPS lock, 4G signal and battery voltage at a glance</div></div></div>
       </div>
-      <div class="app-note"><strong>Available today:</strong> the same SOS, OK, Overtake and Red Flag signals already run in the Rally Hub driver app for iOS and Android.</div>
+      <div class="app-note"><strong>Works with the app:</strong> the same SOS, OK, Overtake and Red Flag signals also run in the Rally Hub driver app for iOS and Android, so every crew is covered.</div>
     </div>
   </div>
 </section>
@@ -1145,6 +1261,75 @@ toAnimate.forEach((el,i)=>{
 if(window.matchMedia('(prefers-reduced-motion:reduce)').matches){
   toAnimate.forEach(el=>{el.style.transition='none';el.style.opacity='1';el.style.transform='none'});
 }
+
+// ── Live map in the hero: cars moving along the stage routes ─────────────
+(function(){
+  const svg=document.getElementById('lmSvg'); if(!svg) return;
+  const NS='http://www.w3.org/2000/svg';
+  const routes=[0,1,2].map(i=>document.getElementById('lmR'+i));
+  const COL=['#ff3449','#a855f7','#3b82f6'], SS=['SS2','SS3','SS6'];
+  const len=routes.map(r=>r.getTotalLength());
+  const reduce=window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e};
+  // start / finish boards
+  const flags=document.getElementById('lmFlags');
+  routes.forEach((r,i)=>{
+    const a=r.getPointAtLength(0), b=r.getPointAtLength(len[i]);
+    el('circle',{cx:a.x,cy:a.y,r:5,fill:'#0b1015',stroke:'#22c55e','stroke-width':2.5},flags);
+    el('rect',{x:b.x-5,y:b.y-5,width:10,height:10,rx:2,fill:'#fff',stroke:COL[i],'stroke-width':2},flags);
+  });
+  // cars: [number, route, start position 0..1, base speed km/h]
+  const SPEC=[['4',0,.08,118],['03',0,.36,124],['14',0,.62,109],['20',1,.12,112],['108',1,.47,104],['21',1,.78,99],['17',2,.2,96],['44',2,.55,88],['58',2,.83,92]];
+  const carsG=document.getElementById('lmCars');
+  const cars=SPEC.map(([no,ri,t0,v],k)=>{
+    const g=el('g',{},carsG);
+    const trail=el('path',{class:'lm-trail',stroke:COL[ri]},g);
+    const halo=el('circle',{r:15,fill:COL[ri],opacity:.2},g);
+    const dot=el('circle',{r:11.5,class:'lm-car-dot',fill:COL[ri]},g);
+    const num=el('text',{class:'lm-car-num'},g); num.textContent=no;
+    return {no,ri,t:t0,v,g,trail,halo,dot,num,hist:[],stopUntil:0,speed:v,phase:k*1.7};
+  });
+  const list=document.getElementById('lmList'), clock=document.getElementById('lmClock');
+  const onEl=document.getElementById('lmOn'), safety=document.getElementById('lmSafety');
+  document.getElementById('lmCount').textContent=cars.length;
+  let last=performance.now(), nextStop=performance.now()+6000, listAt=0;
+  function place(c){
+    const L=len[c.ri], p=routes[c.ri].getPointAtLength(c.t*L);
+    c.g.setAttribute('transform',`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
+    c.hist.push([p.x,p.y]); if(c.hist.length>14) c.hist.shift();
+    const h=c.hist; c.trail.setAttribute('d',h.length>1?'M'+h.map(q=>(q[0]-p.x).toFixed(1)+' '+(q[1]-p.y).toFixed(1)).join(' L'):'');
+  }
+  function renderList(now){
+    const rows=cars.slice().sort((a,b)=>a.ri-b.ri||b.t-a.t);
+    list.innerHTML=rows.map(c=>{const st=now<c.stopUntil;return `<li class="${st?'stopped':''}"><span class="no" style="background:${COL[c.ri]}">${c.no}</span><span class="nm">Car ${c.no}<small>${SS[c.ri]} · ${Math.round(c.t*100)}%</small></span><span class="sp">${st?'0':Math.round(c.speed)}<small>${st?'stopped':'km/h'}</small></span></li>`}).join('');
+    onEl.textContent=cars.length;
+    const stopped=cars.filter(c=>now<c.stopUntil);
+    safety.innerHTML=stopped.length?`Car ${stopped[0].no} <small>stopped · checking</small>`:'All OK <small>no red flag</small>';
+  }
+  function tick(now){
+    const dt=Math.min(.05,(now-last)/1000); last=now;
+    if(now>nextStop){const c=cars[Math.floor(Math.random()*cars.length)]; c.stopUntil=now+3500; nextStop=now+9000+Math.random()*5000}
+    for(const c of cars){
+      const stopped=now<c.stopUntil;
+      c.dot.setAttribute('fill',stopped?'#f3b34b':COL[c.ri]);
+      c.halo.setAttribute('r',stopped?17+4*Math.sin(now/180):15);
+      if(stopped){c.speed=0;continue}
+      c.speed=c.v+14*Math.sin(now/1300+c.phase)+6*Math.sin(now/470+c.phase*2);
+      c.t+=c.speed*dt/(len[c.ri]*9.5);   // map units: visual pace, not real scale
+      if(c.t>=1){c.t-=1;c.hist=[]}
+      place(c);
+    }
+    if(now-listAt>600){renderList(now);listAt=now;clock.textContent=new Date().toLocaleTimeString('en-GB',{hour12:false})}
+    if(window.__lmRun!==false) requestAnimationFrame(tick);
+  }
+  cars.forEach(place); renderList(performance.now());
+  clock.textContent=new Date().toLocaleTimeString('en-GB',{hour12:false});
+  if(!reduce){
+    // run only while the map is on screen
+    let running=false;
+    new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){if(!running){running=true;window.__lmRun=true;last=performance.now();requestAnimationFrame(tick)}}else{running=false;window.__lmRun=false}})}).observe(svg);
+  }
+})();
 </script>
 </body>
 </html>
