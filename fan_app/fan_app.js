@@ -12,7 +12,7 @@
   // Featured event (fan_event.js, next to this file): currently the Boxing Day Champions Sprint 2026
   try {
     var me = document.currentScript && document.currentScript.src;
-    if (me) { var fe = document.createElement('script'); fe.src = me.replace(/[^\/?#]*([?#].*)?$/, '') + 'fan_event.js?v=20261219d'; (document.head || document.documentElement).appendChild(fe); }
+    if (me) { var fe = document.createElement('script'); fe.src = me.replace(/[^\/?#]*([?#].*)?$/, '') + 'fan_event.js?v=20261219e'; (document.head || document.documentElement).appendChild(fe); }
   } catch (e) {}
   var LOGO = 'rallyhub-logo.png?v=1';
   var ICON = 'icon-192.png?v=1';

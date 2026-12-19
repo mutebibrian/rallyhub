@@ -35,6 +35,7 @@
   if (new Date() > EV.showUntil && chosen !== EV.key) return;
 
   var base = (document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*$/, '') : 'https://tracking.rally-hub.app/fan_app/';
+  var statusUrl = base.replace(/fan_app\/$/, '') + 'api/fan_results_status.php?event_id=' + EV.eventId;
   var startListUrl = base.replace(/fan_app\/$/, '') + 'api/fan_start_list.php?event_id=' + EV.eventId;
   var mapsDir = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(EV.mapQuery);
   var mapsEmbed = 'https://maps.google.com/maps?q=' + encodeURIComponent(EV.mapQuery) + '&z=14&output=embed';
@@ -209,6 +210,7 @@
     container.insertBefore(wrap, container.firstChild);
     tick(); setInterval(tick, 1000);
     loadStartList(); if (EV.startListConfirmed) setInterval(loadStartList, 300000);
+    checkTimes(); setInterval(checkTimes, 60000);
   }
 
   function showResults(done) {
@@ -244,12 +246,20 @@
     });
   }
 
+  // Live results show as soon as the first stage time is captured, even before the scheduled start
+  var hasTimes = false;
+  function checkTimes() {
+    if (hasTimes || new Date() >= EV.endOfDay) return;
+    fetch(statusUrl, {cache: 'no-store'}).then(function (r) { return r.json(); })
+      .then(function (d) { if (d && d.times > 0) { hasTimes = true; tick(); } }).catch(function () {});
+  }
+
   var lastReload = 0, statusBar = null;
   function tick() {
     var now = new Date(), body = document.getElementById('bdCountBody');
     if (!body) return;
-    var diff = EV.start - now, live = diff <= 0 && now < EV.endOfDay, done = now >= EV.endOfDay;
-    if (diff > 0) {
+    var diff = EV.start - now, done = now >= EV.endOfDay, live = (diff <= 0 || hasTimes) && !done;
+    if (diff > 0 && !live) {
       var s = Math.floor(diff / 1000), v = {d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60};
       body.querySelectorAll('[data-u]').forEach(function (el) { var n = v[el.getAttribute('data-u')]; el.textContent = el.getAttribute('data-u') === 'd' ? n : String(n).padStart(2, '0'); });
     } else if (!body.getAttribute('data-state') || body.getAttribute('data-state') !== (done ? 'done' : 'live')) {
@@ -265,7 +275,7 @@
     }
     if (statusBar && statusBar.text) {
       var label = done ? 'Finished: Boxing Day Champions Sprint' : live ? 'LIVE: Boxing Day Champions Sprint' : 'Next: Boxing Day Champions Sprint';
-      if (diff > 0) { var dd = Math.floor(diff / 864e5), hh = Math.floor(diff % 864e5 / 36e5), mm = Math.floor(diff % 36e5 / 6e4);
+      if (diff > 0 && !live) { var dd = Math.floor(diff / 864e5), hh = Math.floor(diff % 864e5 / 36e5), mm = Math.floor(diff % 36e5 / 6e4);
         label += ' \u2014 in ' + (dd ? dd + 'd ' : '') + hh + 'h ' + mm + 'm'; }
       statusBar.bar.className = 'stage-status-bar ' + (done ? 'complete' : live ? 'live' : 'upcoming');
       if (statusBar.text.textContent !== label) statusBar.text.textContent = label;
