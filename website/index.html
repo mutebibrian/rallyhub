@@ -646,6 +646,37 @@ nav{backdrop-filter:saturate(160%) blur(14px);-webkit-backdrop-filter:saturate(1
 img{max-width:100%}
 @media(prefers-reduced-motion:reduce){.lm-frame{transform:none!important}.lm-live-dot{animation:none}*{scroll-behavior:auto!important}}
 </style>
+
+<style id="next-event-fmu">
+.fmu-mini{height:20px;width:auto;margin-right:.45rem;vertical-align:-5px}
+.logo-pill-fmu{display:inline-flex;align-items:center}
+.stat-fmu img{height:3.3rem;width:auto;background:#fff;border-radius:12px;padding:.3rem .55rem;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.fmu-inline{height:22px;width:auto;vertical-align:-6px;margin-right:.45rem}
+.next-event{background:linear-gradient(180deg,#fffaf0 0%,#fff 100%);padding-block:4.5rem}
+.ne-card{display:grid;grid-template-columns:1.15fr 1fr;gap:2.6rem;align-items:center;background:#fff;border:1px solid #f0e2c4;border-radius:24px;padding:1.4rem;box-shadow:0 30px 70px rgba(217,119,6,.13),0 8px 20px rgba(23,32,51,.06);position:relative;overflow:hidden}
+.ne-card::before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,#e8192c,#f59e0b,#facc15,#111)}
+.ne-poster{display:block;border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(23,32,51,.18)}
+.ne-poster img{display:block;width:100%;height:auto;transition:transform .5s}
+.ne-poster:hover img{transform:scale(1.03)}
+.ne-info{padding:.6rem .8rem .6rem 0}
+.ne-tag{display:inline-flex;align-items:center;gap:.45rem;font:700 .7rem/1 var(--font-ui);letter-spacing:.16em;text-transform:uppercase;color:#b45309;background:#fff5db;border:1px solid #fde4a5;padding:.42rem .75rem;border-radius:999px}
+.ne-dot{width:8px;height:8px;border-radius:50%;background:#f59e0b;animation:lmPing 1.6s infinite}
+.ne-title{font-family:var(--font-display);font-weight:900;font-size:clamp(2.1rem,4vw,3.2rem);line-height:1;margin:.9rem 0 .7rem;color:#141b2d;text-transform:uppercase}
+.ne-sub{color:#4b5670;margin:0 0 1.3rem;font-size:1rem;line-height:1.6}
+.ne-facts{list-style:none;padding:0;margin:0 0 1.3rem;display:grid;gap:.7rem}
+.ne-facts li{display:flex;align-items:center;gap:.8rem}
+.ne-facts svg{flex:none;width:40px;height:40px;padding:9px;border-radius:12px;background:linear-gradient(135deg,#e8192c,#ff7a3d);fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ne-facts b{display:block;color:#141b2d;font:700 1.02rem/1.2 var(--font-ui)}
+.ne-facts small{color:#7b869a;font-size:.82rem}
+.ne-org{display:flex;align-items:center;gap:.9rem;padding:.8rem 1rem;border-radius:14px;background:#f7f8fb;border:1px solid #e6e9f0;margin-bottom:1.3rem}
+.ne-org img{height:46px;width:auto}
+.ne-org small{display:block;color:#7b869a;font-size:.76rem}
+.ne-org b{color:#141b2d;font:700 .98rem/1.25 var(--font-ui)}
+.ne-actions{display:flex;flex-wrap:wrap;gap:.7rem}
+.next-event .btn-secondary{color:#141b2d!important;background:#fff!important;border:1px solid #d5dbe6!important}
+@media(max-width:900px){.ne-card{grid-template-columns:1fr;gap:1.4rem;padding:1rem}.ne-info{padding:0 .3rem .4rem}}
+@media(max-width:600px){.next-event{padding-block:2.8rem}.ne-actions a{flex:1 1 100%;justify-content:center;text-align:center}}
+</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -661,6 +692,7 @@ img{max-width:100%}
       <li><a href="#safety">Safety</a></li>
       <li><a href="#fia">FIA Guidance</a></li>
       <li><a href="#packages">Packages</a></li>
+      <li><a href="#upcoming">Next Event</a></li>
       <li><a href="#faq">FAQ</a></li>
       <li><a href="#contact" class="nav-cta">Hire Us</a></li>
     </ul>
@@ -748,13 +780,42 @@ img{max-width:100%}
 <div class="logos-bar">
   <div class="wrap"><div class="logos-inner">
     <span class="logos-label">Deployed at</span>
-    <div class="logo-pill">FMU Uganda</div>
+    <div class="logo-pill logo-pill-fmu"><img src="assets/img/fmu-logo.png" width="160" height="118" alt="FMU logo" class="fmu-mini">FMU Uganda</div>
     <div class="logo-pill">NRC Championship</div>
     <div class="logo-pill">KCB NRC 7 — Hoima 2026</div>
     <div class="logo-pill">KCB NRC 8 — Jinja 2026</div>
     <div class="logo-pill">CRC Series</div>
   </div></div>
 </div>
+
+<!-- UPCOMING EVENT -->
+<section class="next-event" id="upcoming">
+  <div class="wrap">
+    <div class="ne-card">
+      <a class="ne-poster" href="assets/img/boxing-day-champions-sprint-2026.webp" target="_blank" rel="noopener">
+        <img src="assets/img/boxing-day-champions-sprint-2026.webp" width="1200" height="800" loading="lazy" alt="Boxing Day Champions Sprint 2026 poster: Saturday 26th December 2026, Festino City, Round 4">
+      </a>
+      <div class="ne-info">
+        <span class="ne-tag"><span class="ne-dot"></span>Upcoming event</span>
+        <h2 class="ne-title">Boxing Day Champions Sprint 2026</h2>
+        <p class="ne-sub">The Boxing Day racing tradition: the season-ending sprint, one last competitive outing for drivers and co-drivers before the close of the year.</p>
+        <ul class="ne-facts">
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><div><b>Saturday 26th December 2026</b><small>One-day sprint</small></div></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg><div><b>Festino City</b><small>Mukono, Uganda</small></div></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><div><b>Round 4</b><small>Two cars start together, Lane A and Lane B</small></div></li>
+        </ul>
+        <div class="ne-org">
+          <img src="assets/img/fmu-logo.png" width="160" height="118" alt="FMU logo">
+          <div><small>Organised under the</small><b>Federation of Motorsport Clubs of Uganda</b></div>
+        </div>
+        <div class="ne-actions">
+          <a class="btn-primary" href="https://tracking.rally-hub.app/" target="_blank" rel="noopener">Live tracking &amp; times</a>
+          <a class="btn-secondary" href="https://fan.rally-hub.app/" target="_blank" rel="noopener">Fan app</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
 
 <!-- RALLY OPERATIONS PLATFORM -->
 <section id="rally-management" style="background:var(--bg2)">
@@ -1046,7 +1107,7 @@ img{max-width:100%}
     <div class="stat-blk"><div class="stat-big">iOS</div><div class="stat-lbl">&amp; Android Driver App</div></div>
     <div class="stat-blk"><div class="stat-big">SOS</div><div class="stat-lbl">&amp; OK Safety Alerts</div></div>
     <div class="stat-blk"><div class="stat-big">5</div><div class="stat-lbl">Category Classifications</div></div>
-    <div class="stat-blk"><div class="stat-big">FMU</div><div class="stat-lbl">Sanctioned Partner</div></div>
+    <div class="stat-blk"><div class="stat-big stat-fmu"><img src="assets/img/fmu-logo.png" width="160" height="118" alt="FMU logo"></div><div class="stat-lbl">Sanctioned Partner</div></div>
   </div></div>
 </div>
 
@@ -1178,7 +1239,7 @@ img{max-width:100%}
       <a href="#packages" class="btn-secondary">View Packages</a>
     </div>
     <p style="margin-top:1.8rem;font-size:.83rem;color:var(--fg3)">
-      Sanctioned by the <strong style="color:var(--fg2)">Federation of Motorsport Uganda (FMU)</strong> &nbsp;·&nbsp; Kampala, Uganda
+      <img src="assets/img/fmu-logo.png" width="160" height="118" alt="FMU logo" class="fmu-inline">Sanctioned by the <strong style="color:var(--fg2)">Federation of Motorsport Clubs of Uganda (FMU)</strong> &nbsp;·&nbsp; Kampala, Uganda
     </p>
   </div>
 </section>
@@ -1222,7 +1283,7 @@ img{max-width:100%}
       </div>
     </div>
     <div class="footer-bottom">
-      <div class="footer-copy">© 2026 Rally Hub. All rights reserved. FMU sanctioned rally technology provider.</div>
+      <div class="footer-copy"><img src="assets/img/fmu-logo.png" width="160" height="118" alt="FMU logo" class="fmu-inline">© 2026 Rally Hub. All rights reserved. FMU sanctioned rally technology provider.</div>
       <div style="font-size:.8rem;color:var(--fg3)">Kampala · Uganda &amp; East Africa</div>
     </div>
   </div>
