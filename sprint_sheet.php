@@ -40,13 +40,24 @@ if ($sections) try {
 $restart = [];
 foreach ($results as $sid => $rows) foreach ($rows as $r) if (!empty($r['restart'])) $restart[trim((string)($r['car_number'] ?? ''))] = true;
 
+// --- Each car's run on each lane, straight from the times (the overall total stops at a retirement,
+//     but a crew that retires in Loop 2 still shows its Loop 1 time)
+$runOf = [];   // [car][sid] => seconds (time + penalties), or null for a run that ended DNF / DSQ
+foreach ($results as $sid => $rs) foreach ($rs as $x) {
+    $c = trim((string)($x['car_number'] ?? '')); if ($c === '') continue;
+    $ok = ($x['status'] ?? '') === 'classified' && $x['time_seconds'] !== null;
+    if (!$ok && !in_array($x['status'] ?? '', ['dnf', 'dsq'], true)) continue;   // DNS: the lane was not run
+    $t = $ok ? (float)$x['time_seconds'] + (float)($x['penalty_seconds'] ?? 0) : null;
+    if (!array_key_exists((int)$sid, $runOf[$c] ?? []) || ($t !== null && ($runOf[$c][(int)$sid] === null || $t < $runOf[$c][(int)$sid]))) $runOf[$c][(int)$sid] = $t;
+}
+
 // --- Rows: overall order (every crew, CRC and 2WD included)
 $rows = classRows($results, $sections, $devices, $legs, '*');
 $loopsRun = 0;
 foreach ($rows as &$r) {
     $car = trim((string)$r['car_number']);
     $runs = [];
-    foreach ($r['stage_times'] ?? [] as $sid => $t) $runs[] = ['sid' => (int)$sid, 'time' => (float)$t['time'] + (float)$t['penalty'], 'at' => $startAt[$car][(int)$sid] ?? null];
+    foreach ($runOf[$car] ?? [] as $sid => $t) $runs[] = ['sid' => (int)$sid, 'time' => $t, 'at' => $startAt[$car][(int)$sid] ?? null];
     usort($runs, fn($a, $b) => ($a['at'] !== null && $b['at'] !== null && $a['at'] !== $b['at']) ? $a['at'] <=> $b['at'] : ($secOrder[$a['sid']] ?? 0) <=> ($secOrder[$b['sid']] ?? 0));
     $r['loops'] = array_map(fn($x) => ['time' => $x['time'], 'lane' => $laneOf[$x['sid']] ?? ''], array_slice($runs, 0, 2));
     $loopsRun = max($loopsRun, count($r['loops']));
@@ -55,7 +66,24 @@ foreach ($rows as &$r) {
 unset($r);
 // Fastest Loop 1 and Loop 2 → "WINNER"
 $best = [0 => null, 1 => null];
-foreach ($rows as $r) foreach ([0, 1] as $L) if (isset($r['loops'][$L]) && ($best[$L] === null || $r['loops'][$L]['time'] < $best[$L])) $best[$L] = $r['loops'][$L]['time'];
+foreach ($rows as $r) foreach ([0, 1] as $L) if (isset($r['loops'][$L]['time']) && ($best[$L] === null || $r['loops'][$L]['time'] < $best[$L])) $best[$L] = $r['loops'][$L]['time'];
+// Official results only once Loop 2 is complete: every crew still running has both loop times
+$loop2Done = $rows && $loopsRun >= 2 && !array_filter($rows, fn($r) => !empty($r['missing']) && empty($r['out_status']));
+// Until then the crews have run different lanes, so they are ranked on their Loop 1 time
+if ($rows && !$loop2Done) {
+    foreach ($rows as &$r) { $r['ok'] = isset($r['loops'][0]['time']); $r['grand_total'] = $r['ok'] ? $r['loops'][0]['time'] : null; }
+    unset($r);
+    usort($rows, fn($a, $b) => $b['ok'] <=> $a['ok'] ?: ($a['ok'] ? $a['grand_total'] <=> $b['grand_total'] : strnatcmp((string)$a['car_number'], (string)$b['car_number'])));
+    $pos = 0; $lead = $prev = null;
+    foreach ($rows as &$r) {
+        if (!$r['ok']) { $r['pos'] = ''; continue; }
+        $r['pos'] = ++$pos;
+        $r['dfl'] = $lead === null ? null : round($r['grand_total'] - $lead, 3);
+        $r['dpv'] = $prev === null ? null : round($r['grand_total'] - $prev, 3);
+        $lead ??= $r['grand_total']; $prev = $r['grand_total'];
+    }
+    unset($r);
+}
 
 // --- Formatting
 function sp_t($sec) {   // 2:43.000 / 1:02:43.000
@@ -69,14 +97,13 @@ function sp_name($s) {   // keep names as entered; only ALL-CAPS ones are put in
     return ($s !== '' && $s === mb_strtoupper($s) && preg_match('/[A-Z]{3}/', $s)) ? mb_convert_case(mb_strtolower($s), MB_CASE_TITLE) : $s;
 }
 function sp_status($r) {
-    if ($r['ok']) return 'FINISHED';
+    if (!empty($r['out_status']) && isset(['dnf' => 1, 'dns' => 1, 'dsq' => 1][$r['out_status']])) return ['dnf' => 'RETIRED', 'dns' => 'DID NOT START', 'dsq' => 'DISQUALIFIED'][$r['out_status']];
+    if ($r['ok']) return isset($r['loops'][1]['time']) ? 'FINISHED' : 'RUNNING';
     return ['dnf' => 'RETIRED', 'dns' => 'DID NOT START', 'dsq' => 'DISQUALIFIED'][$r['out_status'] ?? ''] ?? 'NOT CLASSIFIED';
 }
-// Official results only once Loop 2 is complete: every crew still running has both loop times
-$loop2Done = $rows && $loopsRun >= 2 && !array_filter($rows, fn($r) => !empty($r['missing']) && empty($r['out_status']));
 $FINAL = !empty($_GET['final']) && $loop2Done;
 $finalRefused = !empty($_GET['final']) && !$loop2Done;
-$after = $loopsRun >= 2 ? 'Loop 2' : 'Loop 1';
+$after = $loop2Done ? 'Loop 2' : 'Loop 1';
 $title = sp_name($event['event_name'] ?? 'Sprint');
 $tz = new DateTimeZone('Africa/Kampala');
 $published = (new DateTime('now', $tz))->format('j M Y H:i');
@@ -99,9 +126,8 @@ body { margin: 0; background: #e9e9e9; font-family: Arial, Helvetica, sans-serif
 .bar form { display: flex; gap: 6px; align-items: center; margin: 0 0 0 auto; }
 .bar input { padding: 6px 8px; border-radius: 6px; border: 0; width: 180px; }
 .page { width: 277mm; margin: 14px auto; background: #fff; padding: 8mm 9mm 10mm; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
-.lh { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6mm; padding: 4mm 5mm; background: #0d1b3d; color: #fff; border-radius: 2mm 2mm 0 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.lh .rh { height: 15mm; background: #fff; border-radius: 1.5mm; padding: 1.2mm 2mm; }
-.lh .fmu { height: 17mm; background: #fff; border-radius: 50%; padding: 1mm; }
+.lh { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6mm; padding: 4mm 5mm; background: #0d1b3d; color: #fff; border-radius: 2mm 2mm 0 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.lh .fmu { height: 24mm; background: #fff; border-radius: 1.5mm; padding: 1.5mm 3mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .lh .ev { font-size: 9pt; letter-spacing: .14em; text-transform: uppercase; color: #9fb4e6; }
 .lh h1 { margin: .8mm 0 0; font-size: 19pt; line-height: 1.1; }
 .lh .meta { margin-top: 1mm; font-size: 9.5pt; color: #d6def3; }
@@ -128,7 +154,7 @@ tr { page-break-inside: avoid; }
 .sig b { display: block; font-size: 12pt; } .sig span { font-size: 12pt; }
 .empty { padding: 10mm; text-align: center; color: #555; border: 1px solid #b5b5b5; }
 @media print { body { background: #fff; } .bar { display: none; } .page { width: auto; margin: 0; padding: 0; box-shadow: none; } }
-@media (max-width: 900px) { .page { width: auto; margin: 8px; padding: 12px; overflow-x: auto; } .lh { grid-template-columns: 1fr auto; } .lh .rh { grid-column: 1 / -1; justify-self: start; } .cls { flex-wrap: wrap; } table { min-width: 900px; } }
+@media (max-width: 900px) { .page { width: auto; margin: 8px; padding: 12px; overflow-x: auto; } .lh .fmu { height: 16mm; } .cls { flex-wrap: wrap; } table { min-width: 900px; } }
 </style></head><body>
 <div class="bar">
   <a href="admin_results.php?event_id=<?= (int)$eventId ?>&view=print">← Back</a>
@@ -143,7 +169,6 @@ tr { page-break-inside: avoid; }
 <div class="wm"><img src="<?= h($RH_LOGO) ?>" alt=""></div>
 <div class="page">
   <div class="lh">
-    <img class="rh" src="<?= h($RH_LOGO) ?>" alt="Rally Hub">
     <div>
       <div class="ev">Federation of Motorsport Clubs of Uganda · Sprint Championship</div>
       <h1><?= h($title) ?></h1>
@@ -168,7 +193,7 @@ tr { page-break-inside: avoid; }
         $veh = sp_name(trim((string)($r['car_model'] ?? '') ?: (string)($r['vehicle_name'] ?? ''))); ?>
       <tr class="<?= $r['ok'] ? '' : 'nc' ?>">
         <td><?= h($r['pos']) ?></td><td><?= h($no) ?></td><td><?= h($crew) ?></td><td><?= h($veh) ?></td><td><?= h(trim((string)($r['class'] ?? ''))) ?></td>
-        <?php foreach ([0, 1] as $L): $lp = $r['loops'][$L] ?? null; $win = $lp && $best[$L] !== null && abs($lp['time'] - $best[$L]) < 0.0005; ?>
+        <?php foreach ([0, 1] as $L): $lp = $r['loops'][$L] ?? null; $win = $lp && $lp['time'] !== null && $best[$L] !== null && abs($lp['time'] - $best[$L]) < 0.0005; ?>
           <td class="t"><?= $lp ? h(sp_t($lp['time'])) . ($win ? '<span class="w">WINNER</span>' : '') : '' ?></td>
           <td class="ln<?= $win ? ' b' : '' ?>"><?= $lp ? h($lp['lane']) : '' ?></td>
         <?php endforeach; ?>
