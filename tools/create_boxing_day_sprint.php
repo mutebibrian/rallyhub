@@ -3,6 +3,8 @@
 // Safe to run more than once: an event with the same name is updated, not duplicated.
 //   php tools/create_boxing_day_sprint.php           preview, nothing changed
 //   php tools/create_boxing_day_sprint.php --apply   create / update it
+// Stages: SS1 Lane A and SS2 Lane B. Give their lengths when known:
+//   php tools/create_boxing_day_sprint.php --km-a=2.5 --km-b=2.5 --apply
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
 chdir(dirname(__DIR__));
 require 'rh_db.php';
@@ -10,6 +12,8 @@ $pdo = rh_new_pdo();
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 $APPLY = in_array('--apply', $argv, true);
+$opt = getopt('', ['apply', 'km-a:', 'km-b:']);
+function cols(PDO $pdo, string $t): array { try { return $pdo->query("SHOW COLUMNS FROM `$t`")->fetchAll(PDO::FETCH_COLUMN); } catch (Throwable $e) { return []; } }
 
 $NAME = 'BOXING DAY CHAMPIONS SPRINT 2026';
 $DATE = '2026-12-26';
@@ -60,4 +64,49 @@ try {
     }
 } catch (Throwable $e) { echo "  (results sheet heading skipped: " . $e->getMessage() . ")\n"; }
 
-echo $APPLY ? "Done. Event id $eid. Add its stages, then the entry list.\n" : "Run again with --apply to make these changes.\n";
+// ── Stages: the two sprint lanes ───────────────────────────────────────────
+// [code, name, km option, order]; a length of 0 means "not given yet" (an existing length is kept)
+$STAGES = [['SS1', 'Lane A', 'km-a', 1], ['SS2', 'Lane B', 'km-b', 2]];
+$secCols = cols($pdo, 'rally_sections');
+$cur = [];
+if ($eid) { $q = $pdo->prepare("SELECT * FROM rally_sections WHERE event_id = ?"); $q->execute([$eid]); foreach ($q->fetchAll() as $r) $cur[strtoupper(trim((string)$r['section_code']))] = $r; }
+$secId = [];
+foreach ($STAGES as [$code, $name, $kopt, $ord]) {
+    $km = isset($opt[$kopt]) ? (float)$opt[$kopt] : 0.0;
+    $r = $cur[$code] ?? null;
+    if ($r) {
+        $secId[$code] = (int)$r['id'];
+        $useKm = $km > 0 ? $km : (float)$r['distance_km'];
+        echo "~ stage $code $name, " . ($useKm > 0 ? "$useKm km" : 'length not set yet') . "\n";
+        if ($APPLY) {
+            $f = ['section_name' => $name, 'distance_km' => $useKm];
+            if (in_array('day_number', $secCols, true)) $f['day_number'] = 1;
+            if (in_array('sort_order', $secCols, true)) $f['sort_order'] = $ord;
+            if (in_array('status', $secCols, true) && ($r['status'] ?? '') === 'cancelled') $f['status'] = 'active';
+            $pdo->prepare("UPDATE rally_sections SET `" . implode('` = ?, `', array_keys($f)) . "` = ? WHERE id = ?")->execute([...array_values($f), $r['id']]);
+        }
+    } else {
+        echo "+ stage $code $name, " . ($km > 0 ? "$km km" : 'length not set yet') . "\n";
+        if ($APPLY && $eid) {
+            $f = ['event_id' => $eid, 'section_code' => $code, 'section_name' => $name, 'distance_km' => $km];
+            if (in_array('day_number', $secCols, true)) $f['day_number'] = 1;
+            if (in_array('sort_order', $secCols, true)) $f['sort_order'] = $ord;
+            if (in_array('status', $secCols, true)) $f['status'] = 'active';
+            $pdo->prepare("INSERT INTO rally_sections (`" . implode('`,`', array_keys($f)) . "`) VALUES (" . rtrim(str_repeat('?,', count($f)), ',') . ")")->execute(array_values($f));
+            $secId[$code] = (int)$pdo->lastInsertId();
+        }
+    }
+}
+// marshal app stage list (same as Rally Hub Live "sync")
+if ($APPLY && $eid && cols($pdo, 'rhl_sections')) {
+    $ins = $pdo->prepare("INSERT INTO rhl_sections (rally_section_id, event_name, section_code, section_name, distance_km, min_time_seconds, leg) VALUES (?,?,?,?,?,60,1)
+        ON DUPLICATE KEY UPDATE section_name = VALUES(section_name), distance_km = VALUES(distance_km), leg = 1, event_name = VALUES(event_name), section_code = VALUES(section_code)");
+    foreach ($STAGES as [$code, $name]) {
+        if (empty($secId[$code])) continue;
+        $km = (float)$pdo->query("SELECT distance_km FROM rally_sections WHERE id = " . (int)$secId[$code])->fetchColumn();
+        $ins->execute([$secId[$code], $NAME, $code, $name, $km]);
+    }
+    echo "= marshal app stage list synced\n";
+}
+
+echo $APPLY ? "Done. Event id $eid with stages SS1 Lane A and SS2 Lane B. Next: the entry list.\n" : "Run again with --apply to make these changes.\n";
