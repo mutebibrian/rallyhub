@@ -17,88 +17,135 @@ $FINAL = !empty($_GET['final']) && $loop2Done;
 $finalRefused = !empty($_GET['final']) && !$loop2Done;
 $after = $loop2Done ? 'Loop 2' : 'Loop 1';
 $title = sp_name($event['event_name'] ?? 'Sprint');
-$tz = new DateTimeZone('Africa/Kampala');
-$published = (new DateTime('now', $tz))->format('j M Y H:i');
-$coc = trim(mb_substr((string)($_GET['coc'] ?? (defined('CLERK_OF_COURSE') ? CLERK_OF_COURSE : '')), 0, 60));
+$now = new DateTime('now', new DateTimeZone('Africa/Kampala'));
+$prm = fn($k, $max = 60) => trim(mb_substr((string)($_GET[$k] ?? ''), 0, $max));
+$coc   = $prm('coc') ?: (defined('CLERK_OF_COURSE') ? CLERK_OF_COURSE : '');
+$stw   = $prm('stw');                  // Chairman of the Stewards
+$docNo = $prm('doc', 12);              // document number on the notice board, e.g. 5.2
+$round = $prm('round', 6);             // championship round
 $logo = $champLogo ?? LOGO_FMU;
 $RH_LOGO = 'uploads/rallyhublogo.png';
-$venue = trim((string)($branding['venue'] ?? ''));
-$when = !empty($event['event_date']) ? date('l j F Y', strtotime($event['event_date'])) : '';
+$venue = '';
+try { $q = $pdo->prepare("SELECT location FROM rally_events WHERE id = ?"); $q->execute([$eventId]); $venue = trim((string)$q->fetchColumn()); } catch (Throwable $e) {}
+if ($venue === '') $venue = trim((string)($branding['venue'] ?? ''));
+$when = !empty($event['event_date']) ? date('j F Y', strtotime($event['event_date'])) : '';
 $self = 'admin_results.php?event_id=' . (int)$eventId . '&view=print&psheet=sprint';
+$keep = http_build_query(array_filter(['coc' => $prm('coc'), 'stw' => $stw, 'doc' => $docNo, 'round' => $round], fn($v) => $v !== ''));
+$docTitle = ($FINAL ? 'Final' : 'Provisional') . ' Classification after ' . $after;
 ?><!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title><?= h($title) ?> – <?= $FINAL ? 'Final' : 'Provisional' ?> Classification after <?= $after ?></title>
+<title><?= h($title) ?> – <?= h($docTitle) ?></title>
 <style>
-@page { size: A4 landscape; margin: 10mm 10mm 12mm; }
+@page { size: A4 landscape; margin: 9mm 10mm 12mm;
+  @bottom-left { content: "<?= str_replace(['\\', '"', '<', '>'], '', $title . ' · ' . $docTitle) ?>"; font: 7.5pt Arial, sans-serif; color: #666; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7.5pt Arial, sans-serif; color: #666; } }
 * { box-sizing: border-box; }
-body { margin: 0; background: #e9e9e9; font-family: Arial, Helvetica, sans-serif; color: #000; }
+body { margin: 0; background: #e9e9e9; font-family: Arial, Helvetica, sans-serif; color: #111; }
 .bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; background: #1b1f27; color: #fff; font-size: 14px; }
 .bar a, .bar button { background: #fff; color: #111; border: 0; border-radius: 6px; padding: 7px 12px; font: inherit; text-decoration: none; cursor: pointer; }
 .bar a.on { background: #f5b400; } .bar button.p { background: #2e7d32; color: #fff; font-weight: bold; }
-.bar form { display: flex; gap: 6px; align-items: center; margin: 0 0 0 auto; }
-.bar input { padding: 6px 8px; border-radius: 6px; border: 0; width: 180px; }
-.page { width: 277mm; margin: 14px auto; background: #fff; padding: 8mm 9mm 10mm; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
-.lh { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6mm; padding: 4mm 5mm; background: #0d1b3d; color: #fff; border-radius: 2mm 2mm 0 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.lh .fmu { height: 24mm; background: #fff; border-radius: 1.5mm; padding: 1.5mm 3mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.lh .ev { font-size: 9pt; letter-spacing: .14em; text-transform: uppercase; color: #9fb4e6; }
-.lh h1 { margin: .8mm 0 0; font-size: 19pt; line-height: 1.1; }
-.lh .meta { margin-top: 1mm; font-size: 9.5pt; color: #d6def3; }
-.stripe { height: 1.6mm; background: linear-gradient(90deg, #e53935 0 33%, #f5b400 33% 66%, #1e88e5 66%); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.cls { display: flex; justify-content: space-between; align-items: center; gap: 4mm; margin: 3.5mm 0 3.5mm; }
-.cls h2 { margin: 0; font-size: 14pt; }
-.cls .pub { font-size: 9pt; color: #555; margin-top: .6mm; }
-.badge { border: .6mm solid #c62828; color: #c62828; font-weight: 900; letter-spacing: .18em; padding: 1.6mm 4mm; border-radius: 1.5mm; font-size: 11pt; white-space: nowrap; }
-.badge.off { border-color: #2e7d32; color: #2e7d32; }
+.bar form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 0 auto; }
+.bar input { padding: 6px 8px; border-radius: 6px; border: 0; width: 150px; } .bar input.s { width: 60px; }
+.page { width: 277mm; margin: 14px auto; background: #fff; padding: 9mm 10mm 10mm; box-shadow: 0 2px 12px rgba(0,0,0,.18); position: relative; }
+/* Letterhead: white, FMU left, title centred, document box right */
+.lh { display: grid; grid-template-columns: 52mm 1fr 52mm; align-items: center; gap: 4mm; padding-bottom: 3mm; }
+.lh .logos { display: flex; align-items: center; gap: 3mm; } .lh .logos img { max-height: 21mm; max-width: 40mm; object-fit: contain; }
+.lh .mid { text-align: center; }
+.lh .champ { font-size: 8.5pt; letter-spacing: .12em; text-transform: uppercase; color: #444; }
+.lh h1 { margin: 1mm 0 0; font-size: 18pt; letter-spacing: .01em; }
+.lh .meta { margin-top: 1mm; font-size: 9.5pt; color: #333; }
+.doc { border: .3mm solid #111; font-size: 8.5pt; justify-self: end; width: 50mm; }
+.doc div { display: flex; justify-content: space-between; gap: 2mm; padding: 1mm 2mm; border-top: .2mm solid #bbb; }
+.doc div:first-child { border-top: 0; background: #111; color: #fff; font-weight: bold; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.doc span { color: #555; } .doc div:first-child span { color: #fff; }
+.flag { display: flex; height: 1.2mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .flag i { flex: 1; } .flag i:nth-child(3n+1) { background: #000; } .flag i:nth-child(3n+2) { background: #fcdc04; } .flag i:nth-child(3n) { background: #d90000; }
+.cls { display: flex; justify-content: space-between; align-items: flex-end; gap: 4mm; margin: 4mm 0 3mm; }
+.cls h2 { margin: 0; font-size: 14pt; text-transform: uppercase; letter-spacing: .03em; }
+.cls .sub { font-size: 9pt; color: #555; margin-top: .8mm; }
+.status { font-weight: 900; letter-spacing: .16em; font-size: 10.5pt; padding: 1.2mm 3mm; border: .4mm solid currentColor; color: #b71c1c; white-space: nowrap; }
+.status.off { color: #1b5e20; }
 .wm { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 3; }
-.wm img { width: 62%; max-width: 190mm; opacity: .07; transform: rotate(-24deg); }
+.wm img { width: 34%; opacity: .035; }
 .note { background: #fff3cd; color: #5c4400; padding: 8px 16px; font-size: 14px; }
-thead th { background: #eef1f8; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
-th, td { border: 1px solid #b5b5b5; padding: 1.6mm 1.4mm; text-align: left; vertical-align: middle; }
-thead th { font-weight: bold; vertical-align: top; } thead { display: table-header-group; }
-tr { page-break-inside: avoid; }
+table { width: 100%; border-collapse: collapse; font-size: 9.3pt; }
+th, td { border: .2mm solid #9e9e9e; padding: 1.5mm 1.4mm; text-align: left; vertical-align: middle; }
+thead th { font-weight: bold; vertical-align: top; background: #ececec; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+thead { display: table-header-group; } tr { page-break-inside: avoid; }
+tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .t { font-family: "DejaVu Sans Mono", Consolas, "Courier New", monospace; font-weight: bold; white-space: nowrap; }
 .w { display: block; font-size: 6.5pt; letter-spacing: .08em; font-weight: normal; margin-top: .4mm; }
 .ln { text-align: center; } .ln.b { font-weight: 900; }
 .nc td { color: #444; }
-.sig { margin-top: 14mm; width: 80mm; page-break-inside: avoid; }
-.sig .line { border-top: 1px solid #000; height: 16mm; }
-.sig b { display: block; font-size: 12pt; } .sig span { font-size: 12pt; }
-.empty { padding: 10mm; text-align: center; color: #555; border: 1px solid #b5b5b5; }
+.foot { margin-top: 4mm; font-size: 8.5pt; color: #333; }
+.sigs { display: flex; justify-content: space-between; gap: 20mm; margin-top: 12mm; page-break-inside: avoid; }
+.sig { flex: 0 0 80mm; } .sig .line { border-top: .3mm solid #000; margin-top: 14mm; padding-top: 1.2mm; }
+.sig b { display: block; font-size: 10.5pt; min-height: 4mm; } .sig span { font-size: 9.5pt; color: #333; }
+.sig .tm { font-size: 8.5pt; color: #555; margin-top: 1mm; }
+.empty { padding: 10mm; text-align: center; color: #555; border: .2mm solid #9e9e9e; }
 @media print { body { background: #fff; } .bar { display: none; } .page { width: auto; margin: 0; padding: 0; box-shadow: none; } }
-@media (max-width: 900px) { .page { width: auto; margin: 8px; padding: 12px; overflow-x: auto; } .lh .fmu { height: 16mm; } .cls { flex-wrap: wrap; } table { min-width: 900px; } }
+@media (max-width: 900px) { .page { width: auto; margin: 8px; padding: 12px; overflow-x: auto; } .lh { grid-template-columns: 1fr; text-align: center; } .lh .logos, .doc { justify-self: center; } .cls { flex-wrap: wrap; } table { min-width: 900px; } }
 </style></head><body>
 <div class="bar">
   <a href="admin_results.php?event_id=<?= (int)$eventId ?>&view=print">← Back</a>
-  <a href="<?= h($self . ($coc !== '' ? '&coc=' . rawurlencode($coc) : '')) ?>" class="<?= $FINAL ? '' : 'on' ?>">Provisional / Unofficial</a>
-  <?php if ($loop2Done): ?><a href="<?= h($self . '&final=1' . ($coc !== '' ? '&coc=' . rawurlencode($coc) : '')) ?>" class="<?= $FINAL ? 'on' : '' ?>">Final / Official</a>
+  <a href="<?= h($self . ($keep ? '&' . $keep : '')) ?>" class="<?= $FINAL ? '' : 'on' ?>">Provisional</a>
+  <?php if ($loop2Done): ?><a href="<?= h($self . '&final=1' . ($keep ? '&' . $keep : '')) ?>" class="<?= $FINAL ? 'on' : '' ?>">Final / Official</a>
   <?php else: ?><a style="opacity:.5;cursor:not-allowed" title="Available once every crew has finished Loop 2">Final / Official (after Loop 2)</a><?php endif; ?>
   <button class="p" onclick="window.print()">Print / Save as PDF</button>
-  <form method="get"><input type="hidden" name="event_id" value="<?= (int)$eventId ?>"><input type="hidden" name="view" value="print"><input type="hidden" name="psheet" value="sprint"><?php if ($FINAL): ?><input type="hidden" name="final" value="1"><?php endif; ?>
-    <label for="coc">Clerk of the Course</label><input id="coc" name="coc" value="<?= h($coc) ?>" placeholder="Name"><button type="submit">Set</button></form>
+  <form method="get" id="setf"><input type="hidden" name="event_id" value="<?= (int)$eventId ?>"><input type="hidden" name="view" value="print"><input type="hidden" name="psheet" value="sprint"><?php if ($FINAL): ?><input type="hidden" name="final" value="1"><?php endif; ?>
+    <input class="s" name="doc" value="<?= h($docNo) ?>" placeholder="Doc no." title="Document number">
+    <input class="s" name="round" value="<?= h($round) ?>" placeholder="Round" title="Championship round">
+    <input name="coc" value="<?= h($prm('coc')) ?>" placeholder="Clerk of the Course" title="Clerk of the Course">
+    <input name="stw" value="<?= h($stw) ?>" placeholder="Chairman of Stewards" title="Chairman of the Stewards">
+    <button type="submit">Set</button></form>
 </div>
+<script>
+// Remember the document details on this computer, so they are filled in next time
+(function () {
+  var K = 'rh_sprint_sheet_<?= (int)$eventId ?>', f = document.getElementById('setf'), names = ['doc', 'round', 'coc', 'stw'];
+  try {
+    var u = new URLSearchParams(location.search), saved = JSON.parse(localStorage.getItem(K) || '{}'), add = false;
+    if (names.every(function (n) { return !u.get(n); })) names.forEach(function (n) { if (saved[n]) { u.set(n, saved[n]); add = true; } });
+    if (add) { location.replace('?' + u.toString()); return; }
+    f.addEventListener('submit', function () { var o = {}; names.forEach(function (n) { o[n] = f.elements[n].value; }); localStorage.setItem(K, JSON.stringify(o)); });
+  } catch (e) {}
+})();
+</script>
 <?php if ($finalRefused): ?><div class="note">Official results can only be published after Loop 2, once every crew still running has both loop times. This sheet is shown as provisional.</div><?php endif; ?>
 <div class="wm"><img src="<?= h($RH_LOGO) ?>" alt=""></div>
 <div class="page">
   <div class="lh">
-    <div>
-      <div class="ev">Federation of Motorsport Clubs of Uganda · Sprint Championship</div>
+    <div class="logos"><img src="<?= h($logo) ?>" alt="FMU"><?php if (!empty($clubLogo)): ?><img src="<?= h($clubLogo) ?>" alt="Organising club"><?php endif; ?></div>
+    <div class="mid">
+      <div class="champ">FMU Sprint Championship<?= $round !== '' ? ' · Round ' . h($round) : '' ?></div>
       <h1><?= h($title) ?></h1>
       <div class="meta"><?= h(implode(' · ', array_filter([$venue, $when]))) ?></div>
     </div>
-    <img class="fmu" src="<?= h($logo) ?>" alt="FMU">
+    <div class="doc">
+      <div><span>Document</span><b><?= $docNo !== '' ? h($docNo) : '&nbsp;' ?></b></div>
+      <div><span>Date</span><b><?= h($now->format('j M Y')) ?></b></div>
+      <div><span>Time</span><b><?= h($now->format('H:i')) ?></b></div>
+      <div><span>From</span><b>Clerk of the Course</b></div>
+      <div><span>To</span><b>All competitors</b></div>
+    </div>
   </div>
-  <div class="stripe"></div>
+  <div class="flag"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="cls">
-    <div><h2><?= $FINAL ? 'Final' : 'Provisional' ?> Classification after <?= $after ?></h2><div class="pub">Published: <?= h($published) ?></div></div>
-    <div class="badge<?= $FINAL ? ' off' : '' ?>"><?= $FINAL ? 'OFFICIAL RESULTS' : 'UNOFFICIAL RESULTS' ?></div>
+    <div><h2><?= h($docTitle) ?></h2><div class="sub">Lane A and Lane B · Total = Loop 1 + Loop 2, penalties included</div></div>
+    <div class="status<?= $FINAL ? ' off' : '' ?>"><?= $FINAL ? 'OFFICIAL RESULTS' : 'UNOFFICIAL RESULTS' ?></div>
   </div>
   <?php if (!$rows): ?>
     <div class="empty">No times have been captured for this event yet.</div>
   <?php else: ?>
   <?= sprint_table($rows, $best) ?>
   <?php endif; ?>
-  <div class="sig"><div class="line"></div><b><?= $coc !== '' ? h($coc) : '&nbsp;' ?></b><span>Clerk of the Course</span></div>
+  <div class="foot"><?= $FINAL
+      ? 'Final classification, approved by the Stewards of the Meeting.'
+      : 'Provisional classification, published subject to any protests and appeals and to the approval of the Stewards of the Meeting.' ?>
+    &nbsp;SR = restarted after retirement.</div>
+  <div class="sigs">
+    <div class="sig"><div class="line"><b><?= $coc !== '' ? h($coc) : '' ?></b><span>Clerk of the Course</span></div><div class="tm">Time of publication: <?= h($now->format('H:i')) ?></div></div>
+    <?php if ($FINAL || $stw !== ''): ?><div class="sig"><div class="line"><b><?= h($stw) ?></b><span>Chairman of the Stewards</span></div></div><?php endif; ?>
+  </div>
 </div>
 </body></html>
 <?php exit;
