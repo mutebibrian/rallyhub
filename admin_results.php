@@ -353,6 +353,7 @@ function legsLabel($legs) { return implode(' + ', array_map(fn($l) => 'Leg ' . $
 
 // --- What to show ---
 $view = $_GET['view'] ?? 'stage';
+$SPRINT_EV = stripos((string)($event['event_name'] ?? ''), 'sprint') !== false;
 if (!in_array($view, ['stage', 'leg', 'final', 'penalties', 'print', 'tc', 'itinerary', 'auto'], true)) $view = 'stage';
 // Time controls: due times from each car's actual times
 $TC = $eventId ? rh_tc_compute($pdo, $eventId, array_map(fn($d) => (string)$d['car_number'], $devices)) : ['controls' => [], 'grid' => [], 'penalties' => [], 'maxlate' => []];
@@ -826,7 +827,7 @@ table.pvt tr.pdnf td{color:#555;font-style:italic}
 <?php endforeach; ?>
 <div class="tabs" style="margin-bottom:20px">
   <span class="lbl">Results</span>
-  <a href="?<?= $base ?>&view=final" class="tab sum <?= $view === 'final' ? 'active' : '' ?>">Final overall<?= $multiLeg ? ' (' . h(legsLabel(array_keys($legs))) . ')' : '' ?></a>
+  <a href="?<?= $base ?>&view=final" class="tab sum <?= $view === 'final' ? 'active' : '' ?>"><?= $SPRINT_EV ? 'Sprint classification (Loop 1 / Loop 2)' : 'Final overall' ?><?= $multiLeg ? ' (' . h(legsLabel(array_keys($legs))) . ')' : '' ?></a>
   <a href="?<?= $base ?>&view=penalties" class="tab sum <?= $view === 'penalties' ? 'active' : '' ?>">Penalties (<?= count($allPens) ?>)</a>
   <a href="?<?= $base ?>&view=auto" class="tab sum <?= $view === 'auto' ? 'active' : '' ?>">⚡ Auto-detected<?= $autoPending ? ' <b class="badge-n">' . $autoPending . '</b>' : '' ?></a>
   <a href="?<?= $base ?>&view=tc" class="tab sum <?= $view === 'tc' ? 'active' : '' ?>">⏱ Time controls</a>
@@ -857,6 +858,26 @@ table.pvt tr.pdnf td{color:#555;font-style:italic}
     </tbody>
   </table></div>
 </div>
+
+<?php elseif ($view === 'final' && $SPRINT_EV):
+    require_once __DIR__ . '/sprint_lib.php';
+    $SP = sprint_build($pdo, (int)$eventId, $sections, $results, $devices, $legs);
+?>
+<style>
+.sprint-tbl table { width: 100%; border-collapse: collapse; }
+.sprint-tbl th, .sprint-tbl td { padding: 8px 7px; border-bottom: 1px solid rgba(128,128,128,.25); text-align: left; vertical-align: middle; }
+.sprint-tbl th { font-size: 13px; font-weight: 700; vertical-align: top; }
+.sprint-tbl .t { font-family: "DejaVu Sans Mono", Consolas, "Courier New", monospace; font-weight: 700; white-space: nowrap; }
+.sprint-tbl .w { display: block; font-size: 10px; letter-spacing: .08em; font-weight: 400; color: #f5b400; }
+.sprint-tbl .ln { text-align: center; } .sprint-tbl .ln.b { font-weight: 900; }
+.sprint-tbl tr.nc td { opacity: .6; }
+</style>
+<div class="card">
+  <div class="card-head"><span><?= $SP['loop2Done'] ? 'Sprint classification — after Loop 2' : 'Sprint classification — after Loop 1 (Loop 2 not complete)' ?></span>
+    <a href="?<?= $base ?>&view=print&psheet=sprint" style="color:#f5b400">Print / PDF sheet →</a></div>
+  <div class="tw sprint-tbl"><?= $SP['rows'] ? sprint_table($SP['rows'], $SP['best']) : '<p class="empty">No results yet.</p>' ?></div>
+</div>
+<p class="note" style="margin:-12px 0 20px">Loop 1 = each crew's first run, Loop 2 = its run on the other lane. Total = Loop 1 + Loop 2, penalties included (NCR Art. 64.1). Until every crew still running has finished Loop 2, crews are ranked on their Loop 1 time.</p>
 
 <?php elseif ($view === 'leg' || $view === 'final'):
     $isFinal = $view === 'final';
