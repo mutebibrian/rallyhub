@@ -23,6 +23,9 @@ $RH_SEO = [
                    . 'Countdown, start list, directions and live stage results. Organised under the Federation of Motorsport Clubs of Uganda (FMU).',
     'keywords'    => 'Boxing Day Champions Sprint 2026, Boxing Day sprint Uganda, rally sprint Mukono, Festino City Mukono, FMU rally, '
                    . 'Uganda motorsport, rally results Uganda, live rally results, Rally Hub, Uganda rally December 2026',
+    // Text on the link preview card (WhatsApp, Facebook, X): what people get when they open it
+    'share_title' => 'Boxing Day Champions Sprint 2026 – Follow It Live on Rally Hub',
+    'share_desc'  => '⏱ Countdown to the start · 📋 Official start list · 📍 Directions to Festino City, Mukono · 🏁 Live results as every stage time is captured. Saturday 26 Dec 2026, 11:00 · Round 4 · FMU.',
     'image'       => 'https://tracking.rally-hub.app/fan_app/boxing-day-2026-share.jpg',
     'image_alt'   => 'Boxing Day Champions Sprint 2026 – Saturday 26 December 2026, Festino City, Round 4',
     'start'       => '2026-12-26T11:00:00+03:00',
@@ -67,8 +70,8 @@ ob_start(function ($html) use ($RH_SEO) {
     $tags[] = '<meta property="og:site_name" content="' . $e($RH_SEO['site_name']) . '">';
     $tags[] = '<meta property="og:type" content="website">';
     $tags[] = '<meta property="og:locale" content="en_GB">';
-    $tags[] = '<meta property="og:title" content="' . $e($featured ? $RH_SEO['name'] . ' – Live Results & Start List' : $title) . '">';
-    $tags[] = '<meta property="og:description" content="' . $e($desc) . '">';
+    $tags[] = '<meta property="og:title" content="' . $e($featured ? $RH_SEO['share_title'] : $title) . '">';
+    $tags[] = '<meta property="og:description" content="' . $e($featured ? $RH_SEO['share_desc'] : $desc) . '">';
     $tags[] = '<meta property="og:url" content="' . $e($url) . '">';
     $img = $featured ? $RH_SEO['image'] : 'https://tracking.rally-hub.app/fan_app/icon-512.png';
     $tags[] = '<meta property="og:image" content="' . $e($img) . '">';
@@ -80,8 +83,8 @@ ob_start(function ($html) use ($RH_SEO) {
         $tags[] = '<meta property="og:image:alt" content="' . $e($RH_SEO['image_alt']) . '">';
     }
     $tags[] = '<meta name="twitter:card" content="' . ($featured ? 'summary_large_image' : 'summary') . '">';
-    $tags[] = '<meta name="twitter:title" content="' . $e($featured ? $RH_SEO['name'] : $title) . '">';
-    $tags[] = '<meta name="twitter:description" content="' . $e($desc) . '">';
+    $tags[] = '<meta name="twitter:title" content="' . $e($featured ? $RH_SEO['share_title'] : $title) . '">';
+    $tags[] = '<meta name="twitter:description" content="' . $e($featured ? $RH_SEO['share_desc'] : $desc) . '">';
     $tags[] = '<meta name="twitter:image" content="' . $e($img) . '">';
     $tags[] = '<meta name="geo.region" content="UG">';
     if ($featured) $tags[] = '<meta name="geo.placename" content="' . $e($RH_SEO['locality']) . ', Uganda">';
