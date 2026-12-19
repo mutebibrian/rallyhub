@@ -24,6 +24,7 @@
       {code: 'SS2', name: 'Lane B'}
     ],
     results: 'https://tracking.rally-hub.app/results_public.php?event_id=15',
+    eventId: 15,
     mapQuery: 'Festino City, Mukono, Uganda'
   };
 
@@ -33,6 +34,7 @@
   if (new Date() > EV.showUntil && chosen !== EV.key) return;
 
   var base = (document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*$/, '') : 'https://tracking.rally-hub.app/fan_app/';
+  var startListUrl = base.replace(/fan_app\/$/, '') + 'api/fan_start_list.php?event_id=' + EV.eventId;
   var mapsDir = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(EV.mapQuery);
   var mapsEmbed = 'https://maps.google.com/maps?q=' + encodeURIComponent(EV.mapQuery) + '&z=14&output=embed';
 
@@ -77,6 +79,18 @@
     '.bd-stage .bd-st{margin-left:auto;font:800 .62rem Inter,sans-serif;letter-spacing:1.5px;padding:.35rem .6rem;border-radius:999px;background:#fff5db;color:#b45309;white-space:nowrap}' +
     '.bd-stage .bd-st.live{background:#e10600;color:#fff}.bd-stage .bd-st.done{background:#dcfce7;color:#166534}' +
     '.bd-note{margin:.8rem 0 0;font-size:.82rem;color:var(--bd-mute);text-align:center}' +
+    '.bd-sl{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:.8rem}' +
+    '.bd-start{background:var(--bd-card);border:1px solid var(--bd-line);border-radius:16px;overflow:hidden;color:var(--bd-text)}' +
+    '.bd-start-h{display:flex;justify-content:space-between;align-items:center;padding:.55rem .9rem;background:var(--bd-soft);border-bottom:1px solid var(--bd-line);font:800 .72rem Inter,sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:var(--bd-mute)}' +
+    '.bd-start-h b{color:#e10600;font-size:.85rem;letter-spacing:.5px}' +
+    '.bd-crew{display:grid;grid-template-columns:auto 54px 1fr;gap:.7rem;align-items:center;padding:.65rem .9rem}' +
+    '.bd-crew+.bd-crew{border-top:1px dashed var(--bd-line)}' +
+    '.bd-lane{font:800 .62rem Inter,sans-serif;letter-spacing:1px;padding:.3rem .5rem;border-radius:8px;background:#0f172a;color:#fff;white-space:nowrap}' +
+    '.bd-crew:nth-child(3) .bd-lane{background:#e10600}' +
+    '.bd-no{font:900 1.15rem Inter,sans-serif;color:#e10600;text-align:center}' +
+    '.bd-crew b{display:block;font-size:.92rem}.bd-crew small{display:block;color:var(--bd-mute);font-size:.76rem;line-height:1.35}' +
+    '.bd-empty{background:var(--bd-card);border:1px dashed var(--bd-line);border-radius:16px;padding:1.4rem;text-align:center;color:var(--bd-mute)}' +
+    '.bd-empty i{font-size:1.6rem;color:#e10600;display:block;margin-bottom:.5rem}' +
     '.bd-map{border-radius:18px;overflow:hidden;border:1px solid var(--bd-line);background:var(--bd-card)}' +
     '.bd-map iframe{display:block;width:100%;height:320px;border:0}' +
     '.bd-map .bd-map-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;padding:.9rem 1rem;color:var(--bd-text)}' +
@@ -122,6 +136,7 @@
     if (nav) nav.innerHTML =
       '<a href="#bd-countdown"><i class="fas fa-hourglass-half"></i> Countdown</a>' +
       '<a href="#bd-stages"><i class="fas fa-flag-checkered"></i> Stages</a>' +
+      '<a href="#bd-startlist"><i class="fas fa-list-ol"></i> Start List</a>' +
       '<a href="#bd-directions"><i class="fas fa-diamond-turn-right"></i> Directions</a>' +
       '<a href="#bd-results"><i class="fas fa-trophy"></i> Results</a>' +
       '<a href="#sec-fankit"><i class="fas fa-backpack"></i> Fan Kit</a>';
@@ -172,6 +187,9 @@
       '<div class="bd-stages">' + stagesHtml + '</div>' +
       '<p class="bd-note">Sprint format: two cars start at the same time, one on each lane.</p>' +
 
+      header('bd-startlist', 'fa-list-ol', 'START LIST') +
+      '<div id="bdStartList"><div class="bd-empty"><i class="fas fa-list-ol"></i>Loading the start list&hellip;</div></div>' +
+
       header('bd-directions', 'fa-diamond-turn-right', 'DIRECTIONS · FESTINO CITY, MUKONO') +
       '<div class="bd-map"><iframe loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Map of Festino City, Mukono" src="' + mapsEmbed + '"></iframe>' +
         '<div class="bd-map-foot"><div><b>' + esc(EV.venue) + '</b><small>Follow the event signs and marshals on the day</small></div>' +
@@ -184,6 +202,29 @@
 
     container.insertBefore(wrap, container.firstChild);
     tick(); setInterval(tick, 1000);
+    loadStartList(); setInterval(loadStartList, 300000);
+  }
+
+  function loadStartList() {
+    var box = document.getElementById('bdStartList'); if (!box) return;
+    fetch(startListUrl, {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.published || !d.entries || !d.entries.length) {
+        box.innerHTML = '<div class="bd-empty"><i class="fas fa-hourglass-half"></i><b>Start list coming soon</b><br>The crews and their start order will be published here before the event.</div>';
+        return;
+      }
+      var groups = [], byG = {};
+      d.entries.forEach(function (e) { if (!byG[e.group]) { byG[e.group] = {g: e.group, time: e.time, crews: []}; groups.push(byG[e.group]); } byG[e.group].crews.push(e); });
+      box.innerHTML = '<div class="bd-sl">' + groups.map(function (g) {
+        return '<div class="bd-start"><div class="bd-start-h"><span>Start ' + g.g + '</span>' + (g.time ? '<b><i class="fas fa-clock"></i> ' + esc(g.time) + '</b>' : '') + '</div>' +
+          g.crews.map(function (c) {
+            var sub = [c.co_driver, c.vehicle, [c.class, c.division].filter(Boolean).join(' · ')].filter(function (x) { return x && x !== 'TBA'; });
+            return '<div class="bd-crew">' + (c.lane ? '<span class="bd-lane">LANE ' + esc(c.lane) + '</span>' : '<span></span>') +
+              '<span class="bd-no">#' + esc(c.car) + '</span><div><b>' + esc(c.driver) + '</b><small>' + sub.map(esc).join('<br>') + '</small></div></div>';
+          }).join('') + '</div>';
+      }).join('') + '</div><p class="bd-note">' + d.entries.length + ' crews · first start ' + esc(d.first_start) + '</p>';
+    }).catch(function () {
+      if (!box.querySelector('.bd-sl')) box.innerHTML = '<div class="bd-empty"><i class="fas fa-hourglass-half"></i><b>Start list coming soon</b></div>';
+    });
   }
 
   var lastReload = 0, statusBar = null;
