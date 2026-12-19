@@ -108,7 +108,7 @@ function rh_wa_notify_stage_time(PDO $pdo, int $rhlSectionId, string $car, float
     $phone = rh_wa_normalize((string)($cr['whatsapp'] ?? ''));
     if ($phone === '') return 'no WhatsApp number';
     // Same time already sent for this car and stage: do not send again (a corrected time is sent)
-    $d = $pdo->prepare("SELECT 1 FROM rhl_wa_log WHERE car_number = ? AND section_id = ? AND status = 'sent' AND ABS(elapsed_seconds - ?) < 0.005 LIMIT 1");
+    $d = $pdo->prepare("SELECT 1 FROM rhl_wa_log WHERE car_number = ? AND section_id = ? AND status IN ('sent','delivered','read') AND ABS(elapsed_seconds - ?) < 0.005 LIMIT 1");
     $d->execute([$car, $rhlSectionId, $elapsed]);
     if ($d->fetch()) return 'already sent';
     $s = $pdo->prepare("SELECT s.section_code, s.section_name, COALESCE(e.event_name, s.event_name) AS event_name

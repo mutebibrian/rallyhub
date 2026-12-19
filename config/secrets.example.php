@@ -26,6 +26,8 @@ return [
     // 'wa_phone_number_id' => '123456789012345',   // "Phone number ID" in WhatsApp Manager / API Setup
     // 'wa_template'        => 'stage_time',        // approved template with 4 body variables
     // 'wa_template_lang'   => 'en',
+    // 'wa_verify_token'    => '',   // any word; paste the same in Meta > WhatsApp > Configuration > Webhook
+    // 'wa_app_secret'      => '',   // Meta > App settings > Basic > App secret (checks webhook signatures)
     // Contact shown on privacy.php (public page)
     // 'privacy_email' => '',
     // 'privacy_phone' => '',
