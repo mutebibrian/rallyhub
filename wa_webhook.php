@@ -75,6 +75,19 @@ foreach ($data['entry'] ?? [] as $entry) {
             $car->execute([$from]);
             $pdo->prepare("INSERT INTO rhl_wa_log (car_number, section_id, phone, message, elapsed_seconds, status, wa_message_id, error) VALUES (?, NULL, ?, ?, NULL, 'received', ?, NULL)")
                 ->execute([(string)($car->fetchColumn() ?: '-'), $from, mb_substr((string)$text, 0, 1000), (string)($m['id'] ?? '')]);
+            // STOP / START: the crew turns stage-time messages off or back on (as the template tells them)
+            $word = strtoupper(trim(preg_replace('/[^A-Za-z ]/', '', (string)$text)));
+            $off = in_array($word, ['STOP', 'UNSUBSCRIBE', 'STOP MESSAGES'], true);
+            $on  = in_array($word, ['START', 'SUBSCRIBE'], true);
+            if ($off || $on) {
+                try {
+                    rh_wa_schema($pdo);
+                    $pdo->prepare("UPDATE cars SET wa_optout = ? WHERE whatsapp = ?")->execute([$off ? 1 : 0, $from]);
+                    rh_wa_send_text(ltrim($from, '+'), $off
+                        ? 'Rally Hub: you will no longer receive stage time messages. Reply START to receive them again.'
+                        : 'Rally Hub: stage time messages are on again. Reply STOP to turn them off.');
+                } catch (Throwable $e) {}
+            }
         }
     }
 }

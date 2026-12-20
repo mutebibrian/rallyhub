@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-$cars = $pdo->query("SELECT id, car_number, driver_name, co_driver_name, class_category, whatsapp FROM cars WHERE status = 'active' ORDER BY CAST(car_number AS UNSIGNED), car_number")->fetchAll(PDO::FETCH_ASSOC);
+$cars = $pdo->query("SELECT id, car_number, driver_name, co_driver_name, class_category, whatsapp, wa_optout FROM cars WHERE status = 'active' ORDER BY CAST(car_number AS UNSIGNED), car_number")->fetchAll(PDO::FETCH_ASSOC);
 $last = [];
 foreach ($pdo->query("SELECT car_number, status, created_at FROM rhl_wa_log ORDER BY id") as $r) $last[$r['car_number']] = $r;
 $log = $pdo->query("SELECT l.*, s.section_code FROM rhl_wa_log l LEFT JOIN rhl_sections s ON s.id = l.section_id ORDER BY l.id DESC LIMIT 60")->fetchAll(PDO::FETCH_ASSOC);
@@ -112,7 +112,7 @@ button.sm{padding:5px 10px;font-size:.8rem;background:#555}
           <td class="car"><?= h($c['car_number']) ?></td>
           <td><?= h($c['driver_name']) ?></td>
           <td class="hide-sm"><?= h($c['class_category']) ?></td>
-          <td><input type="tel" name="wa[<?= (int)$c['id'] ?>]" value="<?= h($c['whatsapp']) ?>" placeholder="0772 123456" inputmode="tel"></td>
+          <td><input type="tel" name="wa[<?= (int)$c['id'] ?>]" value="<?= h($c['whatsapp']) ?>" placeholder="0772 123456" inputmode="tel"><?php if (!empty($c['wa_optout'])): ?> <span title="The crew replied STOP. They get no stage times until they reply START." style="color:#c62828;font-size:12px;font-weight:bold">replied STOP</span><?php endif; ?></td>
           <td class="hide-sm"><?php if ($l): ?><span class="pill <?= strpos($l['status'], 'fail') !== false ? 'p-failed' : 'p-sent' ?>"><?= h($l['status']) ?></span> <span class="muted"><?= h(date('j M H:i', strtotime($l['created_at']))) ?></span><?php endif; ?></td>
           <td><?php if (trim((string)$c['whatsapp']) !== '' && rh_wa_configured()): ?><button class="sm" name="test" value="<?= (int)$c['id'] ?>" formnovalidate>Test</button><?php endif; ?> <?php if (trim((string)$c['whatsapp']) !== '' && rh_sms_configured()): ?><button class="sm" name="test_sms" value="<?= (int)$c['id'] ?>" formnovalidate>SMS</button><?php endif; ?></td>
         </tr>

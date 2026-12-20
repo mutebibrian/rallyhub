@@ -22,6 +22,8 @@ function rh_wa_schema(PDO $pdo): void {
     try {
         $cols = $pdo->query("SHOW COLUMNS FROM cars")->fetchAll(PDO::FETCH_COLUMN);
         if (!in_array('whatsapp', $cols, true)) $pdo->exec("ALTER TABLE cars ADD COLUMN whatsapp VARCHAR(20) NULL");
+        // the crew replied STOP: no more stage-time messages (WhatsApp or SMS) until they reply START
+        if (!in_array('wa_optout', $cols, true)) $pdo->exec("ALTER TABLE cars ADD COLUMN wa_optout TINYINT(1) NOT NULL DEFAULT 0");
     } catch (Throwable $e) {}
     try {
         $pdo->exec("CREATE TABLE IF NOT EXISTS rhl_wa_log (
@@ -54,15 +56,32 @@ function rh_wa_normalize(string $p): string {
     return (strlen($d) >= 10 && strlen($d) <= 15) ? $d : '';
 }
 
-/** Stage time as on the results: 12:34.56 (or 1:02:34.56). */
+/** Stage time as on the sprint results sheet: 2:43.070 (or 1:02:43.070). */
 function rh_wa_fmt(float $sec): string {
-    $sec = round($sec, 2);
-    $h = (int)($sec / 3600); $m = (int)(fmod($sec, 3600) / 60); $s = round($sec - $h * 3600 - $m * 60, 2);
-    if ($s >= 60) { $s -= 60; $m++; }
-    return $h ? sprintf('%d:%02d:%05.2f', $h, $m, $s) : sprintf('%d:%05.2f', $m, $s);
+    $ms = (int)round($sec * 1000); $h = intdiv($ms, 3600000); $m = intdiv($ms % 3600000, 60000); $s = ($ms % 60000) / 1000;
+    return $h ? sprintf('%d:%02d:%06.3f', $h, $m, $s) : sprintf('%d:%06.3f', $m, $s);
 }
 
-/** Sends the approved template with 4 text values. Returns ['ok'=>bool, 'id'=>?, 'error'=>?]. */
+/** Names and titles typed in capitals read better in a message: "Duncan MUBIRU" -> "Duncan Mubiru",
+ *  "BOXING DAY CHAMPIONS SPRINT 2026" -> "Boxing Day Champions Sprint 2026". Short codes (SS1, NRC, 4WD) stay. */
+function rh_wa_nice(string $s): string {
+    $s = trim(preg_replace('/\s+/', ' ', $s));
+    $keep = ['TBA', 'NRC', 'CRC', 'FMU', 'FIA', 'WRC', 'ARC', 'UGA', 'KEN', 'TZA', 'RWA'];
+    return preg_replace_callback('/\b[A-Z][A-Z\'-]{2,}\b/u', fn($m) => in_array($m[0], $keep, true) ? $m[0] : mb_convert_case(mb_strtolower($m[0]), MB_CASE_TITLE), $s);
+}
+
+/** Plain text reply (only allowed within 24 hours of the person's last message to us). */
+function rh_wa_send_text(string $to, string $text): array {
+    if (!rh_wa_configured()) return ['ok' => false, 'error' => 'WhatsApp is not set up'];
+    $ver = (string)(rh_secret('wa_api_version') ?: 'v21.0');
+    $c = curl_init("https://graph.facebook.com/$ver/" . rawurlencode((string)rh_secret('wa_phone_number_id')) . '/messages');
+    curl_setopt_array($c, [CURLOPT_POST => 1, CURLOPT_RETURNTRANSFER => 1, CURLOPT_TIMEOUT => 15,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . rh_secret('wa_token'), 'Content-Type: application/json'],
+        CURLOPT_POSTFIELDS => json_encode(['messaging_product' => 'whatsapp', 'to' => $to, 'type' => 'text', 'text' => ['body' => $text]])]);
+    $out = json_decode((string)curl_exec($c), true); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE);
+    return $code === 200 && !empty($out['messages'][0]['id']) ? ['ok' => true, 'id' => $out['messages'][0]['id']] : ['ok' => false, 'error' => "HTTP $code: " . ($out['error']['message'] ?? 'no reply')];
+}
+
 function rh_wa_send_template(string $to, array $params): array {
     if (!rh_wa_configured()) return ['ok' => false, 'error' => 'WhatsApp is not set up (wa_token / wa_phone_number_id in config/secrets.php)'];
     if (!preg_match('/^\d{10,15}$/', $to)) return ['ok' => false, 'error' => 'Not a valid phone number: "' . $to . '"'];
@@ -103,11 +122,12 @@ function rh_wa_send_template(string $to, array $params): array {
  */
 function rh_wa_notify_stage_time(PDO $pdo, int $rhlSectionId, string $car, float $elapsed): string {
     rh_wa_schema($pdo);
-    $c = $pdo->prepare("SELECT driver_name, whatsapp FROM cars WHERE car_number = ? AND status = 'active' ORDER BY id LIMIT 1");
+    $c = $pdo->prepare("SELECT driver_name, whatsapp, wa_optout FROM cars WHERE car_number = ? AND status = 'active' ORDER BY id LIMIT 1");
     $c->execute([$car]);
     $cr = $c->fetch(PDO::FETCH_ASSOC);
     $phone = rh_wa_normalize((string)($cr['whatsapp'] ?? ''));
     if ($phone === '') return 'no phone number';
+    if (!empty($cr['wa_optout'])) return 'crew replied STOP';
     // Same time already sent for this car and stage: do not send again (a corrected time is sent)
     $d = $pdo->prepare("SELECT 1 FROM rhl_wa_log WHERE car_number = ? AND section_id = ? AND status IN ('sent','delivered','read','sms sent') AND ABS(elapsed_seconds - ?) < 0.005 LIMIT 1");
     $d->execute([$car, $rhlSectionId, $elapsed]);
@@ -118,7 +138,7 @@ function rh_wa_notify_stage_time(PDO $pdo, int $rhlSectionId, string $car, float
     $sr = $s->fetch(PDO::FETCH_ASSOC) ?: [];
     $stage = trim(($sr['section_code'] ?? '') . ' ' . ($sr['section_name'] ?? '')) ?: 'the stage';
     $stage = preg_replace('/^(\S+)\s+\1\b\s*/i', '$1 ', $stage);   // "SS1 SS1 Name" -> "SS1 Name"
-    $params = [trim((string)($cr['driver_name'] ?? '')) ?: 'Car ' . $car, $stage, trim((string)($sr['event_name'] ?? '')) ?: 'the rally', rh_wa_fmt($elapsed)];
+    $params = [rh_wa_nice((string)($cr['driver_name'] ?? '')) ?: 'Car ' . $car, $stage, rh_wa_nice((string)($sr['event_name'] ?? '')) ?: 'the rally', rh_wa_fmt($elapsed)];
     if (rh_wa_configured()) {
         $r = rh_wa_send_template($phone, $params);
         $pdo->prepare("INSERT INTO rhl_wa_log (car_number, section_id, phone, message, elapsed_seconds, status, wa_message_id, error) VALUES (?,?,?,?,?,?,?,?)")
