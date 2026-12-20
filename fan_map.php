@@ -51,6 +51,33 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
       html: '<div style="min-width:' + w + 'px;height:30px;padding:0 4px;box-sizing:border-box;border-radius:15px;background:' + bg + ';color:' + fg +
             ';border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font:800 12px Inter,system-ui,sans-serif">' + txt + '</div>'});
   }
+  // Direction-of-travel chevrons every ~70 m along a stage route
+  function arrows(pts, layer) {
+    var step = 70, next = 35, R = 6371000, rad = Math.PI / 180, placed = [];
+    for (var i = 1; i < pts.length; i++) {
+      var a = pts[i - 1], b = pts[i];
+      var dx = (b[1] - a[1]) * rad * Math.cos(a[0] * rad) * R, dy = (b[0] - a[0]) * rad * R, d = Math.sqrt(dx * dx + dy * dy);
+      if (!d) continue;
+      var brg = Math.atan2(dx, dy) / rad;
+      while (next <= d) {
+        var f = next / d, la = a[0] + (b[0] - a[0]) * f, lo = a[1] + (b[1] - a[1]) * f;
+        // laps run over the same road: skip a chevron already drawn here in the same direction
+        var dup = placed.some(function (q) {
+          var ex = (lo - q[1]) * rad * Math.cos(la * rad) * R, ey = (la - q[0]) * rad * R, db = Math.abs(((brg - q[2]) + 540) % 360 - 180);
+          return ex * ex + ey * ey < 40 * 40 && db < 45;
+        });
+        next += step;
+        if (dup) continue;
+        placed.push([la, lo, brg]);
+        L.marker([la, lo], {interactive: false, keyboard: false,
+          icon: L.divIcon({className: '', iconSize: [18, 18], iconAnchor: [9, 9],
+            html: '<svg width="18" height="18" viewBox="0 0 14 14" style="transform:rotate(' + brg.toFixed(0) + 'deg);display:block">' +
+                  '<path d="M3 10 L7 4 L11 10" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'})
+        }).addTo(layer);
+      }
+      next -= d;
+    }
+  }
   function start() {
     var base = L.layerGroup().addTo(map), bounds = [];
     D.areas.forEach(function (a) {
@@ -64,6 +91,7 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
     D.routes.forEach(function (r) {
       L.polyline(r.pts, {color: '#fff', weight: 8, opacity: .85}).addTo(base);
       L.polyline(r.pts, {color: '#e10600', weight: 5}).bindTooltip(esc(r.label) + ': closed road, cars racing', {sticky: true}).addTo(base);
+      arrows(r.pts, base);
       bounds = bounds.concat(r.pts);
     });
     // The page's points (viewing points, service, START / FF) drawn with their own symbols

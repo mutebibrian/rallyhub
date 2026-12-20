@@ -3394,7 +3394,11 @@ function switchSpTab(tab) {
           var poly = new google.maps.Polyline({
             path: stage.path, geodesic: true,
             strokeColor: stage.color, strokeOpacity: 0.9,
-            strokeWeight: 5, map: map, zIndex: 5
+            strokeWeight: 5, map: map, zIndex: 5,
+            // Direction of travel: white chevrons every 70 px (lanes overlap on a circuit)
+            icons: [{ icon: { path: google.maps.SymbolPath.FORWARD_OPEN_ARROW, scale: 2.2,
+                              strokeColor: '#ffffff', strokeOpacity: 1, strokeWeight: 2.2 },
+                      offset: '35px', repeat: '70px' }]
           });
           _kmlPoly.push(poly);
           stage.path.forEach(function(pt){ bounds.extend(pt); });
