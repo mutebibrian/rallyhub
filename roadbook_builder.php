@@ -5,6 +5,8 @@ require_once __DIR__ . '/rh_guard.php'; rh_require_staff([], ($_SERVER['REQUEST_
  * Full Rally Navigator-style roadbook builder
  */
 require_once 'config/database.php';
+require_once __DIR__ . '/roadbook_lib.php';
+rb_schema($pdo);
 
 // Ensure extra columns exist
 foreach ([
@@ -14,6 +16,23 @@ foreach ([
     "ALTER TABLE roadbook_entries ADD COLUMN hazard_icons TEXT NULL",
 ] as $sql) {
     try { $pdo->exec($sql); } catch (PDOException $e) {}
+}
+
+// Save road book header (DAY, title, From/To TC, distances, time allowed)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action']??'') === 'save_meta') {
+    header('Content-Type: application/json');
+    $sid = intval($_POST['section_id'] ?? 0);
+    if (!$sid) { echo json_encode(['success'=>false,'error'=>'No section']); exit; }
+    $txt = fn($k, $n = 120) => mb_substr(trim((string)($_POST[$k] ?? '')), 0, $n);
+    $num = fn($k) => (isset($_POST[$k]) && is_numeric($_POST[$k])) ? round((float)$_POST[$k], 3) : null;
+    $col = preg_match('/^#[0-9a-f]{6}$/i', $_POST['title_color'] ?? '') ? $_POST['title_color'] : '#00B050';
+    $paper = ($_POST['paper'] ?? '') === 'A4' ? 'A4' : 'Letter';
+    try {
+        $pdo->prepare("REPLACE INTO roadbook_meta (section_id,day_label,title,from_tc,to_tc,total_km,time_allowed,comp_name,comp_km,title_color,paper,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,NOW())")
+            ->execute([$sid, $txt('day_label', 30), $txt('title'), $txt('from_tc'), $txt('to_tc'), $num('total_km'), $txt('time_allowed', 10), $txt('comp_name', 60), $num('comp_km'), $col, $paper]);
+        echo json_encode(['success'=>true]);
+    } catch (PDOException $e) { echo json_encode(['success'=>false,'error'=>$e->getMessage()]); }
+    exit;
 }
 
 // Save waypoints
@@ -57,8 +76,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action']??'') === 'save') 
         
         $num = 1;
         foreach ($wps as $w) {
-            $pdo->prepare("INSERT INTO roadbook_entries (section_id,entry_number,cumulative_distance,partial_distance,tulip_type,instruction,note,cap_heading,gps_lat,gps_lng,hazard_icons,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,NOW())")
-                ->execute([$sid,$num,round(floatval($w['dist_total']),3),round(floatval($w['dist_partial']),3),$w['tulip']??'straight',$w['instruction']??'',$w['notes']??'',$w['cap']??null,$w['lat']??null,$w['lng']??null,json_encode($w['icons']??[])]);
+            $t = is_array($w['t'] ?? null) ? $w['t'] : rb_legacy_tulip($w['tulip'] ?? 'straight');
+            $t = rb_tulip_model(['tulip_json' => json_encode($t)]);
+            $pdo->prepare("INSERT INTO roadbook_entries (section_id,entry_number,cumulative_distance,partial_distance,tulip_type,tulip_json,instruction,note,cap_heading,gps_lat,gps_lng,hazard_icons,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NOW())")
+                ->execute([$sid,$num,round(floatval($w['dist_total']),3),round(floatval($w['dist_partial']),3),rb_tulip_name($t),json_encode($t),$w['instruction']??'',$w['notes']??'',$w['cap']??null,$w['lat']??null,$w['lng']??null,json_encode($w['icons']??[])]);
             $num++;
         }
         echo json_encode(['success'=>true,'count'=>count($wps)]);
@@ -82,6 +103,12 @@ if ($sectionId) {
         $s = $pdo->prepare("SELECT * FROM roadbook_entries WHERE section_id=? ORDER BY entry_number");
         $s->execute([$sectionId]); $existing = $s->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {}
+}
+$rbMeta = null;
+if ($section) {
+    $ev = '';
+    foreach ($events as $e) if ((int)$e['id'] === $eventId) $ev = $e['event_name'];
+    $rbMeta = rb_meta($pdo, $section + ['event_name' => $ev]);
 }
 $MAPBOX = 'pk.eyJ1Ijoid2FuZ2licmlhbiIsImEiOiJjbXVoMzR1bzIwbXd5MnpwZjEyeXY2MXAxIn0.TOkvSusn9yfQ6aImJxkn2Q';
 ?>
@@ -127,7 +154,7 @@ body{background:var(--bg);color:var(--text);font-family:Barlow,sans-serif;height
 .slbl{font-family:"Barlow Condensed",sans-serif;font-weight:700;text-transform:uppercase;font-size:0.68rem;color:var(--mist);margin-bottom:3px;display:block;}
 .ssel{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:6px;font-family:Barlow,sans-serif;font-size:0.8rem;width:100%;outline:none;}
 .wp-list{flex:1;overflow-y:auto;padding:8px;}
-.wp-item{background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:8px 10px;margin-bottom:6px;display:grid;grid-template-columns:28px 40px 50px 1fr auto;gap:7px;align-items:center;cursor:pointer;transition:all 0.12s;}
+.wp-item{background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:8px 10px;margin-bottom:6px;display:grid;grid-template-columns:24px 56px 46px 1fr auto;gap:7px;align-items:center;cursor:pointer;transition:all 0.12s;}
 .wp-item:hover{border-color:var(--amber);}
 .wp-item.sel{border-color:var(--amber);background:var(--amber-lt);}
 .wp-item.wp-start{border-left:3px solid var(--green);}
@@ -147,6 +174,33 @@ body{background:var(--bg);color:var(--text);font-family:Barlow,sans-serif;height
 .edit-panel.show{display:block;}
 .edit-title{font-family:"Barlow Condensed",sans-serif;font-weight:800;text-transform:uppercase;font-size:0.85rem;color:var(--amber);margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;}
 .tulip-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:10px;}
+.tul-ed{display:flex;gap:8px;margin-bottom:6px;}
+.tul-canvas{flex:0 0 166px;height:120px;border-radius:4px;overflow:hidden;cursor:crosshair;box-shadow:0 0 0 1px var(--border);}
+.tul-canvas svg{display:block;width:166px;height:120px;}
+.tul-tools{flex:1;display:flex;flex-direction:column;gap:5px;min-width:0;}
+.tul-seg{display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;}
+.tul-seg button{flex:1;border:none;background:var(--surface);padding:5px 2px;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:0.68rem;text-transform:uppercase;cursor:pointer;color:var(--mist);}
+.tul-seg button.on{background:var(--amber);color:#fff;}
+.tul-hint{font-size:0.66rem;color:var(--mist);line-height:1.25;}
+.tul-chk{font-size:0.72rem;display:flex;align-items:center;gap:5px;cursor:pointer;}
+.tul-clear{border:1px solid var(--border);background:none;border-radius:5px;padding:4px;font-size:0.66rem;cursor:pointer;color:var(--mist);}
+.tul-presets{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-bottom:10px;}
+.tul-presets button{border:1.5px solid var(--border);border-radius:4px;padding:0;background:#fff;cursor:pointer;overflow:hidden;}
+.tul-presets button:hover{border-color:var(--amber);}
+.tul-presets svg{display:block;width:100%;height:auto;}
+.wi-tul svg{display:block;width:56px;height:40px;border-radius:2px;}
+.meta-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px;}
+.meta-modal.show{display:flex;}
+.meta-box{background:#fff;border-radius:10px;padding:16px;width:min(520px,100%);max-height:92vh;overflow:auto;}
+.meta-box h4{display:flex;justify-content:space-between;align-items:center;margin:0 0 4px;font-family:"Barlow Condensed",sans-serif;text-transform:uppercase;}
+.meta-box h4 button{background:none;border:none;cursor:pointer;color:var(--mist);}
+.meta-note{font-size:0.75rem;color:var(--mist);margin:0 0 10px;}
+.meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.meta-grid label{display:flex;flex-direction:column;gap:3px;font-size:0.68rem;font-weight:700;text-transform:uppercase;color:var(--mist);font-family:"Barlow Condensed",sans-serif;}
+.meta-grid label.wide{grid-column:1/-1;}
+.meta-grid input,.meta-grid select{padding:7px;border:1px solid var(--border);border-radius:6px;font-size:0.85rem;font-family:Barlow,sans-serif;color:#000;}
+.meta-grid input[type=color]{padding:2px;height:34px;}
+.meta-save{margin-top:12px;width:100%;background:var(--amber);color:#fff;border:none;padding:10px;border-radius:7px;font-family:"Barlow Condensed",sans-serif;font-weight:800;text-transform:uppercase;cursor:pointer;}
 .t-btn{background:var(--surface);border:1.5px solid var(--border);border-radius:6px;padding:5px 2px;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;transition:all 0.12s;font-size:0.95rem;}
 .t-btn:hover,.t-btn.sel{border-color:var(--amber);background:var(--amber-lt);}
 .t-btn span{font-family:"Barlow Condensed",sans-serif;font-weight:700;text-transform:uppercase;font-size:0.5rem;color:var(--mist);text-align:center;}
@@ -306,8 +360,26 @@ body{background:var(--bg);color:var(--text);font-family:Barlow,sans-serif;height
                 </div>
             </div>
 
-            <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;text-transform:uppercase;font-size:0.7rem;color:var(--mist);margin-bottom:5px;">Tulip Type</div>
-            <div class="tulip-grid" id="tulipGrid"></div>
+            <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;text-transform:uppercase;font-size:0.7rem;color:var(--mist);margin-bottom:5px;">Tulip diagram</div>
+            <div class="tul-ed">
+                <div id="tulCanvas" class="tul-canvas" title="Click to place"></div>
+                <div class="tul-tools">
+                    <div class="tul-seg" id="tulTool">
+                        <button data-tool="exit" class="on">Exit road</button>
+                        <button data-tool="road">Side road</button>
+                        <button data-tool="mark">Mark</button>
+                    </div>
+                    <div class="tul-hint" id="tulHint">Click where the route leaves the junction.</div>
+                    <label class="tul-chk"><input type="checkbox" id="tulIsland"> Island / roundabout</label>
+                    <select id="tulKind" class="edit-note" style="padding:5px;margin:0;">
+                        <option value="normal">Normal box</option>
+                        <option value="ff">Flying finish (FF)</option>
+                        <option value="stop">STOP control</option>
+                    </select>
+                    <button class="tul-clear" onclick="tulClear()">Clear side roads &amp; marks</button>
+                </div>
+            </div>
+            <div class="tul-presets" id="tulPresets"></div>
 
             <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;text-transform:uppercase;font-size:0.7rem;color:var(--mist);margin-bottom:2px;"><i class="fas fa-icons" style="color:var(--amber);margin-right:5px;"></i>Roadbook Icons</div>
             <div class="icon-tabs" id="iconTabs"></div>
@@ -322,6 +394,7 @@ body{background:var(--bg);color:var(--text);font-family:Barlow,sans-serif;height
         </div>
 
         <div class="bottom-bar">
+            <button class="btn-gpx" onclick="openMeta()" title="Road book header"><i class="fas fa-heading"></i> Header</button>
             <a class="btn-pdf" href="roadbook_pdf.php?section_id=<?=$sectionId?>" target="_blank"><i class="fas fa-file-pdf"></i> PDF</a>
             <a class="btn-gpx" href="roadbook_export_gpx.php?section_id=<?=$sectionId?>" target="_blank"><i class="fas fa-download"></i> GPX</a>
             <button class="btn-save" onclick="saveAll()"><i class="fas fa-save"></i> Save Roadbook</button>
@@ -329,6 +402,27 @@ body{background:var(--bg);color:var(--text);font-family:Barlow,sans-serif;height
     </div>
 </div>
 
+<div class="meta-modal" id="metaModal" onclick="if(event.target===this)closeMeta()">
+  <form class="meta-box" id="metaForm" onsubmit="saveMeta(event)">
+    <h4>Road book header <button type="button" onclick="closeMeta()"><i class="fas fa-times"></i></button></h4>
+    <p class="meta-note">Printed at the top of every page, as in the FMU road book.</p>
+    <div class="meta-grid">
+      <label>Day<input name="day_label" value="<?=htmlspecialchars($rbMeta['day_label']??'')?>" placeholder="DAY 1"></label>
+      <label>Title colour<input name="title_color" type="color" value="<?=htmlspecialchars($rbMeta['title_color']??'#00B050')?>"></label>
+      <label class="wide">Title<input name="title" value="<?=htmlspecialchars($rbMeta['title']??'')?>" placeholder="FMU SPRINT 4 2026"></label>
+      <label class="wide">From TC<input name="from_tc" value="<?=htmlspecialchars($rbMeta['from_tc']??'')?>" placeholder="START- LANE -A"></label>
+      <label class="wide">To TC<input name="to_tc" value="<?=htmlspecialchars($rbMeta['to_tc']??'')?>" placeholder="FF - LANE -A"></label>
+      <label>Distance (km)<input name="total_km" type="number" step="0.01" value="<?=htmlspecialchars((string)($rbMeta['total_km']??''))?>" placeholder="to the STOP"></label>
+      <label>Time allowed (hr:min)<input name="time_allowed" value="<?=htmlspecialchars($rbMeta['time_allowed']??'')?>" placeholder="00:05"></label>
+      <label>Comp section name<input name="comp_name" value="<?=htmlspecialchars($rbMeta['comp_name']??'')?>" placeholder="LANE A"></label>
+      <label>Comp distance (km)<input name="comp_km" type="number" step="0.01" value="<?=htmlspecialchars((string)($rbMeta['comp_km']??''))?>" placeholder="start to FF"></label>
+      <label>Paper<select name="paper"><option<?=($rbMeta['paper']??'')!=='A4'?' selected':''?>>Letter</option><option<?=($rbMeta['paper']??'')==='A4'?' selected':''?>>A4</option></select></label>
+    </div>
+    <button type="submit" class="meta-save"><i class="fas fa-check"></i> Save header</button>
+  </form>
+</div>
+
+<script src="roadbook_tulip.js?v=1"></script>
 <script>
 mapboxgl.accessToken = '<?=$MAPBOX?>';
 
@@ -341,6 +435,7 @@ let waypoints = <?=json_encode(array_map(fn($e)=>[
     'dist_total'=> floatval($e['cumulative_distance']),
     'dist_partial'=> floatval($e['partial_distance']),
     'tulip'     => $e['tulip_type']??'straight',
+    't'         => rb_tulip_model($e),
     'instruction'=> $e['instruction']??'',
     'notes'     => $e['note']??'',
     'cap'       => $e['cap_heading']??null,
@@ -511,15 +606,62 @@ const NOTE_CODES = [
 
 const ICON_BASE = 'roadbook_icons/';
 
-// Build tulip grid
-const tg = document.getElementById('tulipGrid');
-TULIPS.forEach(t=>{
-    const b=document.createElement('button');
-    b.className='t-btn'; b.dataset.id=t.id;
-    b.innerHTML=`<span style="font-size:1rem;">${t.e}</span><span>${t.l}</span>`;
-    b.onclick=()=>{document.querySelectorAll('.t-btn').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');};
-    tg.appendChild(b);
+// ── TULIP EDITOR (free angles, same drawing as the PDF) ──
+const TW = 166, TH = 120;
+function tOf(w) { if (!w.t) w.t = RB.legacy(w.tulip); return w.t; }
+let edT = null, edTool = 'exit';
+const TUL_HINT = {exit:'Click where the route leaves the junction.', road:'Click to add a side road; click on one to remove it.', mark:'Click beside the road to add a white mark (house, tree, rock); click again to remove.'};
+const TUL_PRESETS = [
+    ['Straight',{exit:0}],['Keep L',{exit:-20,roads:[25]}],['Keep R',{exit:20,roads:[-25]}],
+    ['Left',{exit:-90}],['Right',{exit:90}],['T left',{exit:-90,roads:[90]}],['T right',{exit:90,roads:[-90]}],
+    ['Cross',{exit:0,roads:[-90,90]}],['Easy L',{exit:-45}],['Easy R',{exit:45}],['Hairpin L',{exit:-165}],['Hairpin R',{exit:165}],
+];
+function tulDraw() {
+    if (!edT) return;
+    const w = waypoints[selectedIdx];
+    document.getElementById('tulCanvas').innerHTML = RB.svg(edT, selectedIdx + 1, edT.kind === 'ff' ? 0 : null, TW, TH);
+    document.getElementById('tulIsland').checked = !!edT.island;
+    document.getElementById('tulKind').value = edT.kind;
+}
+document.getElementById('tulCanvas').addEventListener('click', e => {
+    if (!edT) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const a = Math.round(RB.angleAt(edT, (e.clientX - r.left) * TW / r.width, (e.clientY - r.top) * TH / r.height, TW, TH));
+    const near = (list) => list.findIndex(x => Math.abs(((x - a + 540) % 360) - 180) < 14);
+    if (edTool === 'exit') edT.exit = Math.abs(a) < 5 ? 0 : a;
+    else { const k = edTool === 'road' ? 'roads' : 'marks', i = near(edT[k]); if (i >= 0) edT[k].splice(i, 1); else if (edT[k].length < 8) edT[k].push(a); }
+    tulDraw();
 });
+document.querySelectorAll('#tulTool button').forEach(b => b.onclick = () => {
+    edTool = b.dataset.tool;
+    document.querySelectorAll('#tulTool button').forEach(x => x.classList.toggle('on', x === b));
+    document.getElementById('tulHint').textContent = TUL_HINT[edTool];
+});
+document.getElementById('tulIsland').onchange = e => { if (edT) { edT.island = e.target.checked; tulDraw(); } };
+document.getElementById('tulKind').onchange = e => { if (edT) { edT.kind = e.target.value; tulDraw(); } };
+function tulClear() { if (edT) { edT.roads = []; edT.marks = []; tulDraw(); } }
+(function () {
+    const box = document.getElementById('tulPresets');
+    TUL_PRESETS.forEach(([label, m]) => {
+        const b = document.createElement('button'); b.type = 'button'; b.title = label;
+        b.innerHTML = RB.svg(RB.norm(m), null, null, TW, TH);
+        b.onclick = () => { if (!edT) return; const k = edT.kind; edT = RB.norm(m); edT.kind = k; tulDraw(); };
+        box.appendChild(b);
+    });
+})();
+
+// ── ROAD BOOK HEADER ──
+function openMeta() { if (!SID) return showToast('Choose a stage first'); document.getElementById('metaModal').classList.add('show'); }
+function closeMeta() { document.getElementById('metaModal').classList.remove('show'); }
+async function saveMeta(ev) {
+    ev.preventDefault();
+    const fd = new FormData(document.getElementById('metaForm'));
+    fd.append('action', 'save_meta'); fd.append('section_id', SID);
+    try {
+        const r = await (await fetch(location.pathname, {method:'POST', body:fd})).json();
+        if (r.success) { closeMeta(); showToast('✓ Header saved'); } else showToast('Error: ' + (r.error || 'not saved'));
+    } catch (e) { showToast('Network error'); }
+}
 
 // Build icon tabs + panes
 let activeCat = 'signs';
@@ -656,6 +798,7 @@ function addWaypoint(lat, lng) {
             const prevIdx = waypoints.map(w=>w.lat).lastIndexOf(prev.lat);
             if (prevIdx >= 0) {
                 waypoints[prevIdx].tulip = tulip;
+                waypoints[prevIdx].t = Object.assign(tOf(waypoints[prevIdx]), {exit: Math.abs(angle) < 5 ? 0 : Math.round(angle)});
                 waypoints[prevIdx].cap = brng(prev.lat, prev.lng, lat, lng);
             }
         }
@@ -666,7 +809,7 @@ function addWaypoint(lat, lng) {
     waypoints.push({
         lat, lng,
         dist_total: distTotal, dist_partial: distPartial,
-        tulip: newTulip, instruction: '', notes: '', cap: null, icons: [],
+        tulip: newTulip, t: RB.norm({exit:0}), instruction: '', notes: '', cap: null, icons: [],
     });
     redrawMarkers(); renderList();
 }
@@ -718,7 +861,8 @@ function openEdit(i) {
     document.getElementById('editPanel').classList.add('show');
     document.getElementById('editTitle').textContent = `Waypoint ${i+1} — ${(w.dist_total||0).toFixed(2)} km`;
 
-    document.querySelectorAll('.t-btn').forEach(b => b.classList.toggle('sel', b.dataset.id === w.tulip));
+    edT = RB.norm(JSON.parse(JSON.stringify(tOf(w))));
+    tulDraw();
 
     // Clear all icon selections
     document.querySelectorAll('.icon-cell.on, .note-btn.on').forEach(el => el.classList.remove('on'));
@@ -744,7 +888,7 @@ function openEdit(i) {
 }
 
 function closeEdit() {
-    selectedIdx = null;
+    selectedIdx = null; edT = null;
     document.getElementById('editPanel').classList.remove('show');
     document.querySelectorAll('.wp-item').forEach(el => el.classList.remove('sel'));
 }
@@ -752,8 +896,7 @@ function closeEdit() {
 function applyEdit() {
     if (selectedIdx === null) return;
     const w = waypoints[selectedIdx];
-    const selTulip = document.querySelector('.t-btn.sel');
-    if (selTulip) w.tulip = selTulip.dataset.id;
+    if (edT) { w.t = RB.norm(edT); w.tulip = RB.name(w.t); }
     w.notes = document.getElementById('editNote').value;
     w.instruction = document.getElementById('editInstruction').value.trim();
 
@@ -805,7 +948,7 @@ function renderList() {
 
         html += '<div class="wp-item ' + cat + '" data-idx="' + i + '">' +
             '<div class="wi-num">' + (i + 1) + '</div>' +
-            '<div class="wi-icon">' + (EM[w.tulip] || '&#9679;') + '</div>' +
+            '<div class="wi-icon wi-tul">' + RB.svg(tOf(w), null, null, TW, TH) + '</div>' +
             '<div class="wi-km">' + (w.dist_total || 0).toFixed(2) +
                 '<br><span style="font-size:0.6rem;color:var(--mist);">+' + (w.dist_partial || 0).toFixed(2) + '</span></div>' +
             '<div>' +
@@ -1102,6 +1245,7 @@ function autoDetectTurns(coords) {
             dist_total: d.dist_total,
             dist_partial: Math.round(distPartial * 1000) / 1000,
             tulip,
+            t: RB.norm({exit: (i === 0 || d.isStraight) ? 0 : Math.round(d.angle)}),
             instruction: '',
             notes: '',
             cap: d.cap,
