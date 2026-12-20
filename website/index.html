@@ -291,7 +291,7 @@ section{padding-block:7rem}
 .pkg-divider{height:1px;background:var(--border);margin-bottom:1.4rem}
 .pkg-features{list-style:none;display:flex;flex-direction:column;gap:.6rem}
 .pkg-features li{display:flex;align-items:flex-start;gap:.6rem;font-size:.88rem;color:var(--fg2)}
-.pkg-features li::before{content:'✓';flex-shrink:0;color:var(--red);font-weight:700;width:16px}
+.pkg-features li::before{content:'';flex-shrink:0;width:16px;height:16px;margin-top:.15em;background:var(--red);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat}
 .pkg-features li.muted::before{content:'—';color:var(--fg3)}
 .pkg-features li.muted{color:var(--fg3)}
 .pkg-cta{display:block;text-align:center;margin-top:1.6rem;padding:.7rem;border-radius:8px;font-family:var(--font-ui);font-size:.9rem;font-weight:600;text-decoration:none;transition:all .15s}
@@ -354,6 +354,13 @@ footer{background:var(--bg);border-top:1px solid var(--border);padding-block:3re
   .footer-inner{grid-template-columns:1fr;gap:2rem}
   section{padding-block:4.5rem}
 }
+
+/* icons (inline SVG, replacing emojis) */
+.ico{width:1em;height:1em;display:inline-block;vertical-align:-.125em;flex-shrink:0}
+.svc-icon .ico{width:26px;height:26px}
+.safety-icon{color:var(--red)} .safety-icon .ico{width:34px;height:34px}
+.fia-ico{color:var(--red)} .fia-ico .ico{width:17px;height:17px}
+.status-strip b .ico{width:.95em;height:.95em;stroke-width:3}
 </style>
 <style>
 
@@ -680,6 +687,7 @@ img{max-width:100%}
 <script type="application/ld+json" id="ld-boxing-day-2026">{"@context": "https://schema.org", "@type": "SportsEvent", "name": "Boxing Day Champions Sprint 2026", "description": "The traditional season-ending sprint on the Ugandan motorsport calendar: Round 4, Saturday 26 December 2026 at Festino City, Mukono. Organised under the Federation of Motorsport Clubs of Uganda (FMU), with live timing and results by Rally Hub.", "sport": "Motorsport (rally sprint)", "startDate": "2026-12-26T11:00:00+03:00", "endDate": "2026-12-26T18:00:00+03:00", "eventStatus": "https://schema.org/EventScheduled", "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode", "image": ["https://rally-hub.app/assets/img/boxing-day-champions-sprint-2026.webp", "https://tracking.rally-hub.app/fan_app/boxing-day-2026-share.jpg"], "url": "https://fan.rally-hub.app/", "isAccessibleForFree": true, "location": {"@type": "Place", "name": "Festino City, Mukono", "address": {"@type": "PostalAddress", "addressLocality": "Mukono", "addressCountry": "UG"}}, "organizer": {"@type": "SportsOrganization", "name": "Federation of Motorsport Clubs of Uganda", "alternateName": "FMU"}, "sponsor": {"@type": "Organization", "name": "Rally Hub", "url": "https://rally-hub.app/"}}</script>
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol><symbol id="i-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4"/><path d="m12 14 3-3"/><circle cx="12" cy="14" r="8"/></symbol><symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-barrier" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="8" rx="1"/><path d="M17 14v7"/><path d="M7 14v7"/><path d="M17 3v3"/><path d="M7 3v3"/><path d="M10 14 2.3 6.3"/><path d="m14 6 7.7 7.7"/><path d="m8 6 8 8"/></symbol><symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol><symbol id="i-dish" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a7.31 7.31 0 0 0 10 10Z"/><path d="m9 15 3-3"/><path d="M17 13a6 6 0 0 0-6-6"/><path d="M21 13A10 10 0 0 0 11 3"/></symbol><symbol id="i-buoy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/><circle cx="12" cy="12" r="4"/></symbol><symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol><symbol id="i-siren" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18v-6a5 5 0 1 1 10 0v6"/><path d="M5 21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z"/><path d="M21 12h1"/><path d="M18.5 4.5 18 5"/><path d="M2 12h1"/><path d="M12 2v1"/><path d="m4.93 4.93.7.7"/><path d="M12 12v6"/></symbol><symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16h.01"/><path d="M12 8v4"/><path d="M15.31 2a2 2 0 0 1 1.42.59l4.68 4.68A2 2 0 0 1 22 8.69v6.62a2 2 0 0 1-.59 1.42l-4.68 4.68a2 2 0 0 1-1.42.59H8.69a2 2 0 0 1-1.42-.59l-4.68-4.68A2 2 0 0 1 2 15.31V8.69a2 2 0 0 1 .59-1.42l4.68-4.68A2 2 0 0 1 8.69 2z"/></symbol><symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol><symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.11 5.55a2 2 0 0 0 1.79 0l3.66-1.83A1 1 0 0 1 21 4.62v12.76a1 1 0 0 1-.55.9l-4.56 2.27a2 2 0 0 1-1.78 0l-4.22-2.1a2 2 0 0 0-1.78 0l-3.66 1.83A1 1 0 0 1 3 19.38V6.62a1 1 0 0 1 .55-.9l4.56-2.27a2 2 0 0 1 1.78 0z"/><path d="M15 5.76v15"/><path d="M9 3.24v15"/></symbol><symbol id="i-signal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h.01"/><path d="M7 20v-4"/><path d="M12 20v-8"/><path d="M17 20V8"/><path d="M22 4v16"/></symbol><symbol id="i-gauge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol><symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M10 15V9"/><path d="M14 15V9"/></symbol><symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol><symbol id="i-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></symbol><symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol></svg>
 <a class="skip" href="#main">Skip to content</a>
 
 <!-- NAV -->
@@ -824,12 +832,12 @@ img{max-width:100%}
     <h2 class="section-title">Manage the whole rally.<br>From one control centre.</h2>
     <p class="section-sub">Rally Hub connects organisers, Rally Control, marshals, competitors and spectators in one workflow. Plan the event, run every stage and publish information as the rally unfolds.</p>
     <div class="services-grid">
-      <div class="svc-card"><div class="svc-icon i-red" aria-hidden="true">🏁</div><h3 class="svc-name">Stage Start Control</h3><p class="svc-desc">Start marshals record each car's real start time. Cars without a captured start follow the first car, in check-in order, at the start interval.</p><ul class="feat-list"><li>Real start times from the start app</li><li>Start order follows the TC check-in</li><li>Late and false starts flagged</li></ul></div>
-      <div class="svc-card"><div class="svc-icon i-green" aria-hidden="true">⏱</div><h3 class="svc-name">Time Control Management</h3><p class="svc-desc">Load the itinerary once. Marshals record arrivals at every Time Control, and each car's due time follows its own real times.</p><ul class="feat-list"><li>Itinerary with targets for every TC</li><li>Marshal app or time-card entry</li><li>Late, early and maximum lateness worked out automatically</li></ul></div>
-      <div class="svc-card"><div class="svc-icon i-blue" aria-hidden="true">📖</div><h3 class="svc-name">Digital Road Book</h3><p class="svc-desc">Build the road book from recorded routes, stages, controls and waypoints, then export it for crews and officials.</p><ul class="feat-list"><li>Stage and route information</li><li>Time Control and waypoint details</li><li>PDF and GPX output</li></ul></div>
-      <div class="svc-card"><div class="svc-icon i-amber" aria-hidden="true">🚧</div><h3 class="svc-name">Blocked Stage Management</h3><p class="svc-desc">Keep officials informed when a stage is blocked, delayed, suspended or reopened, and give crews a fair notional time.</p><ul class="feat-list"><li>Update stage status centrally</li><li>Time compensation for blocked cars</li><li>Every change recorded</li></ul></div>
-      <div class="svc-card"><div class="svc-icon i-purple" aria-hidden="true">📲</div><h3 class="svc-name">Instant Driver Times</h3><p class="svc-desc">Crews see their stage times and rally updates in the Rally Hub driver app the moment a marshal records them.</p><ul class="feat-list"><li>Times delivered to the driver app</li><li>Stage-by-stage time visibility</li><li>Push alerts for red flags</li></ul></div>
-      <div class="svc-card"><div class="svc-icon i-cyan" aria-hidden="true">🖥️</div><h3 class="svc-name">Central Rally Control</h3><p class="svc-desc">A control-room dashboard with stage tabs, stage cards, the live map and the crew panel, in light or dark theme.</p><ul class="feat-list"><li>Every car's state at a glance</li><li>Server and local clocks</li><li>Red flag one click away</li></ul></div>
+      <div class="svc-card"><div class="svc-icon i-red" aria-hidden="true"><svg class="ico"><use href="#i-flag"/></svg></div><h3 class="svc-name">Stage Start Control</h3><p class="svc-desc">Start marshals record each car's real start time. Cars without a captured start follow the first car, in check-in order, at the start interval.</p><ul class="feat-list"><li>Real start times from the start app</li><li>Start order follows the TC check-in</li><li>Late and false starts flagged</li></ul></div>
+      <div class="svc-card"><div class="svc-icon i-green" aria-hidden="true"><svg class="ico"><use href="#i-timer"/></svg></div><h3 class="svc-name">Time Control Management</h3><p class="svc-desc">Load the itinerary once. Marshals record arrivals at every Time Control, and each car's due time follows its own real times.</p><ul class="feat-list"><li>Itinerary with targets for every TC</li><li>Marshal app or time-card entry</li><li>Late, early and maximum lateness worked out automatically</li></ul></div>
+      <div class="svc-card"><div class="svc-icon i-blue" aria-hidden="true"><svg class="ico"><use href="#i-book"/></svg></div><h3 class="svc-name">Digital Road Book</h3><p class="svc-desc">Build the road book from recorded routes, stages, controls and waypoints, then export it for crews and officials.</p><ul class="feat-list"><li>Stage and route information</li><li>Time Control and waypoint details</li><li>PDF and GPX output</li></ul></div>
+      <div class="svc-card"><div class="svc-icon i-amber" aria-hidden="true"><svg class="ico"><use href="#i-barrier"/></svg></div><h3 class="svc-name">Blocked Stage Management</h3><p class="svc-desc">Keep officials informed when a stage is blocked, delayed, suspended or reopened, and give crews a fair notional time.</p><ul class="feat-list"><li>Update stage status centrally</li><li>Time compensation for blocked cars</li><li>Every change recorded</li></ul></div>
+      <div class="svc-card"><div class="svc-icon i-purple" aria-hidden="true"><svg class="ico"><use href="#i-phone"/></svg></div><h3 class="svc-name">Instant Driver Times</h3><p class="svc-desc">Crews see their stage times and rally updates in the Rally Hub driver app the moment a marshal records them.</p><ul class="feat-list"><li>Times delivered to the driver app</li><li>Stage-by-stage time visibility</li><li>Push alerts for red flags</li></ul></div>
+      <div class="svc-card"><div class="svc-icon i-cyan" aria-hidden="true"><svg class="ico"><use href="#i-monitor"/></svg></div><h3 class="svc-name">Central Rally Control</h3><p class="svc-desc">A control-room dashboard with stage tabs, stage cards, the live map and the crew panel, in light or dark theme.</p><ul class="feat-list"><li>Every car's state at a glance</li><li>Server and local clocks</li><li>Red flag one click away</li></ul></div>
     </div>
   </div>
 </section>
@@ -871,7 +879,7 @@ img{max-width:100%}
         <div class="btn-spec"><div class="btn-dot" style="background:#EF6C00"></div><div><div class="btn-spec-label">Danger</div><div class="btn-spec-desc">Warns of a hazard ahead on the stage</div></div></div>
         <div class="btn-spec"><div class="btn-dot" style="background:#1F2328"></div><div><div class="btn-spec-label">Driver panel</div><div class="btn-spec-desc">Big buttons built to be pressed with gloves on, live GPS status, red-flag alerts and stage times</div></div></div>
       </div>
-      <div class="status-strip"><span><b>✓</b> iOS</span><span><b>✓</b> Android</span><span><b>✓</b> Live GPS tracking</span><span><b>✓</b> Red flag alerts</span><span><b>✓</b> Stage times</span></div>
+      <div class="status-strip"><span><b><svg class="ico"><use href="#i-check"/></svg></b> iOS</span><span><b><svg class="ico"><use href="#i-check"/></svg></b> Android</span><span><b><svg class="ico"><use href="#i-check"/></svg></b> Live GPS tracking</span><span><b><svg class="ico"><use href="#i-check"/></svg></b> Red flag alerts</span><span><b><svg class="ico"><use href="#i-check"/></svg></b> Stage times</span></div>
     </div>
   </div>
 </section>
@@ -884,7 +892,7 @@ img{max-width:100%}
     <p class="section-sub">Every system Rally Hub deploys is built, owned and operated by our technical crew. You get experienced on-site staff and tested systems, not a kit you have to figure out yourself.</p>
     <div class="services-grid">
       <div class="svc-card">
-        <div class="svc-icon i-blue" aria-hidden="true">📱</div>
+        <div class="svc-icon i-blue" aria-hidden="true"><svg class="ico"><use href="#i-phone"/></svg></div>
         <h3 class="svc-name">Pre-Event Recce</h3>
         <p class="svc-desc">Our crew drives every stage with Rally Hub Recorder, capturing GPS routes, exporting KML files and generating the event road book.</p>
         <ul class="feat-list">
@@ -895,7 +903,7 @@ img{max-width:100%}
         </ul>
       </div>
       <div class="svc-card">
-        <div class="svc-icon i-green" aria-hidden="true">⏱</div>
+        <div class="svc-icon i-green" aria-hidden="true"><svg class="ico"><use href="#i-timer"/></svg></div>
         <h3 class="svc-name">Marshal Timing</h3>
         <p class="svc-desc">We equip and brief your marshals with Rally Hub Live, using network-synchronised time so phone clocks don't drift at the start, finish or Time Control.</p>
         <ul class="feat-list">
@@ -906,7 +914,7 @@ img{max-width:100%}
         </ul>
       </div>
       <div class="svc-card">
-        <div class="svc-icon i-amber" aria-hidden="true">📡</div>
+        <div class="svc-icon i-amber" aria-hidden="true"><svg class="ico"><use href="#i-dish"/></svg></div>
         <h3 class="svc-name">GPS Vehicle Tracking</h3>
         <p class="svc-desc">Every car tracked live through the Rally Hub driver app or a supported GPS tracker, giving the Clerk of the Course a live safety map.</p>
         <ul class="feat-list">
@@ -917,7 +925,7 @@ img{max-width:100%}
         </ul>
       </div>
       <div class="svc-card">
-        <div class="svc-icon i-purple" aria-hidden="true">🆘</div>
+        <div class="svc-icon i-purple" aria-hidden="true"><svg class="ico"><use href="#i-buoy"/></svg></div>
         <h3 class="svc-name">Driver Safety App</h3>
         <p class="svc-desc">The Rally Hub driver app for iOS and Android puts the event signals in the crew's hands: SOS, OK and Overtake, with red flags pushed straight to the car.</p>
         <ul class="feat-list">
@@ -928,7 +936,7 @@ img{max-width:100%}
         </ul>
       </div>
       <div class="svc-card">
-        <div class="svc-icon i-red" aria-hidden="true">🏁</div>
+        <div class="svc-icon i-red" aria-hidden="true"><svg class="ico"><use href="#i-flag"/></svg></div>
         <h3 class="svc-name">Fan Spectator App</h3>
         <p class="svc-desc">A live event app for spectators: official viewpoints, safe approach routes, stage countdowns, the full itinerary and the start list.</p>
         <ul class="feat-list">
@@ -939,7 +947,7 @@ img{max-width:100%}
         </ul>
       </div>
       <div class="svc-card">
-        <div class="svc-icon i-cyan" aria-hidden="true">📊</div>
+        <div class="svc-icon i-cyan" aria-hidden="true"><svg class="ico"><use href="#i-chart"/></svg></div>
         <h3 class="svc-name">Live Results &amp; Classification</h3>
         <p class="svc-desc">A live public results page for teams and fans, and print-ready result sheets for officials.</p>
         <ul class="feat-list">
@@ -1048,12 +1056,12 @@ img{max-width:100%}
     <h2 class="section-title">Every stage is a safety operation.</h2>
     <p class="section-sub">Rally Hub is designed around one principle: the fastest car must also be the safest. Every part of the system has a safety job.</p>
     <div class="safety-grid">
-      <div class="safety-card"><span class="safety-icon" aria-hidden="true">🚨</span><h3 class="safety-title">Instant SOS Alerts</h3><p class="safety-desc">The crew presses SOS in the app and Rally Control sees it on the map at once, with the car's position.</p></div>
-      <div class="safety-card"><span class="safety-icon" aria-hidden="true">🛑</span><h3 class="safety-title">Red Flag Network</h3><p class="safety-desc">The Clerk of the Course sends a red flag to the cars on the stage, and Rally Control sees which crews have acknowledged it.</p></div>
-      <div class="safety-card"><span class="safety-icon" aria-hidden="true">📍</span><h3 class="safety-title">Real-Time Car Tracking</h3><p class="safety-desc">Every car's position, speed and state on one map. If a car stops on a stage or its signal is lost, Rally Control is alerted.</p></div>
-      <div class="safety-card"><span class="safety-icon" aria-hidden="true">🗺️</span><h3 class="safety-title">Safe Spectator Routes</h3><p class="safety-desc">The fan app guides spectators to official viewpoints by routes that keep them away from the competitive road.</p></div>
-      <div class="safety-card"><span class="safety-icon" aria-hidden="true">📶</span><h3 class="safety-title">Offline-First Design</h3><p class="safety-desc">Marshal apps keep working without signal and send their times when the connection returns.</p></div>
-      <div class="safety-card"><span class="safety-icon" aria-hidden="true">🐢</span><h3 class="safety-title">Slow-Zone Speed Checks</h3><p class="safety-desc">Speed limits in slow zones are checked from the GPS data, and any excess goes to the Clerk of the Course with the evidence.</p></div>
+      <div class="safety-card"><span class="safety-icon" aria-hidden="true"><svg class="ico"><use href="#i-siren"/></svg></span><h3 class="safety-title">Instant SOS Alerts</h3><p class="safety-desc">The crew presses SOS in the app and Rally Control sees it on the map at once, with the car's position.</p></div>
+      <div class="safety-card"><span class="safety-icon" aria-hidden="true"><svg class="ico"><use href="#i-stop"/></svg></span><h3 class="safety-title">Red Flag Network</h3><p class="safety-desc">The Clerk of the Course sends a red flag to the cars on the stage, and Rally Control sees which crews have acknowledged it.</p></div>
+      <div class="safety-card"><span class="safety-icon" aria-hidden="true"><svg class="ico"><use href="#i-pin"/></svg></span><h3 class="safety-title">Real-Time Car Tracking</h3><p class="safety-desc">Every car's position, speed and state on one map. If a car stops on a stage or its signal is lost, Rally Control is alerted.</p></div>
+      <div class="safety-card"><span class="safety-icon" aria-hidden="true"><svg class="ico"><use href="#i-map"/></svg></span><h3 class="safety-title">Safe Spectator Routes</h3><p class="safety-desc">The fan app guides spectators to official viewpoints by routes that keep them away from the competitive road.</p></div>
+      <div class="safety-card"><span class="safety-icon" aria-hidden="true"><svg class="ico"><use href="#i-signal"/></svg></span><h3 class="safety-title">Offline-First Design</h3><p class="safety-desc">Marshal apps keep working without signal and send their times when the connection returns.</p></div>
+      <div class="safety-card"><span class="safety-icon" aria-hidden="true"><svg class="ico"><use href="#i-gauge"/></svg></span><h3 class="safety-title">Slow-Zone Speed Checks</h3><p class="safety-desc">Speed limits in slow zones are checked from the GPS data, and any excess goes to the Clerk of the Course with the evidence.</p></div>
     </div>
   </div>
 </section>
@@ -1076,11 +1084,11 @@ img{max-width:100%}
       <p class="fine">Rally Hub follows the FIA's published guidance but is not on the FIA's approved tracking providers list. OK and SOS are shown to officials only, never on the public pages.</p>
     </div>
     <ul class="fia-list">
-      <li><span class="fia-ico" aria-hidden="true">🛑</span><div><b>Red flag from the Clerk of the Course</b>Sent to the cars on the stage, with each crew's acknowledgement recorded.</div></li>
-      <li><span class="fia-ico" aria-hidden="true">⏸️</span><div><b>Stopped-car and lost-signal alerts</b>Every stopped, OK, SOS or silent car is raised to Rally Control to check with the stage.</div></li>
-      <li><span class="fia-ico" aria-hidden="true">📄</span><div><b>Evidence for the Stewards</b>CSV logs of every position and alert, and the Driver Tracking Report for a single car.</div></li>
-      <li><span class="fia-ico" aria-hidden="true">📶</span><div><b>Coverage report</b>Shows weak-signal areas on every stage so radio posts can cover them.</div></li>
-      <li><span class="fia-ico" aria-hidden="true">⚖️</span><div><b>Penalties from the rules</b>Time Control and start penalties from the national competition rules, approved by the Clerk of the Course.</div></li>
+      <li><span class="fia-ico" aria-hidden="true"><svg class="ico"><use href="#i-stop"/></svg></span><div><b>Red flag from the Clerk of the Course</b>Sent to the cars on the stage, with each crew's acknowledgement recorded.</div></li>
+      <li><span class="fia-ico" aria-hidden="true"><svg class="ico"><use href="#i-pause"/></svg></span><div><b>Stopped-car and lost-signal alerts</b>Every stopped, OK, SOS or silent car is raised to Rally Control to check with the stage.</div></li>
+      <li><span class="fia-ico" aria-hidden="true"><svg class="ico"><use href="#i-file"/></svg></span><div><b>Evidence for the Stewards</b>CSV logs of every position and alert, and the Driver Tracking Report for a single car.</div></li>
+      <li><span class="fia-ico" aria-hidden="true"><svg class="ico"><use href="#i-signal"/></svg></span><div><b>Coverage report</b>Shows weak-signal areas on every stage so radio posts can cover them.</div></li>
+      <li><span class="fia-ico" aria-hidden="true"><svg class="ico"><use href="#i-scale"/></svg></span><div><b>Penalties from the rules</b>Time Control and start penalties from the national competition rules, approved by the Clerk of the Course.</div></li>
     </ul>
   </div>
 </section>
