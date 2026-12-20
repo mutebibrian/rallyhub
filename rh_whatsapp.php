@@ -40,6 +40,14 @@ function rh_wa_schema(PDO $pdo): void {
             KEY k_car_sec (car_number, section_id)
         )");
     } catch (Throwable $e) {}
+    // When each step happened, to see any delay: time captured -> sent to WhatsApp -> on the phone -> read
+    try {
+        $lc = $pdo->query("SHOW COLUMNS FROM rhl_wa_log")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('captured_at', $lc, true))  $pdo->exec("ALTER TABLE rhl_wa_log ADD COLUMN captured_at DATETIME(3) NULL");
+        if (!in_array('sent_at', $lc, true))      $pdo->exec("ALTER TABLE rhl_wa_log ADD COLUMN sent_at DATETIME(3) NULL");
+        if (!in_array('delivered_at', $lc, true)) $pdo->exec("ALTER TABLE rhl_wa_log ADD COLUMN delivered_at DATETIME NULL");
+        if (!in_array('read_at', $lc, true))      $pdo->exec("ALTER TABLE rhl_wa_log ADD COLUMN read_at DATETIME NULL");
+    } catch (Throwable $e) {}
 }
 
 function rh_wa_configured(): bool {
@@ -105,6 +113,7 @@ function rh_wa_send_template(string $to, array $params): array {
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_TIMEOUT => 10,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,   // no wait on a broken IPv6 route
     ]);
     $body = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -121,6 +130,7 @@ function rh_wa_send_template(string $to, array $params): array {
  * $rhlSectionId: id in rhl_sections (the marshal app's section). Returns a short status text.
  */
 function rh_wa_notify_stage_time(PDO $pdo, int $rhlSectionId, string $car, float $elapsed): string {
+    $capturedAt = (new DateTime())->format('Y-m-d H:i:s.v');
     rh_wa_schema($pdo);
     $c = $pdo->prepare("SELECT driver_name, whatsapp, wa_optout FROM cars WHERE car_number = ? AND status = 'active' ORDER BY id LIMIT 1");
     $c->execute([$car]);
@@ -141,8 +151,8 @@ function rh_wa_notify_stage_time(PDO $pdo, int $rhlSectionId, string $car, float
     $params = [rh_wa_nice((string)($cr['driver_name'] ?? '')) ?: 'Car ' . $car, $stage, rh_wa_nice((string)($sr['event_name'] ?? '')) ?: 'the rally', rh_wa_fmt($elapsed)];
     if (rh_wa_configured()) {
         $r = rh_wa_send_template($phone, $params);
-        $pdo->prepare("INSERT INTO rhl_wa_log (car_number, section_id, phone, message, elapsed_seconds, status, wa_message_id, error) VALUES (?,?,?,?,?,?,?,?)")
-            ->execute([$car, $rhlSectionId, $phone, implode(' | ', $params), $elapsed, $r['ok'] ? 'sent' : 'failed', $r['id'] ?? null, $r['error'] ?? null]);
+        $pdo->prepare("INSERT INTO rhl_wa_log (car_number, section_id, phone, message, elapsed_seconds, status, wa_message_id, error, captured_at, sent_at) VALUES (?,?,?,?,?,?,?,?,?,?)")
+            ->execute([$car, $rhlSectionId, $phone, implode(' | ', $params), $elapsed, $r['ok'] ? 'sent' : 'failed', $r['id'] ?? null, $r['error'] ?? null, $capturedAt, (new DateTime())->format('Y-m-d H:i:s.v')]);
         if ($r['ok']) return 'sent';
     }
     // WhatsApp not set up or refused it: SMS backup (Africa's Talking)

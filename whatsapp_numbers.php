@@ -125,7 +125,7 @@ button.sm{padding:5px 10px;font-size:.8rem;background:#555}
 
   <div class="card"><h2>Messages sent (latest first)</h2>
     <table>
-      <thead><tr><th>Time</th><th>Car</th><th>Stage</th><th class="hide-sm">To</th><th>Result</th></tr></thead>
+      <thead><tr><th>Time</th><th>Car</th><th>Stage</th><th class="hide-sm">To</th><th>Result</th><th title="Seconds from the time being captured (or the Test press) until WhatsApp reported it on the crew's phone">On phone after</th></tr></thead>
       <tbody>
       <?php foreach ($log as $r): ?>
         <tr>
@@ -134,9 +134,11 @@ button.sm{padding:5px 10px;font-size:.8rem;background:#555}
           <td><?= h($r['section_code'] ?: ($r['message'] === 'TEST' || strpos((string)$r['message'], 'TEST stage') !== false ? 'test' : '')) ?><?= $r['elapsed_seconds'] !== null ? ' · ' . h(rh_wa_fmt((float)$r['elapsed_seconds'])) : '' ?></td>
           <td class="hide-sm muted">+<?= h(ltrim((string)$r['phone'], '+')) ?></td>
           <td><span class="pill <?= strpos($r['status'], 'fail') !== false ? 'p-failed' : 'p-sent' ?>"><?= h($r['status']) ?></span><?= $r['error'] ? '<div class="muted">' . h($r['error']) . '</div>' : '' ?></td>
+          <td><?php $t0 = strtotime((string)($r['captured_at'] ?? '') ?: (string)$r['created_at']); $t1 = !empty($r['delivered_at']) ? strtotime($r['delivered_at']) : (!empty($r['read_at']) ? strtotime($r['read_at']) : null);
+            if ($t1 !== null) { $d = max(0, $t1 - $t0); ?><b style="color:<?= $d <= 10 ? '#1E9E5A' : ($d <= 30 ? '#D9831E' : '#c62828') ?>"><?= $d ?> s</b><?php } else echo '<span class="muted">–</span>'; ?></td>
         </tr>
       <?php endforeach; ?>
-      <?php if (!$log): ?><tr><td colspan="5" class="muted">Nothing sent yet.</td></tr><?php endif; ?>
+      <?php if (!$log): ?><tr><td colspan="6" class="muted">Nothing sent yet.</td></tr><?php endif; ?>
       </tbody>
     </table>
   </div>

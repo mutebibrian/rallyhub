@@ -57,6 +57,10 @@ foreach ($data['entry'] ?? [] as $entry) {
                 if (($rank[$st] ?? 0) >= ($rank[$row['status']] ?? 0) || $st === 'failed') {
                     $pdo->prepare("UPDATE rhl_wa_log SET status = ?, error = COALESCE(?, error) WHERE id = ?")->execute([$st, $err, $row['id']]);
                 }
+                // when it reached the phone / was read (Meta's own time), to see any delay
+                if (in_array($st, ['delivered', 'read'], true) && !empty($s['timestamp'])) {
+                    try { $pdo->prepare("UPDATE rhl_wa_log SET {$st}_at = COALESCE({$st}_at, FROM_UNIXTIME(?)) WHERE id = ?")->execute([(int)$s['timestamp'], $row['id']]); } catch (Throwable $e) {}
+                }
                 // a stage time WhatsApp could not deliver: send it by SMS instead
                 if ($st === 'failed' && $row['status'] !== 'failed' && $row['section_id'] !== null && $row['elapsed_seconds'] !== null && rh_sms_configured()) {
                     try { rh_sms_stage_time($pdo, (string)$row['car_number'], (int)$row['section_id'], ltrim((string)$row['phone'], '+'), explode(' | ', (string)$row['message']), (float)$row['elapsed_seconds']); }
