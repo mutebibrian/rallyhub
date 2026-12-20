@@ -27,6 +27,7 @@ $groups = [
         ['add_section.php', 'Add Stage',  'Create a stage',                   'fa-plus'],
         ['cars.php',        'Cars & Crews','Entry list',                      'fa-car'],
         ['add_car.php',     'Add Car',    'Add a crew to the entry list',     'fa-car-side'],
+        ['whatsapp_numbers.php', 'WhatsApp Numbers', 'Crew phone numbers for instant stage-time messages', 'fa-comment-dots'],
         ['devices.php',     'Devices',    'GPS trackers',                     'fa-satellite-dish'],
         ['logo_upload.php', 'Car Logos',  'Upload manufacturer / car logos',  'fa-image'],
         ['kml_upload.php',  'KML Upload', 'Update stage routes from KML',     'fa-file-arrow-up'],
