@@ -3418,9 +3418,9 @@ function switchSpTab(tab) {
     var m = String(label || '').match(/^\s*((?:SS|PS|SSS)\s*\d+(?:\s*\/\s*(?:SS|PS|SSS)?\s*\d+)*)\s*[-–:·]?\s*(.*)$/i);
     return m ? { code: m[1].replace(/\s+/g, '').toUpperCase(), name: m[2] || '' } : { code: 'SS', name: String(label || '') };
   }
-  function rhFlagSvg(kind, col, mirror) {
-    // Start = green flag, FF = chequered flag. A strip in the stage colour under the flag tells stages apart;
-    // mirror = flag flies to the left (used when two stages share the same control point)
+  function rhFlagSvg(kind, col, mirror, code) {
+    // Start = green flag, FF = chequered flag, with a tag in the stage colour naming the stage (SS1, SS2 ...).
+    // mirror = flag flies to the left (used when another stage's flag stands just to the east)
     var x0 = mirror ? 4 : 8, px = mirror ? 33 : 7, f = '';
     if (kind === 'FF') {
       for (var r = 0; r < 3; r++) for (var c = 0; c < 4; c++)
@@ -3430,18 +3430,25 @@ function switchSpTab(tab) {
       f = '<rect x="' + x0 + '" y="3" width="28" height="18" fill="#12a150" stroke="#0b6b35" stroke-width="1.2"/>' +
           '<text x="' + (x0 + 14) + '" y="15.2" font-family="Arial,sans-serif" font-weight="900" font-size="7.6" fill="#fff" text-anchor="middle" letter-spacing=".3">START</text>';
     }
-    if (col) f += '<rect x="' + x0 + '" y="21" width="28" height="4" fill="' + col + '" stroke="#fff" stroke-width=".8"/>';
+    if (code) f += '<rect x="' + x0 + '" y="21" width="28" height="10" fill="' + (col || '#e10600') + '" stroke="#fff" stroke-width=".8"/>' +
+      '<text x="' + (x0 + 14) + '" y="28.6" font-family="Arial,sans-serif" font-weight="900" font-size="7.6" fill="#fff" text-anchor="middle">' + rhEsc(code) + '</text>';
+    else if (col) f += '<rect x="' + x0 + '" y="21" width="28" height="4" fill="' + col + '" stroke="#fff" stroke-width=".8"/>';
     return '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50" viewBox="0 0 40 50">' +
       '<line x1="' + px + '" y1="2" x2="' + px + '" y2="46" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>' +
       '<line x1="' + px + '" y1="2" x2="' + px + '" y2="46" stroke="#333" stroke-width="2.2" stroke-linecap="round"/>' +
       '<g style="filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))">' + f + '</g>' +
       '<circle cx="' + px + '" cy="46" r="3.6" fill="' + (col || '#e10600') + '" stroke="#fff" stroke-width="1.6"/></svg>';
   }
-  // Two stages sharing one control point: the second flag flies the other way so both show
-  function rhFlagSlot(list, lat, lng, kind) {
-    var near = list.filter(function (q) { return q.k === kind && Math.abs(q.la - lat) < 0.00003 && Math.abs(q.lo - lng) < 0.00003; }).length;
-    list.push({la: lat, lo: lng, k: kind});
-    return near % 2 === 1;
+  // Flags of the same kind within ~25 m: the western one flies left, the eastern one right, so both stay readable.
+  // items: [{la, lo, k}] -> array of booleans (true = mirror)
+  function rhFlagSides(items) {
+    return items.map(function (a, i) {
+      return items.some(function (b, j) {
+        if (i === j || a.k !== b.k) return false;
+        var dx = (b.lo - a.lo) * 111320 * Math.cos(a.la * Math.PI / 180), dy = (b.la - a.la) * 110574;
+        return Math.sqrt(dx * dx + dy * dy) < 25 && (dx > 0.01 || (Math.abs(dx) <= 0.01 && j > i));
+      });
+    });
   }
 
   window.loadKmlForEvent = function(eventId) {
@@ -3485,13 +3492,15 @@ function switchSpTab(tab) {
           _kmlPoly.push(poly);
           stage.path.forEach(function(pt){ bounds.extend(pt); });
         });
-        var flagSlots = [];
-        data.markers.forEach(function(m){
+        var flagItems = data.markers.map(function(m){ return {la: m.pos.lat, lo: m.pos.lng, k: (m.label === 'S' || m.label === 'FF') ? m.label : '-'}; });
+        var flagMir = rhFlagSides(flagItems);
+        data.markers.forEach(function(m, mi){
           if (m.label === 'S' || m.label === 'FF') {
-            var mir = rhFlagSlot(flagSlots, m.pos.lat, m.pos.lng, m.label);
+            var mir = flagMir[mi], fcode = rhSplitLabel(m.title).code;
+            if (fcode === 'SS') fcode = '';
             _kmlMark.push(new google.maps.Marker({
               position: m.pos, map: map, title: m.title, zIndex: m.label === 'FF' ? 12 : 11,
-              icon: { url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(rhFlagSvg(m.label, m.bg, mir)),
+              icon: { url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(rhFlagSvg(m.label, m.bg, mir, fcode)),
                 scaledSize: new google.maps.Size(40, 50), anchor: new google.maps.Point(mir ? 33 : 7, 46) }
             }));
             return;

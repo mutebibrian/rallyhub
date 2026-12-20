@@ -88,9 +88,9 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
     var m = String(label || '').match(/^\s*((?:SS|PS|SSS)\s*\d+(?:\s*\/\s*(?:SS|PS|SSS)?\s*\d+)*)\s*[-–:·]?\s*(.*)$/i);
     return m ? { code: m[1].replace(/\s+/g, '').toUpperCase(), name: m[2] || '' } : { code: 'SS', name: String(label || '') };
   }
-  function rhFlagSvg(kind, col, mirror) {
-    // Start = green flag, FF = chequered flag. A strip in the stage colour under the flag tells stages apart;
-    // mirror = flag flies to the left (used when two stages share the same control point)
+  function rhFlagSvg(kind, col, mirror, code) {
+    // Start = green flag, FF = chequered flag, with a tag in the stage colour naming the stage (SS1, SS2 ...).
+    // mirror = flag flies to the left (used when another stage's flag stands just to the east)
     var x0 = mirror ? 4 : 8, px = mirror ? 33 : 7, f = '';
     if (kind === 'FF') {
       for (var r = 0; r < 3; r++) for (var c = 0; c < 4; c++)
@@ -100,18 +100,25 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
       f = '<rect x="' + x0 + '" y="3" width="28" height="18" fill="#12a150" stroke="#0b6b35" stroke-width="1.2"/>' +
           '<text x="' + (x0 + 14) + '" y="15.2" font-family="Arial,sans-serif" font-weight="900" font-size="7.6" fill="#fff" text-anchor="middle" letter-spacing=".3">START</text>';
     }
-    if (col) f += '<rect x="' + x0 + '" y="21" width="28" height="4" fill="' + col + '" stroke="#fff" stroke-width=".8"/>';
+    if (code) f += '<rect x="' + x0 + '" y="21" width="28" height="10" fill="' + (col || '#e10600') + '" stroke="#fff" stroke-width=".8"/>' +
+      '<text x="' + (x0 + 14) + '" y="28.6" font-family="Arial,sans-serif" font-weight="900" font-size="7.6" fill="#fff" text-anchor="middle">' + rhEsc(code) + '</text>';
+    else if (col) f += '<rect x="' + x0 + '" y="21" width="28" height="4" fill="' + col + '" stroke="#fff" stroke-width=".8"/>';
     return '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50" viewBox="0 0 40 50">' +
       '<line x1="' + px + '" y1="2" x2="' + px + '" y2="46" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>' +
       '<line x1="' + px + '" y1="2" x2="' + px + '" y2="46" stroke="#333" stroke-width="2.2" stroke-linecap="round"/>' +
       '<g style="filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))">' + f + '</g>' +
       '<circle cx="' + px + '" cy="46" r="3.6" fill="' + (col || '#e10600') + '" stroke="#fff" stroke-width="1.6"/></svg>';
   }
-  // Two stages sharing one control point: the second flag flies the other way so both show
-  function rhFlagSlot(list, lat, lng, kind) {
-    var near = list.filter(function (q) { return q.k === kind && Math.abs(q.la - lat) < 0.00003 && Math.abs(q.lo - lng) < 0.00003; }).length;
-    list.push({la: lat, lo: lng, k: kind});
-    return near % 2 === 1;
+  // Flags of the same kind within ~25 m: the western one flies left, the eastern one right, so both stay readable.
+  // items: [{la, lo, k}] -> array of booleans (true = mirror)
+  function rhFlagSides(items) {
+    return items.map(function (a, i) {
+      return items.some(function (b, j) {
+        if (i === j || a.k !== b.k) return false;
+        var dx = (b.lo - a.lo) * 111320 * Math.cos(a.la * Math.PI / 180), dy = (b.la - a.la) * 110574;
+        return Math.sqrt(dx * dx + dy * dy) < 25 && (dx > 0.01 || (Math.abs(dx) <= 0.01 && j > i));
+      });
+    });
   }
   // Direction-of-travel chevrons every ~70 m along a stage route
   function arrows(pts, layer) {
@@ -174,19 +181,24 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
       var n = String(p.point_name || ''), lc = n.toLowerCase(), t = p.point_type;
       if (t === 'stage' || / - start$| - ff\b|flying finish/i.test(n))
       {
-        var kind = /start$/i.test(n) ? 'S' : 'FF', mir = rhFlagSlot(flagSlots, parseFloat(p.latitude), parseFloat(p.longitude), kind);
-        return L.divIcon({className: '', iconSize: [40, 50], iconAnchor: [mir ? 33 : 7, 46], popupAnchor: [mir ? -12 : 8, -44], html: rhFlagSvg(kind, '#e10600', mir)});
+        var kind = /start$/i.test(n) ? 'S' : 'FF', mir = !!flagMir[p.__fi], fc = rhSplitLabel(p.stage_name || n).code;
+        return L.divIcon({className: '', iconSize: [40, 50], iconAnchor: [mir ? 33 : 7, 46], popupAnchor: [mir ? -12 : 8, -44],
+          html: rhFlagSvg(kind, '#e10600', mir, fc === 'SS' ? '' : fc)});
       }
       if (lc.indexOf('parking') >= 0) return badge('P', '#1565c0', '#fff');
       if (t === 'service') return badge('&#128295;', '#7b1fa2', '#fff');
       var m = n.match(/(\d+)\s*$/);
       return badge(m ? m[1] : '&#9733;', '#f2b705', '#111');
     }
-    var flagSlots = [];
+    var flagMir = [];
     function draw(points) {
       try { (markers || []).forEach(function (m) { map.removeLayer(m); }); } catch (e) {}
       var out = [];
-      flagSlots = [];
+      flagMir = rhFlagSides((points || []).map(function (p, i) {
+        var n = String(p.point_name || ''); p.__fi = i;
+        return {la: parseFloat(p.latitude), lo: parseFloat(p.longitude),
+                k: (p.point_type === 'stage' || / - start$| - ff\b|flying finish/i.test(n)) ? (/start$/i.test(n) ? 'S' : 'FF') : '-'};
+      }));
       (points || []).forEach(function (p) {
         var la = parseFloat(p.latitude), lo = parseFloat(p.longitude);
         if (!la || !lo) return;
