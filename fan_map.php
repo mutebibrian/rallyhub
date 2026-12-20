@@ -51,6 +51,43 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
       html: '<div style="min-width:' + w + 'px;height:30px;padding:0 4px;box-sizing:border-box;border-radius:15px;background:' + bg + ';color:' + fg +
             ';border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font:800 12px Inter,system-ui,sans-serif">' + txt + '</div>'});
   }
+  function rhRouteGeo(pts) {
+    // pts: [[lat,lng],...] -> cumulative length (m) and a point/bearing at any distance
+    var R = 6371000, rad = Math.PI / 180, cum = [0];
+    function seg(a, b) { var dx = (b[1] - a[1]) * rad * Math.cos(a[0] * rad) * R, dy = (b[0] - a[0]) * rad * R; return Math.sqrt(dx * dx + dy * dy); }
+    for (var i = 1; i < pts.length; i++) cum.push(cum[i - 1] + seg(pts[i - 1], pts[i]));
+    return { len: cum[cum.length - 1],
+      nearEnds: function (q, m, others) { return (others || [pts[0], pts[pts.length - 1]]).some(function (e) { return seg(q, e) < m; }); },
+      at: function (d) {
+      for (var i = 1; i < pts.length; i++) if (cum[i] >= d) {
+        var a = pts[i - 1], b = pts[i], f = (d - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1);
+        return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      }
+      return pts[pts.length - 1];
+    } };
+  }
+  function rhEsc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  // Stage label chip, broadcast style: coloured block with SS number, then name and distance
+  function rhChipSvg(code, name, km, col) {
+    var t1 = rhEsc(code), t2 = rhEsc(name) + (km ? '  ·  ' + km : '');
+    var w1 = Math.max(26, t1.length * 7.4 + 14), w2 = t2.length * 6.1 + 16, w = w1 + w2, h = 24;
+    return { w: w, h: h, svg: '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' +
+      '<rect x="0.5" y="0.5" width="' + (w - 1) + '" height="' + (h - 1) + '" rx="4" fill="#0f1720" stroke="#fff" stroke-width="1"/>' +
+      '<path d="M4.5 0.5 H' + w1 + ' V' + (h - 0.5) + ' H4.5 A4 4 0 0 1 0.5 ' + (h - 4.5) + ' V4.5 A4 4 0 0 1 4.5 0.5 Z" fill="' + col + '"/>' +
+      '<text x="' + (w1 / 2) + '" y="16" font-family="Arial,sans-serif" font-weight="900" font-size="11.5" fill="#fff" text-anchor="middle">' + t1 + '</text>' +
+      '<text x="' + (w1 + 8) + '" y="16" font-family="Arial,sans-serif" font-weight="700" font-size="10.5" fill="#fff">' + t2 + '</text></svg>' };
+  }
+  // Distance board along the route ("0.5 km")
+  function rhKmSvg(txt, col) {
+    var w = txt.length * 6 + 12, h = 16;
+    return { w: w, h: h, svg: '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' +
+      '<rect x="0.75" y="0.75" width="' + (w - 1.5) + '" height="' + (h - 1.5) + '" rx="3" fill="#fff" stroke="' + col + '" stroke-width="1.5"/>' +
+      '<text x="' + (w / 2) + '" y="11.5" font-family="Arial,sans-serif" font-weight="800" font-size="9.5" fill="#0f1720" text-anchor="middle">' + txt + '</text></svg>' };
+  }
+  function rhSplitLabel(label) {
+    var m = String(label || '').match(/^\s*((?:SS|PS|SSS)\s*\d+(?:\s*\/\s*(?:SS|PS|SSS)?\s*\d+)*)\s*[-–:·]?\s*(.*)$/i);
+    return m ? { code: m[1].replace(/\s+/g, '').toUpperCase(), name: m[2] || '' } : { code: 'SS', name: String(label || '') };
+  }
   function rhFlagSvg(kind, col) {
     // Start = green flag, FF = chequered flag; pole base dot in the stage colour
     var f = '';
@@ -105,10 +142,23 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
       L.polyline(l.pts, {color: '#1f8a4c', weight: 4, dashArray: '8 6'}).bindTooltip(esc(l.name) + ' (spectator access)', {sticky: true}).addTo(base);
       bounds = bounds.concat(l.pts);
     });
-    D.routes.forEach(function (r) {
-      L.polyline(r.pts, {color: '#fff', weight: 8, opacity: .85}).addTo(base);
+    var allEnds = [];
+    D.routes.forEach(function (r) { allEnds.push(r.pts[0], r.pts[r.pts.length - 1]); });
+    D.routes.forEach(function (r, si) {
+      var geo = rhRouteGeo(r.pts), sl = rhSplitLabel(r.label);
+      L.polyline(r.pts, {color: '#0f1720', weight: 10, opacity: .5}).addTo(base);
+      L.polyline(r.pts, {color: '#fff', weight: 8, opacity: .9}).addTo(base);
       L.polyline(r.pts, {color: '#e10600', weight: 5}).bindTooltip(esc(r.label) + ': closed road, cars racing', {sticky: true}).addTo(base);
       arrows(r.pts, base);
+      var chip = rhChipSvg(sl.code, sl.name, (geo.len / 1000).toFixed(2) + ' km', '#e10600');
+      L.marker(r.pts[0], {interactive: false, keyboard: false, zIndexOffset: 900,
+        icon: L.divIcon({className: '', iconSize: [chip.w, chip.h], iconAnchor: [chip.w / 2, chip.h + 54 + si * (chip.h + 4)], html: chip.svg})}).addTo(base);
+      for (var dkm = 500; dkm < geo.len - 150; dkm += 500) {
+        var kb = rhKmSvg((dkm / 1000).toFixed(1) + ' km', '#e10600'), kp = geo.at(dkm);
+        if (geo.nearEnds(kp, 12, allEnds)) continue;
+        L.marker(kp, {interactive: false, keyboard: false, zIndexOffset: 500,
+          icon: L.divIcon({className: '', iconSize: [kb.w, kb.h], iconAnchor: [kb.w / 2, kb.h / 2], html: kb.svg})}).addTo(base);
+      }
       bounds = bounds.concat(r.pts);
     });
     // The page's points (viewing points, service, START / FF) drawn with their own symbols

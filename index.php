@@ -3381,6 +3381,43 @@ function switchSpTab(tab) {
     if (old) old.remove();
   }
 
+  function rhRouteGeo(pts) {
+    // pts: [[lat,lng],...] -> cumulative length (m) and a point/bearing at any distance
+    var R = 6371000, rad = Math.PI / 180, cum = [0];
+    function seg(a, b) { var dx = (b[1] - a[1]) * rad * Math.cos(a[0] * rad) * R, dy = (b[0] - a[0]) * rad * R; return Math.sqrt(dx * dx + dy * dy); }
+    for (var i = 1; i < pts.length; i++) cum.push(cum[i - 1] + seg(pts[i - 1], pts[i]));
+    return { len: cum[cum.length - 1],
+      nearEnds: function (q, m, others) { return (others || [pts[0], pts[pts.length - 1]]).some(function (e) { return seg(q, e) < m; }); },
+      at: function (d) {
+      for (var i = 1; i < pts.length; i++) if (cum[i] >= d) {
+        var a = pts[i - 1], b = pts[i], f = (d - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1);
+        return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      }
+      return pts[pts.length - 1];
+    } };
+  }
+  function rhEsc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  // Stage label chip, broadcast style: coloured block with SS number, then name and distance
+  function rhChipSvg(code, name, km, col) {
+    var t1 = rhEsc(code), t2 = rhEsc(name) + (km ? '  ·  ' + km : '');
+    var w1 = Math.max(26, t1.length * 7.4 + 14), w2 = t2.length * 6.1 + 16, w = w1 + w2, h = 24;
+    return { w: w, h: h, svg: '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' +
+      '<rect x="0.5" y="0.5" width="' + (w - 1) + '" height="' + (h - 1) + '" rx="4" fill="#0f1720" stroke="#fff" stroke-width="1"/>' +
+      '<path d="M4.5 0.5 H' + w1 + ' V' + (h - 0.5) + ' H4.5 A4 4 0 0 1 0.5 ' + (h - 4.5) + ' V4.5 A4 4 0 0 1 4.5 0.5 Z" fill="' + col + '"/>' +
+      '<text x="' + (w1 / 2) + '" y="16" font-family="Arial,sans-serif" font-weight="900" font-size="11.5" fill="#fff" text-anchor="middle">' + t1 + '</text>' +
+      '<text x="' + (w1 + 8) + '" y="16" font-family="Arial,sans-serif" font-weight="700" font-size="10.5" fill="#fff">' + t2 + '</text></svg>' };
+  }
+  // Distance board along the route ("0.5 km")
+  function rhKmSvg(txt, col) {
+    var w = txt.length * 6 + 12, h = 16;
+    return { w: w, h: h, svg: '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' +
+      '<rect x="0.75" y="0.75" width="' + (w - 1.5) + '" height="' + (h - 1.5) + '" rx="3" fill="#fff" stroke="' + col + '" stroke-width="1.5"/>' +
+      '<text x="' + (w / 2) + '" y="11.5" font-family="Arial,sans-serif" font-weight="800" font-size="9.5" fill="#0f1720" text-anchor="middle">' + txt + '</text></svg>' };
+  }
+  function rhSplitLabel(label) {
+    var m = String(label || '').match(/^\s*((?:SS|PS|SSS)\s*\d+(?:\s*\/\s*(?:SS|PS|SSS)?\s*\d+)*)\s*[-–:·]?\s*(.*)$/i);
+    return m ? { code: m[1].replace(/\s+/g, '').toUpperCase(), name: m[2] || '' } : { code: 'SS', name: String(label || '') };
+  }
   function rhFlagSvg(kind, col) {
     // Start = green flag, FF = chequered flag; pole base dot in the stage colour
     var f = '';
@@ -3408,10 +3445,29 @@ function switchSpTab(tab) {
         window._opsKmlRoutes = data.routes || [];
         if (!data.routes || !data.routes.length) return;
         var bounds = new google.maps.LatLngBounds();
-        data.routes.forEach(function(stage){
+        var allEnds = [];
+        data.routes.forEach(function(s){ var a = s.path[0], b = s.path[s.path.length - 1]; allEnds.push([a.lat, a.lng], [b.lat, b.lng]); });
+        data.routes.forEach(function(stage, si){
+          // dark casing under the coloured line so it reads on road, terrain and satellite maps
+          _kmlPoly.push(new google.maps.Polyline({ path: stage.path, geodesic: true,
+            strokeColor: '#0f1720', strokeOpacity: 0.55, strokeWeight: 9, map: map, zIndex: 4 }));
+          var ll = stage.path.map(function(p){ return [p.lat, p.lng]; }), geo = rhRouteGeo(ll);
+          var sl = rhSplitLabel(stage.label), kmTxt = (geo.len / 1000).toFixed(2) + ' km';
+          var chip = rhChipSvg(sl.code, sl.name, kmTxt, stage.color);
+          _kmlMark.push(new google.maps.Marker({ position: stage.path[0], map: map, zIndex: 13, title: stage.label,
+            icon: { url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(chip.svg),
+              scaledSize: new google.maps.Size(chip.w, chip.h), anchor: new google.maps.Point(chip.w / 2, chip.h + 54 + si * (chip.h + 4)) } }));
+          for (var dkm = 500; dkm < geo.len - 150; dkm += 500) {
+            var kb = rhKmSvg((dkm / 1000).toFixed(1) + ' km', stage.color), kp = geo.at(dkm);
+            if (geo.nearEnds(kp, 12, allEnds)) continue;
+            _kmlMark.push(new google.maps.Marker({ position: {lat: kp[0], lng: kp[1]}, map: map, zIndex: 9,
+              title: stage.label + ': ' + (dkm / 1000).toFixed(1) + ' km from start',
+              icon: { url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(kb.svg),
+                scaledSize: new google.maps.Size(kb.w, kb.h), anchor: new google.maps.Point(kb.w / 2, kb.h / 2) } }));
+          }
           var poly = new google.maps.Polyline({
             path: stage.path, geodesic: true,
-            strokeColor: stage.color, strokeOpacity: 0.9,
+            strokeColor: stage.color, strokeOpacity: 1,
             strokeWeight: 5, map: map, zIndex: 5,
             // Direction of travel: white chevrons every 70 px (lanes overlap on a circuit)
             icons: [{ icon: { path: google.maps.SymbolPath.FORWARD_OPEN_ARROW, scale: 2.2,
