@@ -26,7 +26,7 @@ $RH_SEO = [
     // Text on the link preview card (WhatsApp, Facebook, X): what people get when they open it
     'share_title' => 'Boxing Day Champions Sprint 2026 – Follow It Live on Rally Hub',
     'share_desc'  => '⏱ Countdown to the start · 📋 Official start list · 📍 Directions to Festino City, Mukono · 🏁 Live results as every stage time is captured. Saturday 26 Dec 2026, 11:00 · Round 4 · FMU.',
-    'image'       => 'https://tracking.rally-hub.app/fan_app/boxing-day-2026-share.jpg',
+    'image'       => 'https://tracking.rally-hub.app/fan_app/boxing-day-2026-share.jpg?v=2',
     'image_alt'   => 'Boxing Day Champions Sprint 2026 – Saturday 26 December 2026, Festino City, Round 4',
     'start'       => '2026-12-26T11:00:00+03:00',
     'end'         => '2026-12-26T18:00:00+03:00',
@@ -102,7 +102,7 @@ ob_start(function ($html) use ($RH_SEO) {
             'startDate' => $RH_SEO['start'], 'endDate' => $RH_SEO['end'],
             'eventStatus' => 'https://schema.org/EventScheduled',
             'eventAttendanceMode' => 'https://schema.org/OfflineEventAttendanceMode',
-            'image' => [$RH_SEO['image'], 'https://tracking.rally-hub.app/fan_app/boxing-day-2026.webp'],
+            'image' => [$RH_SEO['image'], 'https://tracking.rally-hub.app/fan_app/boxing-day-2026.webp?v=2'],
             'url' => $RH_SEO['site'],
             'location' => ['@type' => 'Place', 'name' => $RH_SEO['venue'] . ', ' . $RH_SEO['locality'],
                 'address' => ['@type' => 'PostalAddress', 'addressLocality' => $RH_SEO['locality'], 'addressCountry' => $RH_SEO['country']]],

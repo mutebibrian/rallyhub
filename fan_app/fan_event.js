@@ -45,8 +45,8 @@
     'body.dark .bd-wrap{--bd-card:#111a2e;--bd-line:#1f2b44;--bd-text:#f1f5f9;--bd-mute:#94a3b8;--bd-soft:#0f172a}' +
     '.bd-hero{position:relative;border-radius:22px;overflow:hidden;background:var(--bd-card);border:1px solid var(--bd-line);box-shadow:0 20px 50px -20px rgba(225,6,0,.35)}' +
     '.bd-hero::before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,#e10600,#f59e0b,#facc15,#111);z-index:2}' +
-    '.bd-hero-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:0;align-items:stretch}' +
-    '.bd-poster{display:flex;align-items:center;background:#0b0f19}.bd-poster img{display:block;width:100%;height:auto}' +
+    '.bd-hero-grid{display:grid;grid-template-columns:minmax(0,430px) 1fr;gap:0;align-items:stretch}' +
+    '.bd-poster{display:flex;align-items:center;justify-content:center;background:#0b0f19}.bd-poster img{display:block;width:100%;height:auto}' +
     '.bd-info{padding:1.6rem 1.6rem 1.4rem;color:var(--bd-text);min-width:0}' +
     '.bd-tag{display:inline-flex;align-items:center;gap:.45rem;font:800 .66rem/1 Inter,sans-serif;letter-spacing:2px;text-transform:uppercase;color:#b45309;background:#fff5db;border:1px solid #fde4a5;padding:.42rem .75rem;border-radius:999px}' +
     '.bd-tag i{width:8px;height:8px;border-radius:50%;background:#f59e0b;animation:bdPing 1.6s infinite}' +
@@ -106,7 +106,7 @@
     '.bd-res{border-radius:18px;overflow:hidden;border:1px solid var(--bd-line);background:#fff}' +
     '.bd-res iframe{display:block;width:100%;height:820px;border:0}' +
     '.bd-res-bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between;margin:0 0 .8rem;color:var(--bd-mute);font-size:.85rem}' +
-    '@media(max-width:820px){.bd-hero-grid{grid-template-columns:1fr}.bd-poster img{height:auto}.bd-info{padding:1.2rem}}' +
+    '@media(max-width:820px){.bd-hero-grid{grid-template-columns:1fr}.bd-poster img{height:auto;max-width:520px;margin:0 auto}.bd-info{padding:1.2rem}}' +
     '@media(max-width:520px){.bd-stages{grid-template-columns:1fr}.bd-seg{min-width:62px}.bd-seg b{font-size:1.8rem}.bd-btn{flex:1 1 100%;justify-content:center}.bd-res iframe{height:700px}.bd-map iframe{height:260px}}';
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
@@ -168,7 +168,7 @@
     var wrap = document.createElement('div'); wrap.className = 'bd-wrap'; wrap.id = 'bdEvent';
     wrap.innerHTML =
       '<div class="bd-hero"><div class="bd-hero-grid">' +
-        '<a class="bd-poster" href="' + base + 'boxing-day-2026.webp" target="_blank" rel="noopener"><img src="' + base + 'boxing-day-2026.webp" alt="' + esc(EV.name) + ' poster" width="1200" height="800"></a>' +
+        '<a class="bd-poster" href="' + base + 'boxing-day-2026.webp?v=2" target="_blank" rel="noopener"><img src="' + base + 'boxing-day-2026.webp?v=2" alt="' + esc(EV.name) + ' poster" width="1073" height="1466"></a>' +
         '<div class="bd-info">' +
           '<span class="bd-tag"><i></i>Upcoming event</span>' +
           '<h2>' + esc(EV.name) + '</h2><p class="bd-line">' + esc(EV.tagline) + '</p>' +
