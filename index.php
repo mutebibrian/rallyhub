@@ -3381,6 +3381,24 @@ function switchSpTab(tab) {
     if (old) old.remove();
   }
 
+  function rhFlagSvg(kind, col) {
+    // Start = green flag, FF = chequered flag; pole base dot in the stage colour
+    var f = '';
+    if (kind === 'FF') {
+      for (var r = 0; r < 3; r++) for (var c = 0; c < 4; c++)
+        f += '<rect x="' + (8 + c * 7) + '" y="' + (3 + r * 6) + '" width="7" height="6" fill="' + ((r + c) % 2 ? '#111' : '#fff') + '"/>';
+      f += '<rect x="8" y="3" width="28" height="18" fill="none" stroke="#111" stroke-width="1.2"/>';
+    } else {
+      f = '<rect x="8" y="3" width="28" height="18" fill="#12a150" stroke="#0b6b35" stroke-width="1.2"/>' +
+          '<text x="22" y="15.2" font-family="Arial,sans-serif" font-weight="900" font-size="7.6" fill="#fff" text-anchor="middle" letter-spacing=".3">START</text>';
+    }
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50" viewBox="0 0 40 50">' +
+      '<line x1="7" y1="2" x2="7" y2="46" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>' +
+      '<line x1="7" y1="2" x2="7" y2="46" stroke="#333" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<g style="filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))">' + f + '</g>' +
+      '<circle cx="7" cy="46" r="3.6" fill="' + (col || '#e10600') + '" stroke="#fff" stroke-width="1.6"/></svg>';
+  }
+
   window.loadKmlForEvent = function(eventId) {
     clearKml();
     if (!eventId) return;
@@ -3404,6 +3422,14 @@ function switchSpTab(tab) {
           stage.path.forEach(function(pt){ bounds.extend(pt); });
         });
         data.markers.forEach(function(m){
+          if (m.label === 'S' || m.label === 'FF') {
+            _kmlMark.push(new google.maps.Marker({
+              position: m.pos, map: map, title: m.title, zIndex: m.label === 'FF' ? 12 : 11,
+              icon: { url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(rhFlagSvg(m.label, m.bg)),
+                scaledSize: new google.maps.Size(40, 50), anchor: new google.maps.Point(7, 46) }
+            }));
+            return;
+          }
           var r = m.label.length > 1 ? 15 : 18;
           var fs = m.label.length > 2 ? 9 : m.label.length > 1 ? 11 : 14;
           var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + (r*2) + '" height="' + (r*2) + '" viewBox="0 0 ' + (r*2) + ' ' + (r*2) + '">'

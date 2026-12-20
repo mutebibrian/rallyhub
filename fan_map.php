@@ -51,6 +51,23 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
       html: '<div style="min-width:' + w + 'px;height:30px;padding:0 4px;box-sizing:border-box;border-radius:15px;background:' + bg + ';color:' + fg +
             ';border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font:800 12px Inter,system-ui,sans-serif">' + txt + '</div>'});
   }
+  function rhFlagSvg(kind, col) {
+    // Start = green flag, FF = chequered flag; pole base dot in the stage colour
+    var f = '';
+    if (kind === 'FF') {
+      for (var r = 0; r < 3; r++) for (var c = 0; c < 4; c++)
+        f += '<rect x="' + (8 + c * 7) + '" y="' + (3 + r * 6) + '" width="7" height="6" fill="' + ((r + c) % 2 ? '#111' : '#fff') + '"/>';
+      f += '<rect x="8" y="3" width="28" height="18" fill="none" stroke="#111" stroke-width="1.2"/>';
+    } else {
+      f = '<rect x="8" y="3" width="28" height="18" fill="#12a150" stroke="#0b6b35" stroke-width="1.2"/>' +
+          '<text x="22" y="15.2" font-family="Arial,sans-serif" font-weight="900" font-size="7.6" fill="#fff" text-anchor="middle" letter-spacing=".3">START</text>';
+    }
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50" viewBox="0 0 40 50">' +
+      '<line x1="7" y1="2" x2="7" y2="46" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>' +
+      '<line x1="7" y1="2" x2="7" y2="46" stroke="#333" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<g style="filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))">' + f + '</g>' +
+      '<circle cx="7" cy="46" r="3.6" fill="' + (col || '#e10600') + '" stroke="#fff" stroke-width="1.6"/></svg>';
+  }
   // Direction-of-travel chevrons every ~70 m along a stage route
   function arrows(pts, layer) {
     var step = 70, next = 35, R = 6371000, rad = Math.PI / 180, placed = [];
@@ -97,7 +114,8 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
     // The page's points (viewing points, service, START / FF) drawn with their own symbols
     function pinFor(p) {
       var n = String(p.point_name || ''), lc = n.toLowerCase(), t = p.point_type;
-      if (t === 'stage' || / - start$| - ff\b|flying finish/i.test(n)) return /start$/i.test(n) ? badge('S', '#1f8a4c', '#fff') : badge('FF', '#111', '#fff', 36);
+      if (t === 'stage' || / - start$| - ff\b|flying finish/i.test(n))
+        return L.divIcon({className: '', iconSize: [40, 50], iconAnchor: [7, 46], popupAnchor: [8, -44], html: rhFlagSvg(/start$/i.test(n) ? 'S' : 'FF', '#e10600')});
       if (lc.indexOf('parking') >= 0) return badge('P', '#1565c0', '#fff');
       if (t === 'service') return badge('&#128295;', '#7b1fa2', '#fff');
       var m = n.match(/(\d+)\s*$/);
@@ -134,7 +152,7 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
       var dot = function (c) { return '<span style="flex:0 0 12px;width:12px;height:12px;border-radius:3px;background:' + c + ';display:inline-block"></span>'; };
       var body = row('<span style="flex:0 0 16px;height:4px;background:#e10600;display:inline-block"></span>', 'Stage (closed road)') +
         row('<span style="flex:0 0 16px;height:0;border-top:3px dashed #1f8a4c;display:inline-block"></span>', 'Spectator road') +
-        row(dot('#f2b705'), 'Viewing point') + row(dot('#1f8a4c'), 'S: stage start') + row(dot('#111'), 'FF: flying finish') +
+        row(dot('#f2b705'), 'Viewing point') + row(rhFlagSvg('S').replace('width="40" height="50"', 'width="16" height="20" style="vertical-align:middle"'), 'Stage start') + row(rhFlagSvg('FF').replace('width="40" height="50"', 'width="16" height="20" style="vertical-align:middle"'), 'Flying finish (FF)') +
         row(dot('#1565c0'), 'Parking') + row(dot('#7b1fa2'), 'Service park');
       var open = map.getSize().x >= 600;
       var paint = function () {
