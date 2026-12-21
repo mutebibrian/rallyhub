@@ -62,7 +62,7 @@ function rh_sms_send(string $to, string $text): array {
 function rh_sms_stage_time(PDO $pdo, string $car, ?int $sectionId, string $phone, array $params, ?float $elapsed): array {
     if (!rh_sms_configured()) return ['ok' => false, 'error' => 'SMS not set up'];
     if ($elapsed !== null && $sectionId !== null) {
-        $d = $pdo->prepare("SELECT 1 FROM rhl_wa_log WHERE car_number = ? AND section_id = ? AND status = 'sms sent' AND ABS(elapsed_seconds - ?) < 0.005 LIMIT 1");
+        $d = $pdo->prepare("SELECT 1 FROM rhl_wa_log WHERE car_number = ? AND section_id = ? AND status IN ('sms sent','sms delivered') AND ABS(elapsed_seconds - ?) < 0.005 LIMIT 1");
         $d->execute([$car, $sectionId, $elapsed]);
         if ($d->fetch()) return ['ok' => true, 'id' => null];
     }

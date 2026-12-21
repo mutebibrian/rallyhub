@@ -63,7 +63,7 @@ function rh_pos_send(PDO $pdo, int $eventId, string $car, array $S, bool $final,
 
     $n = $S['finished'];
     $tag = '[' . ($final ? 'final' : 'pos') . " e$eventId P{$row['pos']}/$n]";
-    $q = $pdo->prepare("SELECT 1 FROM rhl_wa_log WHERE car_number = ? AND section_id IS NULL AND message LIKE ? AND status IN ('sent','delivered','read','sms sent') AND ABS(elapsed_seconds - ?) < 0.005 LIMIT 1");
+    $q = $pdo->prepare("SELECT 1 FROM rhl_wa_log WHERE car_number = ? AND section_id IS NULL AND message LIKE ? AND status IN ('sent','delivered','read','sms sent','sms delivered') AND ABS(elapsed_seconds - ?) < 0.005 LIMIT 1");
     // running position: once per total; final position: once per total and position
     $q->execute([$car, $final ? $tag . '%' : "[pos e$eventId %", $row['total']]);
     if ($q->fetch()) return 'already sent';
