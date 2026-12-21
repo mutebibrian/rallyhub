@@ -238,6 +238,59 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'ack') {
 }
 
 // ============================================================
+//  AJAX — Crew communications log (COM box buttons, app messages,
+//  car-to-car warnings, Race Control messages and answers)
+//    GET  ?ajax=comlog[&hours=12]
+//    POST ?ajax=comlog_ack    id=<alert id>            → marked handled by this user
+//    POST ?ajax=comlog_reply  device_id=  message=     → message to the car (YES/NO answer)
+// ============================================================
+if (isset($_GET['ajax']) && in_array($_GET['ajax'], ['comlog', 'comlog_ack', 'comlog_reply'], true)) {
+    header('Content-Type: application/json'); header('Cache-Control: no-store');
+    $who = (string)(($_SESSION['fia_user']['full_name'] ?? '') ?: ($_SESSION['fia_user']['username'] ?? ($_SESSION['name'] ?? 'dashboard')));
+    try {
+        if ($_GET['ajax'] === 'comlog_ack') {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(['success' => false]); exit; }
+            $pdo->prepare("UPDATE alerts SET is_acknowledged = 1, acknowledged_at = COALESCE(acknowledged_at, NOW()), acknowledged_by = ? WHERE id = ?")
+                ->execute([mb_substr($who, 0, 60), (int)($_POST['id'] ?? 0)]);
+            echo json_encode(['success' => true]); exit;
+        }
+        if ($_GET['ajax'] === 'comlog_reply') {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(['success' => false]); exit; }
+            if (($_SESSION['fia_user']['role'] ?? '') === 'viewer') { http_response_code(403); echo json_encode(['success' => false, 'error' => 'View-only account']); exit; }
+            $dev = (int)($_POST['device_id'] ?? 0); $msg = mb_substr(trim((string)($_POST['message'] ?? '')), 0, 255);
+            if (!$dev || $msg === '') { echo json_encode(['success' => false, 'error' => 'Car and message needed']); exit; }
+            $ev = (int)($pdo->query("SELECT event_id FROM rally_sections rs JOIN active_section_runs a ON a.section_id = rs.id WHERE a.device_id = $dev ORDER BY a.id DESC LIMIT 1")->fetchColumn() ?: 0);
+            $pdo->prepare("INSERT INTO fia_messages (event_id, sender_user_id, device_id, direction, message) VALUES (?,?,?,'rc_to_car',?)")
+                ->execute([$ev, (int)($_SESSION['fia_user']['id'] ?? 0), $dev, $msg]);
+            echo json_encode(['success' => true]); exit;
+        }
+        $hours = max(1, min(72, (int)($_GET['hours'] ?? 12)));
+        $rows = $pdo->query("
+            SELECT a.id, a.device_id, a.alert_type AS type, a.alert_value AS text, a.latitude AS lat, a.longitude AS lng,
+                   a.created_at AS t, a.is_acknowledged AS handled, a.acknowledged_at AS handled_at, a.acknowledged_by AS handled_by,
+                   d.car_number AS car, d.driver_name AS driver, 'car' AS dir
+            FROM alerts a LEFT JOIN devices d ON d.id = a.device_id
+            WHERE a.alert_type IN ('sos','danger','overtake','ok','message','impact','section_stopped')
+              AND a.created_at >= NOW() - INTERVAL $hours HOUR
+            ORDER BY a.id DESC LIMIT 150")->fetchAll(PDO::FETCH_ASSOC);
+        try {
+            $rc = $pdo->query("
+                SELECT m.id, m.device_id, 'rc' AS type, m.message AS text, NULL AS lat, NULL AS lng, m.sent_at AS t,
+                       (m.response IS NOT NULL) AS handled, m.responded_at AS handled_at, m.response AS handled_by,
+                       d.car_number AS car, d.driver_name AS driver, 'rc' AS dir, m.delivered_at
+                FROM fia_messages m LEFT JOIN devices d ON d.id = m.device_id
+                WHERE m.direction = 'rc_to_car' AND m.sent_at >= NOW() - INTERVAL $hours HOUR
+                ORDER BY m.id DESC LIMIT 80")->fetchAll(PDO::FETCH_ASSOC);
+            $rows = array_merge($rows, $rc);
+        } catch (Throwable $e) {}
+        usort($rows, fn($a, $b) => strcmp((string)$b['t'], (string)$a['t']));
+        $open = count(array_filter($rows, fn($r) => $r['dir'] === 'car' && !$r['handled'] && in_array($r['type'], ['sos','impact','danger','section_stopped','message'], true)));
+        echo json_encode(['success' => true, 'items' => array_slice($rows, 0, 200), 'open' => $open, 'server_time' => date('Y-m-d H:i:s')]);
+    } catch (Throwable $e) { echo json_encode(['success' => false, 'error' => $e->getMessage()]); }
+    exit;
+}
+
+// ============================================================
 //  AJAX MODE — POST ?ajax=saveroute  saves a computed encoded
 //  polyline back to rally_sections.route_waypoints so the Directions
 //  API only gets called once per section ever.
@@ -1018,6 +1071,34 @@ try {
 
         /* -- TIMES TABLE ------------------------------------ */
         .times-panel { margin-top: 14px; }
+        .com-panel .panel-head { flex-wrap: wrap; gap: 8px; }
+        .com-open { background: var(--red); color: #fff; border-radius: 999px; padding: 1px 9px; font-size: .72rem; letter-spacing: .02em; }
+        .com-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .com-filters { display: flex; gap: 4px; flex-wrap: wrap; }
+        .com-filters button { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 4px 10px; font: 600 .74rem 'Barlow', sans-serif; cursor: pointer; }
+        .com-filters button.on { background: var(--heading); color: var(--surface); border-color: var(--heading); }
+        #comSearch { border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font: .8rem 'Barlow', sans-serif; width: 140px; background: var(--surface); color: var(--text); }
+        .com-list { max-height: 420px; overflow-y: auto; }
+        .com-row { display: grid; grid-template-columns: 34px 62px 1fr auto; gap: 10px; align-items: start; padding: 10px 14px; border-bottom: 1px solid var(--border); border-left: 4px solid transparent; }
+        .com-row.open { background: #FFF6F5; }
+        .com-row .ci { font-size: 1.1rem; text-align: center; padding-top: 2px; }
+        .com-row .ct { font: .72rem 'JetBrains Mono', monospace; color: var(--mist); padding-top: 3px; }
+        .com-row .cm { font-size: .84rem; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
+        .com-row .cm b { font-family: 'Barlow Condensed', sans-serif; font-size: .95rem; letter-spacing: .02em; }
+        .com-row .cs { font-size: .72rem; color: var(--mist); margin-top: 3px; }
+        .com-row .cs .done { color: var(--green); font-weight: 600; }
+        .com-row .cs .wait { color: var(--red); font-weight: 700; }
+        .com-row .ca { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+        .com-row .ca button { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 6px; padding: 4px 8px; font: 600 .72rem 'Barlow', sans-serif; cursor: pointer; white-space: nowrap; }
+        .com-row .ca button.go { background: var(--green); color: #fff; border-color: var(--green); }
+        .com-row.t-sos, .com-row.t-impact { border-left-color: var(--red); }
+        .com-row.t-danger, .com-row.t-section_stopped { border-left-color: #F57F17; }
+        .com-row.t-overtake { border-left-color: #1565C0; }
+        .com-row.t-ok { border-left-color: var(--green); }
+        .com-row.t-message { border-left-color: #6D28D9; }
+        .com-row.t-rc { border-left-color: var(--mist); background: var(--surface2); }
+        .com-empty { padding: 22px; text-align: center; color: var(--mist); font-size: .85rem; }
+        @media (max-width: 640px) { .com-row { grid-template-columns: 28px 1fr; } .com-row .ct { grid-column: 2; order: -1; } .com-row .ca { grid-column: 1 / -1; justify-content: flex-start; } #comSearch { width: 100%; } }
         .times-table { width: 100%; border-collapse: collapse; }
         .times-table thead th {
             background: var(--surface2);
@@ -1911,6 +1992,24 @@ body.ops-light .page-wrap .dataTables_wrapper input,body.ops-light .page-wrap .d
 </div>
 
 <div class="page-wrap">
+    <!-- Crew communications: COM box buttons, app messages, car-to-car warnings, Race Control messages -->
+    <div class="panel com-panel" id="comPanel">
+        <div class="panel-head">
+            <div class="panel-title"><i class="fas fa-tower-broadcast"></i> Crew Communications <span class="com-open" id="comOpen" hidden></span></div>
+            <div class="com-tools">
+                <div class="com-filters" id="comFilters">
+                    <button type="button" class="on" data-f="all">All</button>
+                    <button type="button" data-f="open">Needs follow-up</button>
+                    <button type="button" data-f="sos">SOS / crash</button>
+                    <button type="button" data-f="danger">Danger / stopped</button>
+                    <button type="button" data-f="overtake">Overtake</button>
+                    <button type="button" data-f="msg">Messages</button>
+                </div>
+                <input type="search" id="comSearch" placeholder="Car # or name" aria-label="Filter by car">
+            </div>
+        </div>
+        <div class="panel-body p0"><div class="com-list" id="comList"><div class="com-empty">Loading…</div></div></div>
+    </div>
     <!-- Section times table -->
     <div class="panel times-panel">
         <div class="panel-head">
@@ -3769,5 +3868,73 @@ function switchSpTab(tab) {
 })();
 </script>
 <?php if (fia_logged_in()) { require_once __DIR__ . '/fia_panel.php'; } ?>
+<script>
+/* ── Crew communications log ───────────────────────────────────────────── */
+(function () {
+  var items = [], filter = 'all', q = '', lastTop = null, first = true;
+  var ICON = { sos:'🆘', impact:'💥', danger:'⚠️', section_stopped:'🛑', overtake:'⏩', ok:'✅', message:'💬', rc:'📨' };
+  var LABEL = { sos:'SOS', impact:'CRASH', danger:'DANGER', section_stopped:'STOPPED ON STAGE', overtake:'OVERTAKE', ok:'OK / ALL CLEAR', message:'MESSAGE', rc:'RACE CONTROL → CAR' };
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function needs(r) { return r.dir === 'car' && !+r.handled && ['sos','impact','danger','section_stopped','message'].indexOf(r.type) >= 0; }
+  function match(r) {
+    if (filter === 'open' && !needs(r)) return false;
+    if (filter === 'sos' && ['sos','impact'].indexOf(r.type) < 0) return false;
+    if (filter === 'danger' && ['danger','section_stopped'].indexOf(r.type) < 0) return false;
+    if (filter === 'overtake' && r.type !== 'overtake') return false;
+    if (filter === 'msg' && ['message','rc','ok'].indexOf(r.type) < 0) return false;
+    if (q) { var h = ((r.car || '') + ' ' + (r.driver || '') + ' ' + (r.text || '')).toLowerCase(); if (h.indexOf(q) < 0) return false; }
+    return true;
+  }
+  function render() {
+    var box = document.getElementById('comList'); if (!box) return;
+    var list = items.filter(match);
+    if (!list.length) { box.innerHTML = '<div class="com-empty">' + (items.length ? 'Nothing matches this filter.' : 'No crew communications in the last 12 hours.') + '</div>'; return; }
+    box.innerHTML = list.map(function (r) {
+      var open = needs(r), car = r.car ? '#' + esc(r.car) : '', t = String(r.t || '').slice(11, 19);
+      var status;
+      if (r.dir === 'rc') status = +r.handled ? '<span class="done">Answered ' + esc(String(r.handled_by || '').toUpperCase()) + ' ' + esc(String(r.handled_at || '').slice(11, 16)) + '</span>'
+                                       : (r.delivered_at ? 'Delivered ' + esc(String(r.delivered_at).slice(11, 16)) + ', waiting for answer' : 'Waiting for the car to receive it');
+      else if (+r.handled) status = '<span class="done">Handled' + (r.handled_by ? ' by ' + esc(r.handled_by) : '') + (r.handled_at ? ' ' + esc(String(r.handled_at).slice(11, 16)) : '') + '</span>';
+      else status = open ? '<span class="wait">Needs follow-up</span>' : 'Logged';
+      var acts = '';
+      if (r.lat && r.lng && +r.lat !== 0) acts += '<button type="button" data-map="' + (+r.lat) + ',' + (+r.lng) + '">Map</button>';
+      if (r.device_id) acts += '<button type="button" data-reply="' + (+r.device_id) + '" data-car="' + esc(r.car || '') + '">Message car</button>';
+      if (r.dir === 'car' && !+r.handled) acts += '<button type="button" class="go" data-ack="' + (+r.id) + '">Handled</button>';
+      return '<div class="com-row t-' + esc(r.type) + (open ? ' open' : '') + '"><div class="ci">' + (ICON[r.type] || '•') + '</div><div class="ct">' + esc(t) + '</div>' +
+        '<div class="cm"><b>' + LABEL[r.type] + (car ? ' · ' + car : '') + (r.driver ? ' · ' + esc(r.driver) : '') + '</b><br>' + esc(r.text) + '<div class="cs">' + status + '</div></div>' +
+        '<div class="ca">' + acts + '</div></div>';
+    }).join('');
+  }
+  function beep() { try { var c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.value = .15; o.connect(g); g.connect(c.destination); o.start(); setTimeout(function () { o.stop(); }, 250); } catch (e) {} }
+  function load() {
+    fetch('index.php?ajax=comlog', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.success) return;
+      items = d.items || [];
+      var top = items.length ? items[0].dir + items[0].id : null;
+      if (!first && top && top !== lastTop && items[0].dir === 'car') beep();
+      lastTop = top; first = false;
+      var b = document.getElementById('comOpen'); if (b) { b.hidden = !d.open; b.textContent = d.open + ' open'; }
+      render();
+    }).catch(function () {});
+  }
+  function post(url, data) { var f = new FormData(); for (var k in data) f.append(k, data[k]); return fetch(url, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('#comFilters button');
+    if (t) { filter = t.dataset.f; document.querySelectorAll('#comFilters button').forEach(function (b) { b.classList.toggle('on', b === t); }); render(); return; }
+    t = e.target.closest('#comList button'); if (!t) return;
+    if (t.dataset.ack) { t.disabled = true; post('index.php?ajax=comlog_ack', { id: t.dataset.ack }).then(load); }
+    else if (t.dataset.map) {
+      var p = t.dataset.map.split(',');
+      if (typeof map !== 'undefined' && map && map.panTo) { map.panTo({ lat: +p[0], lng: +p[1] }); map.setZoom(16); document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      else window.open('https://www.google.com/maps?q=' + p[0] + ',' + p[1], '_blank');
+    } else if (t.dataset.reply) {
+      var m = prompt('Message to car ' + (t.dataset.car ? '#' + t.dataset.car : '') + ' (the crew answers YES or NO):');
+      if (m && m.trim()) post('index.php?ajax=comlog_reply', { device_id: t.dataset.reply, message: m.trim() }).then(function (d) { if (!d.success) alert(d.error || 'Not sent'); load(); });
+    }
+  });
+  document.addEventListener('input', function (e) { if (e.target.id === 'comSearch') { q = e.target.value.trim().toLowerCase(); render(); } });
+  load(); setInterval(load, 4000);
+})();
+</script>
 </body>
 </html>%    
