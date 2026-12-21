@@ -55,6 +55,9 @@ $targets = [
     'rhl_tc_times'          => ['Time control check-ins (marshals)',  "event_id=$eid"],
     'rally_tc_entries'      => ['Time control times (time cards)',    "event_id=$eid"],
     'slow_zone_infractions' => ['Slow-zone speeding records',         "slow_zone_id IN (SELECT id FROM slow_zones WHERE event_id=$eid)"],
+    // WhatsApp / SMS sent for these times (else a real time equal to a test one would be taken as "already sent")
+    'rhl_wa_log'            => ['WhatsApp / SMS result messages',     "section_id IN ($inRhl) OR (section_id IS NULL AND (message LIKE '[pos e$eid %' OR message LIKE '[final e$eid %'))"],
+    'rhl_alerts'            => ['Jump-start / DNF alerts',            "section_id IN ($inRhl)"],
 ];
 if (!isset($opt['keep-penalties'])) {
     $targets['rally_penalty_auto'] = ['Automatic penalty decisions', "event_id=$eid"];
