@@ -2137,6 +2137,7 @@ function sendBrowserNotif(type, who, message) {
 }
 
 function flashScreen(type) {
+    if (window.RH_COM_ALARM) return;   // the Crew Communications alarm (full screen until handled) shows these
     const colors = { sos:'rgba(198,40,40,0.88)', danger:'rgba(245,127,23,0.82)', impact:'rgba(109,40,217,0.88)', section_stopped:'rgba(242,194,0,0.90)' };
     const textCol = type === 'section_stopped' ? '#111318' : '#fff';
     if (!colors[type]) return;
@@ -3914,9 +3915,75 @@ function switchSpTab(tab) {
       if (!first && top && top !== lastTop && items[0].dir === 'car') beep();
       lastTop = top; first = false;
       var b = document.getElementById('comOpen'); if (b) { b.hidden = !d.open; b.textContent = d.open + ' open'; }
-      render();
+      render(); alarm(d.server_time);
     }).catch(function () {});
   }
+  /* ── Full-screen alarm: stays (red, pulsing, siren) until someone presses HANDLED ── */
+  window.RH_COM_ALARM = true;
+  var snooze = {}, shown = null, siren = null, actx = null;
+  var RANK = { sos: 0, impact: 0, message: 1, section_stopped: 2, danger: 2 };
+  function sirenOn() {
+    if (siren) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume();
+      var o = actx.createOscillator(), g = actx.createGain(); o.type = 'sawtooth'; g.gain.value = .18; o.connect(g); g.connect(actx.destination); o.start();
+      siren = setInterval(function () { o.frequency.setValueAtTime(o.frequency.value > 800 ? 600 : 1000, actx.currentTime); }, 420); siren.o = o;
+    } catch (e) {}
+  }
+  function sirenOff() { if (siren) { clearInterval(siren); try { siren.o.stop(); } catch (e) {} siren = null; } }
+  document.addEventListener('click', function () { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {} }, { once: true });
+  function ensureOverlay() {
+    var el = document.getElementById('comAlarm'); if (el) return el;
+    var st = document.createElement('style');
+    st.textContent = '#comAlarm{position:fixed;inset:0;z-index:10000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;color:#fff;background:#C62828;animation:comPhase 1.1s ease-in-out infinite}' +
+      '#comAlarm.show{display:flex}@keyframes comPhase{0%,100%{background:#D32F2F}50%{background:#5B0000}}' +
+      '#comAlarm .ai{font-size:clamp(4rem,12vw,8rem);line-height:1}' +
+      '#comAlarm .at{font:900 clamp(2.6rem,7vw,5.5rem) "Barlow Condensed",sans-serif;letter-spacing:.06em;line-height:1}' +
+      '#comAlarm .ac{font:800 clamp(1.6rem,4vw,2.8rem) "Barlow Condensed",sans-serif;letter-spacing:.03em}' +
+      '#comAlarm .ax{font:600 clamp(1rem,2.2vw,1.35rem) "Barlow",sans-serif;max-width:900px;opacity:.95}' +
+      '#comAlarm .am{font:600 .95rem "Barlow",sans-serif;opacity:.85}' +
+      '#comAlarm .ab{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:10px}' +
+      '#comAlarm .ab button{border:0;border-radius:12px;padding:16px 26px;font:900 1.25rem "Barlow Condensed",sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;background:rgba(255,255,255,.18);color:#fff;border:2px solid rgba(255,255,255,.7)}' +
+      '#comAlarm .ab button.h{background:#fff;color:#B71C1C;border-color:#fff}';
+    document.head.appendChild(st);
+    el = document.createElement('div'); el.id = 'comAlarm'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-live', 'assertive');
+    el.innerHTML = '<div class="ai" id="caI"></div><div class="at" id="caT"></div><div class="ac" id="caC"></div><div class="ax" id="caX"></div><div class="am" id="caM"></div>' +
+      '<div class="ab"><button type="button" class="h" id="caH">Handled</button><button type="button" id="caMap">Show on map</button><button type="button" id="caMsg">Message car</button><button type="button" id="caL">Remind me in 1 min</button></div>';
+    document.body.appendChild(el);
+    el.querySelector('#caH').onclick = function () { if (!shown) return; var id = shown.id; hide(); post('index.php?ajax=comlog_ack', { id: id }).then(load); };
+    el.querySelector('#caL').onclick = function () { if (!shown) return; snooze[shown.id] = Date.now() + 60000; hide(); };
+    el.querySelector('#caMap').onclick = function () {
+      if (!shown) return; var r = shown; snooze[r.id] = Date.now() + 60000; hide();
+      if (r.lat && +r.lat !== 0) {
+        if (typeof map !== 'undefined' && map && map.panTo) { map.panTo({ lat: +r.lat, lng: +r.lng }); map.setZoom(16); document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        else window.open('https://www.google.com/maps?q=' + r.lat + ',' + r.lng, '_blank');
+      }
+    };
+    el.querySelector('#caMsg').onclick = function () {
+      if (!shown || !shown.device_id) return; var r = shown;
+      var m = prompt('Message to car #' + (r.car || '') + ' (the crew answers YES or NO):', 'Race Control: are you OK?');
+      if (m && m.trim()) post('index.php?ajax=comlog_reply', { device_id: r.device_id, message: m.trim() }).then(load);
+    };
+    return el;
+  }
+  function hide() { var el = document.getElementById('comAlarm'); if (el) el.classList.remove('show'); shown = null; sirenOff(); }
+  function alarm(now) {
+    var nowMs = now ? Date.parse(now.replace(' ', 'T')) : Date.now();
+    var open = items.filter(function (r) {
+      return needs(r) && !(snooze[r.id] > Date.now()) && (nowMs - Date.parse(String(r.t).replace(' ', 'T'))) < 30 * 60000;
+    }).sort(function (a, b) { return (RANK[a.type] - RANK[b.type]) || String(b.t).localeCompare(String(a.t)); });
+    if (!open.length) { if (shown) hide(); return; }
+    var r = open[0], el = ensureOverlay();
+    shown = r;
+    document.getElementById('caI').textContent = ICON[r.type] || '⚠️';
+    document.getElementById('caT').textContent = LABEL[r.type];
+    document.getElementById('caC').textContent = (r.car ? 'CAR #' + r.car : '') + (r.driver ? ' — ' + r.driver : '');
+    document.getElementById('caX').textContent = r.text || '';
+    document.getElementById('caM').textContent = 'Received ' + String(r.t).slice(11, 19) + (open.length > 1 ? '  ·  ' + (open.length - 1) + ' more open' : '');
+    document.getElementById('caMap').style.display = (r.lat && +r.lat !== 0) ? '' : 'none';
+    el.classList.add('show'); sirenOn();
+  }
+
   function post(url, data) { var f = new FormData(); for (var k in data) f.append(k, data[k]); return fetch(url, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
   document.addEventListener('click', function (e) {
     var t = e.target.closest('#comFilters button');
