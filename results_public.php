@@ -600,13 +600,13 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 </div>
 <div class="ntabs">
 <a class="ntab live">LIVE</a>
-<button type="button" class="ntab rp-bell" id="rpBell" onclick="rpOpen()" aria-label="Phone alerts"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z"/></svg> <span id="rpBellTxt">Get alerts</span></button>
 <a class="ntab <?=$view==="stage"?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'stage']))?>">Stage Results</a>
 <?php if($multiLeg):foreach($days as $_dn=>$_ds):?><a class="ntab <?=$view==="leg"&&$selLeg==$_dn?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'leg','leg'=>$_dn]))?>">Leg <?=$_dn?></a><?php endforeach;endif;?>
 <a class="ntab <?=$view==="overall"?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'overall']))?>">Result All SS</a>
 <a class="ntab <?=$view==="winners"?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'winners']))?>">Stage Winners</a>
 <a class="ntab <?=$view==="penalties"?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'penalties']))?>">Penalties</a>
 <a class="ntab <?=$view==="entry"?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'entry']))?>">Entry List</a>
+<button type="button" class="ntab rp-bell" id="rpBell" onclick="rpOpen()" aria-label="Phone alerts"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z"/></svg> <span id="rpBellTxt">Get alerts</span></button>
 </div>
 <div class="snav">
 <?php foreach($days as $dn=>$ds):?>
