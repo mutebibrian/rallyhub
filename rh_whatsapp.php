@@ -149,14 +149,16 @@ function rh_wa_notify_stage_time(PDO $pdo, int $rhlSectionId, string $car, float
     $stage = trim(($sr['section_code'] ?? '') . ' ' . ($sr['section_name'] ?? '')) ?: 'the stage';
     $stage = preg_replace('/^(\S+)\s+\1\b\s*/i', '$1 ', $stage);   // "SS1 SS1 Name" -> "SS1 Name"
     $params = [rh_wa_nice((string)($cr['driver_name'] ?? '')) ?: 'Car ' . $car, $stage, rh_wa_nice((string)($sr['event_name'] ?? '')) ?: 'the rally', rh_wa_fmt($elapsed)];
+    // 'sms_mode' => 'always' in config/secrets.php: every stage time also goes by SMS (reaches phones without data / WhatsApp)
+    $smsAlways = rh_sms_configured() && (string)rh_secret('sms_mode') === 'always';
     if (rh_wa_configured()) {
         $r = rh_wa_send_template($phone, $params);
         $pdo->prepare("INSERT INTO rhl_wa_log (car_number, section_id, phone, message, elapsed_seconds, status, wa_message_id, error, captured_at, sent_at) VALUES (?,?,?,?,?,?,?,?,?,?)")
             ->execute([$car, $rhlSectionId, $phone, implode(' | ', $params), $elapsed, $r['ok'] ? 'sent' : 'failed', $r['id'] ?? null, $r['error'] ?? null, $capturedAt, (new DateTime())->format('Y-m-d H:i:s.v')]);
-        if ($r['ok']) return 'sent';
+        if ($r['ok'] && !$smsAlways) return 'sent';
     }
     // WhatsApp not set up or refused it: SMS backup (Africa's Talking)
-    if (rh_sms_configured()) { $s = rh_sms_stage_time($pdo, $car, $rhlSectionId, $phone, $params, $elapsed); return $s['ok'] ? 'sms sent' : 'sms failed: ' . $s['error']; }
+    if (rh_sms_configured()) { $s = rh_sms_stage_time($pdo, $car, $rhlSectionId, $phone, $params, $elapsed); return (!empty($r['ok']) ? 'sent + ' : '') . ($s['ok'] ? 'sms sent' : 'sms failed: ' . $s['error']); }
     return isset($r) ? 'failed: ' . $r['error'] : 'nothing set up';
 }
 

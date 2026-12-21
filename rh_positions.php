@@ -79,7 +79,7 @@ function rh_pos_send(PDO $pdo, int $eventId, string $car, array $S, bool $final,
         $r = rh_wa_send_template($phone, $params);
         $pdo->prepare("INSERT INTO rhl_wa_log (car_number, section_id, phone, message, elapsed_seconds, status, wa_message_id, error, sent_at) VALUES (?,NULL,?,?,?,?,?,?,NOW(3))")
             ->execute([$car, $phone, $msg, $row['total'], $r['ok'] ? 'sent' : 'failed', $r['id'] ?? null, $r['error'] ?? null]);
-        if ($r['ok']) return 'sent';
+        if ($r['ok'] && (string)rh_secret('sms_mode') !== 'always') return 'sent';
     }
     if (rh_sms_configured()) {
         $r = rh_sms_send($phone, "Rally Hub: {$params[0]}, {$params[1]} at {$params[2]}: $time (provisional).");
