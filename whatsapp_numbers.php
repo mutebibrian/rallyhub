@@ -44,7 +44,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $r = rh_wa_send_template($to, [$cr['driver_name'] ?: 'Car ' . $cr['car_number'], 'TEST stage', 'Rally Hub test message', '0:00.00']);
             $pdo->prepare("INSERT INTO rhl_wa_log (car_number, section_id, phone, message, elapsed_seconds, status, wa_message_id, error) VALUES (?,NULL,?,?,NULL,?,?,?)")
                 ->execute([$cr['car_number'], $to, 'TEST', $r['ok'] ? 'test sent' : 'test failed', $r['id'] ?? null, $r['error'] ?? null]);
-            if ($r['ok']) $msg = 'Test sent to car ' . $cr['car_number'] . ' (+' . $to . ').'; else $err = 'Test to car ' . $cr['car_number'] . ' failed: ' . $r['error'];
+            if ($r['ok']) $msg = 'WhatsApp test sent to car ' . $cr['car_number'] . ' (+' . $to . ').'; else $err = 'WhatsApp test to car ' . $cr['car_number'] . ' failed: ' . $r['error'];
+            // results also go by SMS (sms_mode = always): the test does too, so both can be checked with one press
+            if (rh_sms_configured() && (string)rh_secret('sms_mode') === 'always') {
+                $s = rh_sms_stage_time($pdo, (string)$cr['car_number'], null, $to, [$cr['driver_name'] ?: 'Car ' . $cr['car_number'], 'TEST stage', 'Rally Hub test', '0:00.00'], null);
+                if ($s['ok']) $msg = trim(($msg ?? '') . ' SMS test sent too.'); else $err = trim(($err ?? '') . ' SMS test failed: ' . $s['error']);
+            }
         }
     }
 }
