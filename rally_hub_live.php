@@ -218,6 +218,18 @@ function fmt(float $sec): string {
 }
 // Car number as the entry list writes it: a marshal typing "3" for car "03" (or "01" for car "1")
 // gets the entry-list number, so the time joins that crew and not a separate "Car 3".
+/** Tracker/app record (devices.id) of a car: "3" also finds "03". */
+function driverDeviceId(string $car): int {
+    $car = strtoupper(trim($car)); if ($car === '') return 0;
+    $q = db()->prepare("SELECT id FROM devices WHERE car_number = ? ORDER BY status = 'active' DESC, id DESC LIMIT 1");
+    $q->execute([$car]); $id = (int)$q->fetchColumn();
+    if (!$id && ctype_digit($car)) {
+        $q = db()->prepare("SELECT id FROM devices WHERE car_number REGEXP '^[0-9]+$' AND CAST(car_number AS UNSIGNED) = ? ORDER BY status = 'active' DESC, id DESC LIMIT 1");
+        $q->execute([(int)$car]); $id = (int)$q->fetchColumn();
+    }
+    return $id;
+}
+
 function canonCar(string $car): string {
     if ($car === '' || !ctype_digit($car)) return $car;
     static $map = null;
@@ -266,6 +278,11 @@ if (isset($_GET['api'])) {
             if (!$row) out(['error'=>'Invalid car number or PIN'],401);
             $_SESSION['rhl'] = ['id'=>$row['id'],'name'=>$row['driver_name'],'car'=>$row['car_number'],
                                 'class'=>$row['car_class'],'co'=>$row['co_driver_name'],'role'=>'driver','type'=>'driver'];
+            // the same sign-in lets this car use the COM buttons (driver_alert.php) and the
+            // Race Control link (car_api.php: red flag, messages, car-to-car warnings)
+            $_SESSION['driver_car'] = $row['car_number'];
+            $dv = driverDeviceId($row['car_number']);
+            if ($dv) $_SESSION['driver_device'] = $dv; else unset($_SESSION['driver_device']);
             out(['ok'=>true,'user'=>$_SESSION['rhl']]);
         }
         out(['error'=>'Invalid type'],400);
@@ -590,7 +607,16 @@ if (isset($_GET['api'])) {
         $st   = db()->prepare("SELECT * FROM rhl_comms WHERE id>? AND (target='all' OR (target='specific' AND target_car=?))
             ORDER BY created_at DESC LIMIT 20");
         $st->execute([$since,$car]);
-        out(['comms'=>$st->fetchAll()]);
+        $rc = [];
+        try {
+            $dv = (int)($_SESSION['driver_device'] ?? 0) ?: driverDeviceId($car);
+            if ($dv) {
+                $q = db()->prepare("SELECT id, message, sent_at AS created_at, response FROM fia_messages
+                                    WHERE device_id = ? AND direction = 'rc_to_car' AND sent_at >= NOW() - INTERVAL 12 HOUR ORDER BY id DESC LIMIT 20");
+                $q->execute([$dv]); $rc = $q->fetchAll();
+            }
+        } catch (Throwable $e) {}
+        out(['comms'=>$st->fetchAll(),'rc'=>$rc,'device_id'=>$dv ?? 0]);
     }
 
     // SEND COMM (admin/marshal)
@@ -695,6 +721,14 @@ body{background:var(--bg);color:var(--fg);font-family:'Barlow',system-ui,sans-se
 .nav-logo img{height:30px;width:auto;display:block}
 .nav-role{margin-left:auto;font-size:.75rem;color:var(--fg2);background:var(--bg3);
           padding:3px 10px;border-radius:20px}
+.cb-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cb-btn{border:0;border-radius:14px;padding:20px 8px;color:#fff;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:1.35rem;letter-spacing:.06em;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer}
+.cb-btn b{font-size:1.9rem;line-height:1}
+.cb-btn:active{transform:scale(.97)}
+.cb-overtake{background:#1565C0}.cb-sos{background:#C62828}.cb-danger{background:#F57F17}.cb-ok{background:#2E7D32}
+.cb-status{font-size:.85rem;margin-top:10px;color:var(--fg2)}
+.cb-status.ok{color:var(--green)}.cb-status.err{color:#C62828;font-weight:700}
+.cb-gps{font-size:.75rem;margin-top:4px;color:var(--fg2)}
 .nav-logout{background:none;border:1px solid var(--border);color:var(--fg2);
             padding:4px 10px;border-radius:6px;font-size:.75rem;cursor:pointer}
 .nav-logout:hover{color:var(--fg);border-color:var(--fg2)}
@@ -1252,9 +1286,20 @@ textarea:focus{border-color:var(--gold)}
       </div>
 
       <!-- COM Box -->
-      <div id="panel-comms" class="section-wrap hidden">
+      <div id="panel-driver-comms" class="section-wrap hidden">
         <div class="card">
-          <div class="card-title">📡 COM Box — Race Control Messages</div>
+          <div class="card-title">📡 COM Box — to Race Control</div>
+          <div class="cb-grid">
+            <button class="cb-btn cb-overtake" onclick="comSend('overtake')"><b>⏩</b>OVERTAKE</button>
+            <button class="cb-btn cb-sos" onclick="comSOS()"><b>🆘</b>SOS</button>
+            <button class="cb-btn cb-danger" onclick="comSend('danger')"><b>⚠️</b>DANGER</button>
+            <button class="cb-btn cb-ok" onclick="comSend('ok')"><b>✅</b>OK / QUIT</button>
+          </div>
+          <div id="cb-status" class="cb-status">Buttons go straight to the Race Control dashboard. OVERTAKE also alerts the car up to 500 m ahead of you.</div>
+          <div id="cb-gps" class="cb-gps">GPS: waiting…</div>
+        </div>
+        <div class="card">
+          <div class="card-title">📨 Messages from Race Control</div>
           <div id="d-comms-wrap"><div class="empty-state">No messages yet</div></div>
         </div>
       </div>
@@ -1354,6 +1399,7 @@ async function loginDriver() {
 }
 
 async function logout() {
+  stopCarLink();
   await api('logout', {});
   clearInterval(pollInterval);
   user=null; clearInterval(ffClockInterval);
@@ -1394,8 +1440,41 @@ function showApp(type) {
     loadDriverResults();
     loadComms();
     startDriverPolling();
+    startCarLink();
   }
 }
+
+// ── COM BOX → Race Control + car-to-car (driver) ─────────────────────────────
+let carPos = null, carWatch = null;
+function startCarLink() {
+  if (navigator.geolocation && carWatch === null) {
+    carWatch = navigator.geolocation.watchPosition(p => {
+      carPos = [p.coords.latitude, p.coords.longitude];
+      const g = $('cb-gps'); if (g) g.textContent = 'GPS: ' + carPos[0].toFixed(5) + ', ' + carPos[1].toFixed(5) + ' (±' + Math.round(p.coords.accuracy) + ' m)';
+    }, () => { const g = $('cb-gps'); if (g) g.textContent = 'GPS: no signal — allow location for car-to-car alerts'; },
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 });
+  }
+  if (window.RHCarLink) RHCarLink.start({ device: () => user && user.car ? { car: user.car } : null, pos: () => carPos });
+  if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(() => {});
+}
+function stopCarLink() {
+  if (window.RHCarLink) RHCarLink.stop();
+  if (carWatch !== null && navigator.geolocation) navigator.geolocation.clearWatch(carWatch);
+  carWatch = null;
+}
+async function comSend(type) {
+  const st = $('cb-status');
+  st.className = 'cb-status'; st.textContent = 'Sending ' + type.toUpperCase() + '…';
+  const body = { type, car_number: user.car };
+  if (carPos) { body.lat = carPos[0]; body.lng = carPos[1]; }
+  try {
+    const r = await fetch('driver_alert.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (d.success) { st.className = 'cb-status ok'; st.textContent = '✅ ' + type.toUpperCase() + ' received by Race Control ' + new Date().toLocaleTimeString(); if (navigator.vibrate) navigator.vibrate(150); }
+    else { st.className = 'cb-status err'; st.textContent = '❌ Not sent: ' + (d.error || 'error') + ' — call Race Control'; }
+  } catch (e) { st.className = 'cb-status err'; st.textContent = '❌ No signal — not sent. Try again or call Race Control'; }
+}
+function comSOS() { if (confirm('Send SOS to Race Control? Use only for an emergency.')) comSend('sos'); }
 
 // ── MARSHAL TABS ──────────────────────────────────────────────────────────────
 function marshalTab(tab) {
@@ -1695,16 +1774,21 @@ async function loadDriverResults() {
     </tr>`).join('')}</tbody></table>`;
 }
 
+let commCache = "";
+function escH(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 async function loadComms() {
-  const r = await api('comms&since='+lastCommId);
+  const r = await api('comms&since=0');
   const wrap=$('d-comms-wrap');
-  if (!r.comms?.length && lastCommId===0) { wrap.innerHTML='<div class="empty-state">No messages from Race Control yet</div>'; return; }
-  if (!r.comms?.length) return;
-  r.comms.forEach(c=>{ if(c.id>lastCommId) lastCommId=parseInt(c.id); });
-  wrap.innerHTML = r.comms.map(c=>`
-  <div class="comm-item ${c.priority==='urgent'?'comm-urgent':''}">
-    <div class="comm-sender">${c.sender_name} <span class="comm-time">${c.created_at}</span></div>
-    <div>${c.priority==='urgent'?'🚨 ':''} ${c.message}</div>
+  const list = (r.comms||[]).map(c => ({ t:c.created_at, who:c.sender_name, msg:c.message, urgent:c.priority==='urgent' }))
+    .concat((r.rc||[]).map(m => ({ t:m.created_at, who:'Race Control', msg:m.message, urgent:false, resp:m.response })))
+    .sort((a,b) => String(b.t).localeCompare(String(a.t)));
+  const key = JSON.stringify(list);
+  if (key === commCache) return; commCache = key;
+  if (!list.length) { wrap.innerHTML='<div class="empty-state">No messages from Race Control yet</div>'; return; }
+  wrap.innerHTML = list.map(c=>`
+  <div class="comm-item ${c.urgent?'comm-urgent':''}">
+    <div class="comm-sender">${escH(c.who)} <span class="comm-time">${escH(c.t)}</span></div>
+    <div>${c.urgent?'🚨 ':''}${escH(c.msg)}${c.resp?` <b>(you answered ${escH(c.resp.toUpperCase())})</b>`:''}</div>
   </div>`).join('');
 }
 
@@ -1953,5 +2037,6 @@ document.getElementById('m-car')?.addEventListener('keydown',e=>e.key==='Enter'&
 document.getElementById('m-car-ff')?.addEventListener('keydown',e=>e.key==='Enter'&&recordFF());
 document.getElementById('dp-co')?.addEventListener('keydown',e=>e.key==='Enter'&&addDriverToQueue());
 </script>
+<script src="car_link.js?v=1"></script>
 </body>
 </html>

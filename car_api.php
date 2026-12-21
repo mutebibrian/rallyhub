@@ -18,6 +18,11 @@
  *        → crew acknowledges the red flag ("acknowledged" on the Race Control panel)
  *
  *   POST car_api.php  action=reply  device_id=7  message_id=5  response=yes|no
+ *
+ *   Car-to-car (rh_car2car.php): the poll also returns "car_warnings" — a car stopped / SOS /
+ *   danger up to 500 m AHEAD on the stage, or a car up to 500 m BEHIND asking to overtake.
+ *   Send the phone position with the poll (&lat=..&lng=..) so cars without a tracker count too.
+ *   POST car_api.php  action=ack_warning  device_id=7  warning_id=3   → crew saw it
  *        → crew answers a Race Control message
  */
 require_once __DIR__ . '/rh_guard.php';
@@ -46,25 +51,29 @@ if (!empty($_SESSION['driver_device']) && (int)$_SESSION['driver_device'] !== $d
 $action = $_REQUEST['action'] ?? 'poll';
 
 if ($action === 'poll') {
-    // Red flags: active and not yet acknowledged by this car
-    $st = $pdo->prepare("
-        SELECT rf.id AS red_flag_id, rf.stage_name, s.section_code AS stage, rf.distance_km,
-               COALESCE(rf.issued_at, rf.incident_time) AS issued_at, rfa.received_at
-        FROM red_flag_acks rfa
-        JOIN red_flags rf ON rf.id = rfa.red_flag_id
-        LEFT JOIN rally_sections s ON s.id = rf.section_id
-        WHERE rfa.device_id = ? AND rf.status = 'active' AND rfa.acknowledged_at IS NULL
-        ORDER BY rf.id");
-    $st->execute([$deviceId]);
-    $flags = $st->fetchAll();
-    $new = array_column(array_filter($flags, fn($f) => empty($f['received_at'])), 'red_flag_id');
-    if ($new) {
-        $in = implode(',', array_map('intval', $new));
-        $pdo->exec("UPDATE red_flag_acks SET received_at = NOW(), ack_type = 'received'
-                    WHERE device_id = $deviceId AND red_flag_id IN ($in) AND received_at IS NULL");
-    }
-    foreach ($flags as &$f) { unset($f['received_at']); $f['distance_km'] = $f['distance_km'] === null ? null : (float)$f['distance_km']; }
-    unset($f);
+    // Red flags: active and not yet acknowledged by this car (a missing table must not stop the rest)
+    $flags = [];
+    try {
+        // Red flags: active and not yet acknowledged by this car
+        $st = $pdo->prepare("
+            SELECT rf.id AS red_flag_id, rf.stage_name, s.section_code AS stage, rf.distance_km,
+                   COALESCE(rf.issued_at, rf.incident_time) AS issued_at, rfa.received_at
+            FROM red_flag_acks rfa
+            JOIN red_flags rf ON rf.id = rfa.red_flag_id
+            LEFT JOIN rally_sections s ON s.id = rf.section_id
+            WHERE rfa.device_id = ? AND rf.status = 'active' AND rfa.acknowledged_at IS NULL
+            ORDER BY rf.id");
+        $st->execute([$deviceId]);
+        $flags = $st->fetchAll();
+        $new = array_column(array_filter($flags, fn($f) => empty($f['received_at'])), 'red_flag_id');
+        if ($new) {
+            $in = implode(',', array_map('intval', $new));
+            $pdo->exec("UPDATE red_flag_acks SET received_at = NOW(), ack_type = 'received'
+                        WHERE device_id = $deviceId AND red_flag_id IN ($in) AND received_at IS NULL");
+        }
+        foreach ($flags as &$f) { unset($f['received_at']); $f['distance_km'] = $f['distance_km'] === null ? null : (float)$f['distance_km']; }
+        unset($f);
+    } catch (PDOException $e) { error_log('car_api red flags: ' . $e->getMessage()); }
 
     // Messages from Race Control not answered yet (last 2 hours)
     $messages = [];
@@ -80,7 +89,14 @@ if ($action === 'poll') {
         unset($m);
     } catch (PDOException $e) {}
 
-    out(['ok' => true, 'device_id' => $deviceId, 'red_flags' => $flags, 'messages' => $messages, 'server_time' => date('c')]);
+    $warnings = [];
+    try {
+        require_once __DIR__ . '/rh_car2car.php';
+        $la = isset($_GET['lat']) ? (float)$_GET['lat'] : null; $lo = isset($_GET['lng']) ? (float)$_GET['lng'] : null;
+        $warnings = c2c_check($pdo, $deviceId, $la, $lo);
+    } catch (Throwable $e) { error_log('car2car: ' . $e->getMessage()); }
+
+    out(['ok' => true, 'device_id' => $deviceId, 'red_flags' => $flags, 'messages' => $messages, 'car_warnings' => $warnings, 'server_time' => date('c')]);
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') out(['ok' => false, 'error' => 'Use POST'], 405);
@@ -102,6 +118,12 @@ if ($action === 'reply') {
                          WHERE id = ? AND device_id = ? AND response IS NULL");
     $st->execute([$resp, $mid, $deviceId]);
     out(['ok' => true, 'message_id' => $mid, 'response' => $resp]);
+}
+
+if ($action === 'ack_warning') {
+    require_once __DIR__ . '/rh_car2car.php';
+    c2c_ack($pdo, $deviceId, (int)($_POST['warning_id'] ?? 0));
+    out(['ok' => true]);
 }
 
 out(['ok' => false, 'error' => 'Unknown action'], 400);
