@@ -625,6 +625,7 @@ if (isset($_GET['api'])) {
         $u = auth();
         if (($u['role'] ?? '') === 'driver') {
             require_once __DIR__ . '/rh_driver_alert_lib.php';
+            error_log('[send_comm from car ' . $u['car'] . '] ' . substr(json_encode($body, JSON_UNESCAPED_UNICODE), 0, 500));   // what the app sent
             $text = trim((string)($body['message'] ?? $body['text'] ?? ''));
             $type = rh_alert_type_from((string)($body['type'] ?? $body['alert_type'] ?? $body['button'] ?? ''), $text);
             if ($type === null) { if ($text === '') out(['error'=>'Empty message'],400); $type = 'message'; }
