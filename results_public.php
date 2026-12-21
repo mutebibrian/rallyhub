@@ -283,10 +283,28 @@ $_ogDesc='Live results'.($venue?' · '.$venue:'').($dateRange?' · '.$dateRange:
 <meta property="og:url" content="<?=htmlspecialchars($_base.'results_public.php?event_id='.$eventId)?>">
 <?php if($_ogImg):?><meta property="og:image" content="<?=htmlspecialchars($_ogImg)?>"><?php endif;?>
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#1f2329"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=2"><link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="manifest" href="results_manifest.php?event_id=<?=(int)$eventId?>"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1f2329"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=2"><link rel="manifest" href="/site.webmanifest?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>
+.rp-bell{display:inline-flex;align-items:center;gap:5px;cursor:pointer;border:0;font:inherit;background:transparent;color:inherit}
+.rp-bell.on{color:#ffd54a}
+.rp-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px}
+.rp-modal.show{display:flex}
+.rp-box{background:#fff;color:#1f2329;border-radius:12px;padding:18px;width:min(460px,100%);max-height:90vh;overflow:auto;font-family:Barlow,Arial,sans-serif}
+.rp-box h3{margin:0 0 4px;font-family:'Barlow Condensed',sans-serif;font-size:1.35rem;text-transform:uppercase}
+.rp-sub{margin:0 0 12px;font-size:.9rem;color:#555}
+.rp-ios{display:none;background:#fff6dc;border:1px solid #f0d88a;border-radius:8px;padding:8px 10px;font-size:.85rem;margin-bottom:10px}
+.rp-opt{display:flex;gap:8px;align-items:center;padding:6px 0;font-weight:600;cursor:pointer}
+.rp-cars{display:none;grid-template-columns:1fr 1fr;gap:4px 10px;max-height:220px;overflow:auto;border:1px solid #ddd;border-radius:8px;padding:8px;margin:4px 0 8px}
+.rp-cars.show{display:grid}
+.rp-cars label{display:flex;gap:6px;align-items:center;font-size:.85rem;cursor:pointer;min-width:0}
+.rp-cars span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#555}
+.rp-msg{min-height:1.2em;font-size:.88rem;color:#1b7a3a;margin:6px 0}.rp-msg.bad{color:#c62828}
+.rp-btns{display:flex;gap:8px;flex-wrap:wrap}
+.rp-btns button{border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;font-family:inherit}
+.rp-on{background:#1565c0;color:#fff;flex:1}.rp-off{background:#eee;color:#c62828}.rp-x{background:#eee;color:#333}
+@media(max-width:420px){.rp-cars{grid-template-columns:1fr}}
 :root{
   /* brand — unchanged */
   --green:#78BE20;
@@ -582,6 +600,7 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 </div>
 <div class="ntabs">
 <a class="ntab live">LIVE</a>
+<button type="button" class="ntab rp-bell" id="rpBell" onclick="rpOpen()" aria-label="Phone alerts"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z"/></svg> <span id="rpBellTxt">Get alerts</span></button>
 <a class="ntab <?=$view==="stage"?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'stage']))?>">Stage Results</a>
 <?php if($multiLeg):foreach($days as $_dn=>$_ds):?><a class="ntab <?=$view==="leg"&&$selLeg==$_dn?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'leg','leg'=>$_dn]))?>">Leg <?=$_dn?></a><?php endforeach;endif;?>
 <a class="ntab <?=$view==="overall"?"act":""?>" href="<?=htmlspecialchars(qs(['view'=>'overall']))?>">Result All SS</a>
@@ -864,4 +883,53 @@ echo $c.'</table></div>';?>
 })();
 </script>
 <img class="wm" src="uploads/rallyhublogo.png?v=<?=@filemtime(__DIR__.'/uploads/rallyhublogo.png')?>" alt="" aria-hidden="true">
+<?php $_rpEntry=rh_entry_list($pdo); uksort($_rpEntry,"strnatcmp"); ?>
+<div class="rp-modal" id="rpModal" onclick="if(event.target===this)rpClose()">
+ <div class="rp-box" role="dialog" aria-labelledby="rpTitle">
+  <h3 id="rpTitle">Phone alerts</h3>
+  <p class="rp-sub">Get a notification on this phone the moment a car finishes a stage, with its time and position.</p>
+  <div class="rp-ios" id="rpIos">On iPhone: tap <b>Share</b> then <b>Add to Home Screen</b>, open <b>Rally Results</b> from your home screen, and turn alerts on there.</div>
+  <label class="rp-opt"><input type="radio" name="rpMode" value="all" checked> Every car</label>
+  <label class="rp-opt"><input type="radio" name="rpMode" value="some"> Only the cars I choose</label>
+  <div class="rp-cars" id="rpCars"><?php foreach($_rpEntry as $_n=>$_c):?><label><input type="checkbox" value="<?=htmlspecialchars($_n)?>"><b>#<?=htmlspecialchars($_n)?></b> <span><?=htmlspecialchars($_c['driver_name'])?></span></label><?php endforeach;?></div>
+  <div class="rp-msg" id="rpMsg"></div>
+  <div class="rp-btns"><button type="button" class="rp-on" onclick="rpSave()">Turn on alerts</button><button type="button" class="rp-off" id="rpOffBtn" onclick="rpOff()">Turn off</button><button type="button" class="rp-x" onclick="rpClose()">Close</button></div>
+ </div>
+</div>
+<script>
+(function(){
+var EID=<?=(int)$eventId?>,K='rh_res_alerts_'+EID,M=document.getElementById('rpModal');
+function ok(){return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;}
+function ios(){return /iphone|ipad|ipod/i.test(navigator.userAgent)&&!(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches);}
+function st(){try{return JSON.parse(localStorage.getItem(K)||'null');}catch(e){return null;}}
+function save(v){try{v?localStorage.setItem(K,JSON.stringify(v)):localStorage.removeItem(K);}catch(e){}}
+function msg(t,bad){var m=document.getElementById('rpMsg');m.textContent=t;m.className='rp-msg'+(bad?' bad':'');}
+function b64(s){var b=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4));return Uint8Array.from(b,function(c){return c.charCodeAt(0);});}
+function mode(){return document.querySelector('input[name=rpMode]:checked').value;}
+function sync(){document.getElementById('rpCars').classList.toggle('show',mode()==='some');}
+function bell(){var v=st();document.getElementById('rpBellTxt').textContent=v?'Alerts on':'Get alerts';document.getElementById('rpBell').classList.toggle('on',!!v);}
+document.querySelectorAll('input[name=rpMode]').forEach(function(r){r.onchange=sync;});
+var reg=ok()?navigator.serviceWorker.register('sw-results.js',{scope:'results_public.php'}):null;
+function post(api,b){return fetch('results_push.php?api='+api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json();});}
+async function subscription(create){var r=await navigator.serviceWorker.ready;var s=await r.pushManager.getSubscription();if(!s&&create){var k=await (await fetch('results_push.php?api=key')).json();if(!k.key)throw new Error('nokey');s=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(k.key)});}return s;}
+window.rpOpen=function(){var v=st();document.getElementById('rpIos').style.display=ios()?'block':'none';
+ if(v){document.querySelector('input[name=rpMode][value='+(v.cars==='*'?'all':'some')+']').checked=true;document.querySelectorAll('#rpCars input').forEach(function(c){c.checked=v.cars!=='*'&&v.cars.indexOf(c.value)>=0;});}
+ document.getElementById('rpOffBtn').style.display=v?'':'none';sync();msg(v?(v.cars==='*'?'Alerts are on for every car.':'Alerts are on for #'+v.cars.join(', #')+'.'):'');M.classList.add('show');};
+window.rpClose=function(){M.classList.remove('show');};
+window.rpSave=async function(){
+ if(!ok()){msg(ios()?'Add this page to your Home Screen first (see above).':'This browser cannot show alerts. Try Chrome.',true);return;}
+ var cars='*';if(mode()==='some'){cars=[].map.call(document.querySelectorAll('#rpCars input:checked'),function(c){return c.value;});if(!cars.length){msg('Choose at least one car.',true);return;}}
+ msg('Turning on…');
+ try{if(await Notification.requestPermission()!=='granted'){msg('Notifications are blocked for this site. Allow them in your browser settings.',true);return;}
+  var s=await subscription(true);var r=await post('sub',{sub:s.toJSON(),event_id:EID,cars:cars});
+  if(!r.ok)throw new Error('server');save({cars:cars});bell();msg(cars==='*'?'Done. You will get an alert when any car finishes a stage.':'Done. You will get an alert when #'+cars.join(', #')+' finishes a stage.');
+  document.getElementById('rpOffBtn').style.display='';
+ }catch(e){msg(e.message==='nokey'?'Alerts are not set up on the server yet.':'Could not turn on alerts. Check your connection and try again.',true);}
+};
+window.rpOff=async function(){try{var s=ok()?await subscription(false):null;if(s)await post('unsub',{sub:s.toJSON(),event_id:EID});}catch(e){}save(null);bell();msg('Alerts are off.');document.getElementById('rpOffBtn').style.display='none';};
+bell();
+// keep the server's copy fresh (browsers can renew the subscription)
+if(ok()&&st()&&Notification.permission==='granted')subscription(false).then(function(s){if(s)post('sub',{sub:s.toJSON(),event_id:EID,cars:st().cars});}).catch(function(){});
+})();
+</script>
 </body></html>

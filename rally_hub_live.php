@@ -500,11 +500,17 @@ if (isset($_GET['api'])) {
         // (not when the time is below the stage minimum — that is usually a wrong entry, checked first)
         if ($elapsed !== null && !$dnf && !$is_jump) {
             require_once __DIR__ . '/rh_whatsapp.php';
-            if (rh_wa_configured() || rh_sms_configured()) rh_reply_then($resp, function () use ($sid, $car, $elapsed) {
-                rh_wa_notify_stage_time(db(), $sid, $car, (float)$elapsed);
-                // total of all the stages and the position, once the car has a time on each one
-                require_once __DIR__ . '/rh_positions.php';
-                rh_pos_after_stage(db(), (int)$sid, (string)$car);
+            require_once __DIR__ . '/results_push_lib.php';
+            $msgOn = rh_wa_configured() || rh_sms_configured();
+            if ($msgOn || rh_vapid()) rh_reply_then($resp, function () use ($sid, $car, $elapsed, $msgOn) {
+                if ($msgOn) {
+                    rh_wa_notify_stage_time(db(), $sid, $car, (float)$elapsed);
+                    // total of all the stages and the position, once the car has a time on each one
+                    require_once __DIR__ . '/rh_positions.php';
+                    rh_pos_after_stage(db(), (int)$sid, (string)$car);
+                }
+                // phones following this car on the public results page
+                try { rp_after_stage(db(), (int)$sid, (string)$car); } catch (Throwable $e) { error_log('results push: ' . $e->getMessage()); }
             });
         }
         out($resp);
