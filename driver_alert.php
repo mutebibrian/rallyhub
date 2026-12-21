@@ -80,58 +80,11 @@ $deviceId = intval($data['device_id']);
 $lat      = isset($data['lat'])  ? floatval($data['lat'])  : null;
 $lng      = isset($data['lng'])  ? floatval($data['lng'])  : null;
 
-// Rate-limit: max 1 of each type per device per 30 seconds
-$recent = $pdo->prepare("
-    SELECT id FROM alerts
-    WHERE device_id = ? AND alert_type = ?
-      AND created_at >= (NOW() - INTERVAL 30 SECOND)
-    LIMIT 1
-");
-$recent->execute([$deviceId, $type]);
-if ($recent->fetch()) {
-    echo json_encode(['success' => true, 'note' => 'Rate limited — already sent recently']);
-    exit;
-}
-
-// Fetch driver name for the alert message
+require_once __DIR__ . '/rh_driver_alert_lib.php';
 try {
-    $dev = $pdo->prepare("SELECT driver_name, vehicle_name, car_number FROM devices WHERE id=?");
-    $dev->execute([$deviceId]);
-    $dev = $dev->fetch(PDO::FETCH_ASSOC);
-    $who = $dev['driver_name'] ?: ($dev['vehicle_name'] ?: "Device $deviceId");
-    $car = $dev['car_number'] ? " (Car #".$dev['car_number'].")" : '';
+    echo json_encode(rh_driver_alert($pdo, $deviceId, $type, $lat, $lng));
 } catch (Throwable $e) {
-    $who = "Device $deviceId"; $car = '';
-}
-
-if ($type === 'sos') {
-    $msg = "🆘 SOS from $who$car — driver panel button pressed";
-} elseif ($type === 'danger') {
-    $msg = "⚠️ DANGER reported by $who$car — hazard ahead";
-} elseif ($type === 'ok') {
-    $msg = "✅ OK / ALL CLEAR from $who$car";
-} else {
-    $msg = "⏩ OVERTAKE REQUEST — $who$car";
-}
-
-// Ensure 'overtake' is in the enum (self-healing, same pattern as SOS)
-try {
-    $col = $pdo->query("SHOW COLUMNS FROM alerts LIKE 'alert_type'")->fetch(PDO::FETCH_ASSOC);
-    if ($col && (stripos($col['Type'], 'overtake') === false || stripos($col['Type'], 'danger') === false)) {
-        if (preg_match('/^enum\((.*)\)$/i', $col['Type'], $m)) {
-            $pdo->exec("ALTER TABLE alerts MODIFY COLUMN alert_type ENUM({$m[1]},'overtake','danger','ok') NOT NULL");
-        }
-    }
-} catch (Throwable $e) { /* continue anyway */ }
-
-try {
-    $pdo->prepare("
-        INSERT INTO alerts (device_id, alert_type, alert_value, latitude, longitude, speed, is_acknowledged, created_at)
-        VALUES (?, ?, ?, ?, ?, 0, 0, NOW())
-    ")->execute([$deviceId, $type, $msg, $lat, $lng]);
-
-    echo json_encode(['success' => true, 'type' => $type, 'message' => $msg]);
-} catch (Throwable $e) {
+    error_log('[driver_alert] not saved: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => 'Alert not saved — call Race Control']);
 }

@@ -619,9 +619,23 @@ if (isset($_GET['api'])) {
         out(['comms'=>$st->fetchAll(),'rc'=>$rc,'device_id'=>$dv ?? 0]);
     }
 
-    // SEND COMM (admin/marshal)
+    // SEND COMM (admin/marshal) — from a signed-in DRIVER (RallyHubLive app COM box) it goes to
+    // Race Control instead: SOS / DANGER / OVERTAKE / OK become dashboard alerts, other text a message.
     if ($act==='send_comm') {
-        $u = auth('admin','marshal');
+        $u = auth();
+        if (($u['role'] ?? '') === 'driver') {
+            require_once __DIR__ . '/rh_driver_alert_lib.php';
+            $text = trim((string)($body['message'] ?? $body['text'] ?? ''));
+            $type = rh_alert_type_from((string)($body['type'] ?? $body['alert_type'] ?? $body['button'] ?? ''), $text);
+            if ($type === null) { if ($text === '') out(['error'=>'Empty message'],400); $type = 'message'; }
+            $dv = (int)($_SESSION['driver_device'] ?? 0) ?: driverDeviceId((string)$u['car']);
+            if (!$dv) out(['error'=>'Car #'.$u['car'].' is not on the tracking list — call Race Control'],404);
+            $la = $body['lat'] ?? $body['latitude'] ?? null; $lo = $body['lng'] ?? $body['lon'] ?? $body['longitude'] ?? null;
+            try { $r = rh_driver_alert(db(), $dv, $type, $la !== null ? (float)$la : null, $lo !== null ? (float)$lo : null, $text); }
+            catch (Throwable $e) { error_log('send_comm driver alert: '.$e->getMessage()); out(['error'=>'Not saved — call Race Control'],500); }
+            out(['ok'=>true] + $r);
+        }
+        if (!in_array($u['role'] ?? '', ['admin','marshal'], true)) out(['error'=>'Forbidden'],403);
         db()->prepare("INSERT INTO rhl_comms (sender_name,message,target,target_car,priority) VALUES (?,?,?,?,?)")
             ->execute([$u['name'],$body['message']??'',$body['target']??'all',$body['target_car']??null,$body['priority']??'normal']);
         out(['ok'=>true]);
