@@ -869,15 +869,15 @@ table.pvt tr.pdnf td{color:#555;font-style:italic}
 .sprint-tbl th { font-size: 13px; font-weight: 700; vertical-align: top; }
 .sprint-tbl .t { font-family: "DejaVu Sans Mono", Consolas, "Courier New", monospace; font-weight: 700; white-space: nowrap; }
 .sprint-tbl .w { display: block; font-size: 10px; letter-spacing: .08em; font-weight: 400; color: #f5b400; }
-.sprint-tbl .ln { text-align: center; } .sprint-tbl .ln.b { font-weight: 900; }
+.sprint-tbl th.lp { text-align: center; } .sprint-tbl th small { display: block; font-weight: 400; opacity: .7; } .sprint-tbl td.lt { font-weight: 900; }
 .sprint-tbl tr.nc td { opacity: .6; }
 </style>
 <div class="card">
-  <div class="card-head"><span><?= $SP['loop2Done'] ? 'Sprint classification — after Loop 2' : 'Sprint classification — after Loop 1 (Loop 2 not complete)' ?></span>
+  <div class="card-head"><span>Sprint classification — <?= $SP['loop2Done'] ? 'final, after ' . h($SP['after']) : 'provisional, after ' . h($SP['after']) ?></span>
     <a href="?<?= $base ?>&view=print&psheet=sprint" style="color:#f5b400">Print / PDF sheet →</a></div>
-  <div class="tw sprint-tbl"><?= $SP['rows'] ? sprint_table($SP['rows'], $SP['best']) : '<p class="empty">No results yet.</p>' ?></div>
+  <div class="tw sprint-tbl"><?= $SP['rows'] ? sprint_table($SP['rows'], $SP['best'], $SP) : '<p class="empty">No results yet.</p>' ?></div>
 </div>
-<p class="note" style="margin:-12px 0 20px">Loop 1 = each crew's first run, Loop 2 = its run on the other lane. Total = Loop 1 + Loop 2, penalties included (NCR Art. 64.1). Until every crew still running has finished Loop 2, crews are ranked on their Loop 1 time.</p>
+<p class="note" style="margin:-12px 0 20px">Each loop is one run on Lane A and one on Lane B (SS1 + SS2 = Loop 1, SS3 + SS4 = Loop 2). Total = all loops, penalties included (NCR Art. 64.1). Until every crew still running has a time on every stage, crews with more stages done are ranked first, then by their total so far.</p>
 
 <?php elseif ($view === 'leg' || $view === 'final'):
     $isFinal = $view === 'final';

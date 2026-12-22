@@ -1,89 +1,104 @@
 <?php
 // ============================================================
-// Rally Hub — Sprint classification (two lanes, Loop 1 / Loop 2)
-// Used by the Sprint Results Sheet (sprint_sheet.php) and the on-screen
-// sprint classification in admin_results.php. Needs classRows() from admin_results.php.
-// Columns: Pos | No. | Crew | Vehicle | Class | Loop 1 Time | Lane | Loop 2 Time | Lane |
-//          Total Time | SR | Diff Leader | Diff Previous | Status
+// Rally Hub — Sprint classification (two lanes, two loops)
+// Each loop is one run on Lane A and one run on Lane B. The stages are numbered in running
+// order, e.g. SS1 Lane A + SS2 Lane B = Loop 1, SS3 Lane A + SS4 Lane B = Loop 2 (the nth
+// stage of a lane belongs to Loop n). Total = all loops, penalties included.
+// Used by the Sprint Results Sheet (sprint_sheet.php) and the on-screen sprint classification
+// in admin_results.php. Needs classRows() from admin_results.php.
+// Columns: Pos | No. | Crew | Vehicle | Class | Loop 1: Lane A, Lane B, Loop total |
+//          Loop 2: Lane A, Lane B, Loop total | Total Time | SR | Diff Leader | Diff Previous | Status
 // ============================================================
 
-/** Returns ['rows' => …, 'best' => [loop1, loop2], 'loop2Done' => bool, 'loopsRun' => int] */
-function sprint_build(PDO $pdo, int $eventId, array $sections, array $results, array $devices, array $legs): array {
-    // --- Lane of each stage: "Lane A" / "Lane B" in the stage name, else in stage order A, B, …
-    $laneOf = []; $i = 0;
+/** Lane and loop of every stage: [sid => ['lane' => 'A', 'loop' => 1, 'code' => 'SS1']], lanes, loop count */
+function sprint_plan(array $sections): array {
+    $plan = []; $seen = []; $i = 0; $lanes = [];
     foreach ($sections as $s) {
         $nm = trim(($s['section_name'] ?? '') . ' ' . ($s['section_code'] ?? ''));
-        $laneOf[(int)$s['id']] = preg_match('/\blane\s*([A-Z])\b/i', $nm, $m) ? strtoupper($m[1]) : chr(65 + $i);
-        $i++;
+        $lane = preg_match('/\blane\s*([A-Z])\b/i', $nm, $m) ? strtoupper($m[1]) : chr(65 + ($i % 2));
+        $loop = ($seen[$lane] = ($seen[$lane] ?? 0) + 1);
+        $plan[(int)$s['id']] = ['lane' => $lane, 'loop' => $loop, 'code' => trim((string)($s['section_code'] ?? ''))];
+        $lanes[$lane] = true; $i++;
     }
-    $secOrder = array_flip(array_map(fn($s) => (int)$s['id'], $sections));
+    ksort($lanes);
+    return [$plan, array_keys($lanes), $seen ? max($seen) : 0];
+}
 
-    // --- When each car started each lane (its earlier run is Loop 1)
-    $startAt = [];   // [car][sid] => timestamp
-    try {
-        $q = $pdo->prepare("SELECT d.car_number, st.section_id, st.start_time FROM section_times st JOIN devices d ON d.id = st.device_id
-                            WHERE st.event_id = ? AND st.start_time IS NOT NULL");
-        $q->execute([$eventId]);
-        foreach ($q as $r) $startAt[trim((string)$r['car_number'])][(int)$r['section_id']] = strtotime($r['start_time']);
-    } catch (Throwable $e) {}
-    if ($sections) try {
-        $ids = array_map(fn($s) => (int)$s['id'], $sections);
-        $q = $pdo->prepare("SELECT rhs.rally_section_id AS sid, st.car_number, st.start_time FROM rhl_start_times st
-                            JOIN rhl_sections rhs ON rhs.id = st.section_id
-                            WHERE rhs.rally_section_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ") AND st.start_time IS NOT NULL");
-        $q->execute($ids);
-        foreach ($q as $r) { $c = trim((string)$r['car_number']); $sid = (int)$r['sid']; $startAt[$c][$sid] ??= strtotime($r['start_time']); }
-    } catch (Throwable $e) {}
+/** Returns ['rows', 'best' => [loop => fastest loop total], 'loop2Done' (all loops complete), 'loopsRun', 'loops', 'lanes', 'after', 'plan'] */
+function sprint_build(PDO $pdo, int $eventId, array $sections, array $results, array $devices, array $legs): array {
+    [$plan, $lanes, $loops] = sprint_plan($sections);
+    $runsNeeded = count($plan);
 
     // --- Restart after retirement (Art. 54.2) per car → "SR"
     $restart = [];
     foreach ($results as $sid => $rows) foreach ($rows as $r) if (!empty($r['restart'])) $restart[trim((string)($r['car_number'] ?? ''))] = true;
 
-    // --- Each car's run on each lane, straight from the times (the overall total stops at a retirement,
-    //     but a crew that retires in Loop 2 still shows its Loop 1 time)
-    $runOf = [];   // [car][sid] => seconds (time + penalties), or null for a run that ended DNF / DSQ
+    // --- Each car's time on each stage (time + penalties); null = the run ended DNF / DSQ
+    $runOf = [];
     foreach ($results as $sid => $rs) foreach ($rs as $x) {
-        $c = trim((string)($x['car_number'] ?? '')); if ($c === '') continue;
+        $c = trim((string)($x['car_number'] ?? '')); if ($c === '' || !isset($plan[(int)$sid])) continue;
         $ok = ($x['status'] ?? '') === 'classified' && $x['time_seconds'] !== null;
-        if (!$ok && !in_array($x['status'] ?? '', ['dnf', 'dsq'], true)) continue;   // DNS: the lane was not run
+        if (!$ok && !in_array($x['status'] ?? '', ['dnf', 'dsq'], true)) continue;   // DNS: not run
         $t = $ok ? (float)$x['time_seconds'] + (float)($x['penalty_seconds'] ?? 0) : null;
         if (!array_key_exists((int)$sid, $runOf[$c] ?? []) || ($t !== null && ($runOf[$c][(int)$sid] === null || $t < $runOf[$c][(int)$sid]))) $runOf[$c][(int)$sid] = $t;
     }
 
-    // --- Rows: overall order (every crew, CRC and 2WD included)
+    // --- Rows: every crew with a result (CRC and 2WD included)
     $rows = classRows($results, $sections, $devices, $legs, '*');
     $loopsRun = 0;
     foreach ($rows as &$r) {
         $car = trim((string)$r['car_number']);
-        $runs = [];
-        foreach ($runOf[$car] ?? [] as $sid => $t) $runs[] = ['sid' => (int)$sid, 'time' => $t, 'at' => $startAt[$car][(int)$sid] ?? null];
-        usort($runs, fn($a, $b) => ($a['at'] !== null && $b['at'] !== null && $a['at'] !== $b['at']) ? $a['at'] <=> $b['at'] : ($secOrder[$a['sid']] ?? 0) <=> ($secOrder[$b['sid']] ?? 0));
-        $r['loops'] = array_map(fn($x) => ['time' => $x['time'], 'lane' => $laneOf[$x['sid']] ?? ''], array_slice($runs, 0, 2));
-        $loopsRun = max($loopsRun, count($r['loops']));
+        $r['loops'] = []; $done = 0; $sum = 0.0; $broken = false;
+        for ($L = 1; $L <= $loops; $L++) {
+            $lp = ['lanes' => [], 'total' => null]; $all = true; $lt = 0.0;
+            foreach ($lanes as $ln) {
+                $sid = null; foreach ($plan as $id => $p) if ($p['lane'] === $ln && $p['loop'] === $L) { $sid = $id; break; }
+                if ($sid === null) { $lp['lanes'][$ln] = null; continue; }
+                if (array_key_exists($sid, $runOf[$car] ?? [])) {
+                    $t = $runOf[$car][$sid];
+                    $lp['lanes'][$ln] = ['time' => $t, 'code' => $plan[$sid]['code'], 'out' => $t === null];
+                    if ($t === null) { $all = false; $broken = true; } else { $lt += $t; if (!$broken) { $sum += $t; $done++; } }
+                } else { $lp['lanes'][$ln] = null; $all = false; }
+            }
+            if ($all) { $lp['total'] = $lt; $loopsRun = max($loopsRun, $L); }
+            $r['loops'][$L] = $lp;
+        }
+        $r['runs'] = $done;                       // stages completed in order, before any retirement
+        $r['run_total'] = $done ? $sum : null;
         $r['sr'] = isset($restart[$car]);
+        $r['out'] = !empty($r['out_status']) && in_array($r['out_status'], ['dnf', 'dns', 'dsq'], true);
     }
     unset($r);
-    // Fastest Loop 1 and Loop 2 → "WINNER"
-    $best = [0 => null, 1 => null];
-    foreach ($rows as $r) foreach ([0, 1] as $L) if (isset($r['loops'][$L]['time']) && ($best[$L] === null || $r['loops'][$L]['time'] < $best[$L])) $best[$L] = $r['loops'][$L]['time'];
-    // Official results only once Loop 2 is complete: every crew still running has both loop times
-    $loop2Done = $rows && $loopsRun >= 2 && !array_filter($rows, fn($r) => !empty($r['missing']) && empty($r['out_status']));
-    // Until then the crews have run different lanes, so they are ranked on their Loop 1 time
-    if ($rows && !$loop2Done) {
-        foreach ($rows as &$r) { $r['ok'] = isset($r['loops'][0]['time']); $r['grand_total'] = $r['ok'] ? $r['loops'][0]['time'] : null; }
-        unset($r);
-        usort($rows, fn($a, $b) => $b['ok'] <=> $a['ok'] ?: ($a['ok'] ? $a['grand_total'] <=> $b['grand_total'] : strnatcmp((string)$a['car_number'], (string)$b['car_number'])));
-        $pos = 0; $lead = $prev = null;
-        foreach ($rows as &$r) {
-            if (!$r['ok']) { $r['pos'] = ''; continue; }
-            $r['pos'] = ++$pos;
-            $r['dfl'] = $lead === null ? null : round($r['grand_total'] - $lead, 3);
-            $r['dpv'] = $prev === null ? null : round($r['grand_total'] - $prev, 3);
-            $lead ??= $r['grand_total']; $prev = $r['grand_total'];
-        }
-        unset($r);
+
+    // Fastest loop time in each loop → "FASTEST"
+    $best = [];
+    foreach ($rows as $r) foreach ($r['loops'] as $L => $lp) if ($lp['total'] !== null && (!isset($best[$L]) || $lp['total'] < $best[$L])) $best[$L] = $lp['total'];
+
+    // Official only when every crew still running has a time on every stage
+    $running = array_filter($rows, fn($r) => !$r['out']);
+    $allDone = $rows && $runsNeeded > 0 && $running && !array_filter($running, fn($r) => $r['runs'] < $runsNeeded);
+    // "after Loop n": the loops every crew still running has completed
+    $minRuns = $running ? min(array_map(fn($r) => $r['runs'], $running)) : 0;
+    $loopsAll = count($lanes) ? intdiv($minRuns, count($lanes)) : 0;
+    $after = $allDone ? 'Loop ' . $loops : ($loopsAll >= 1 ? 'Loop ' . $loopsAll : 'Loop 1 (in progress)');
+
+    // Ranking: crews still running and with more stages done first, then the total of those stages.
+    // Retired crews are listed after, unranked (their completed loop times stay visible).
+    foreach ($rows as &$r) { $r['ok'] = !$r['out'] && $r['runs'] > 0; $r['grand_total'] = $r['ok'] ? $r['run_total'] : null; }
+    unset($r);
+    usort($rows, fn($a, $b) => $b['ok'] <=> $a['ok']
+        ?: ($a['ok'] ? ($b['runs'] <=> $a['runs'] ?: $a['grand_total'] <=> $b['grand_total']) : strnatcmp((string)$a['car_number'], (string)$b['car_number'])));
+    $pos = 0; $lead = []; $prev = [];
+    foreach ($rows as &$r) {
+        if (!$r['ok']) { $r['pos'] = ''; continue; }
+        $r['pos'] = ++$pos; $k = $r['runs'];   // gaps only between crews that have done the same stages
+        $r['dfl'] = isset($lead[$k]) ? round($r['grand_total'] - $lead[$k], 3) : null;
+        $r['dpv'] = isset($prev[$k]) ? round($r['grand_total'] - $prev[$k], 3) : null;
+        $lead[$k] ??= $r['grand_total']; $prev[$k] = $r['grand_total'];
     }
-    return ['rows' => $rows, 'best' => $best, 'loop2Done' => (bool)$loop2Done, 'loopsRun' => $loopsRun];
+    unset($r);
+    return ['rows' => $rows, 'best' => $best, 'loop2Done' => (bool)$allDone, 'loopsRun' => $loopsRun,
+            'loops' => $loops, 'lanes' => $lanes, 'after' => $after, 'plan' => $plan, 'runsNeeded' => $runsNeeded];
 }
 
 // --- Formatting
@@ -97,17 +112,25 @@ function sp_name($s) {   // keep names as entered; only ALL-CAPS ones are put in
     $s = trim(preg_replace('/\s+/', ' ', (string)$s));
     return ($s !== '' && $s === mb_strtoupper($s) && preg_match('/[A-Z]{3}/', $s)) ? mb_convert_case(mb_strtolower($s), MB_CASE_TITLE) : $s;
 }
-function sp_status($r) {
+function sp_status($r, int $runsNeeded = 0) {
     if (!empty($r['out_status']) && isset(['dnf' => 1, 'dns' => 1, 'dsq' => 1][$r['out_status']])) return ['dnf' => 'RETIRED', 'dns' => 'DID NOT START', 'dsq' => 'DISQUALIFIED'][$r['out_status']];
-    if ($r['ok']) return isset($r['loops'][1]['time']) ? 'FINISHED' : 'RUNNING';
-    return ['dnf' => 'RETIRED', 'dns' => 'DID NOT START', 'dsq' => 'DISQUALIFIED'][$r['out_status'] ?? ''] ?? 'NOT CLASSIFIED';
+    if ($r['ok']) return ($runsNeeded && $r['runs'] >= $runsNeeded) ? 'FINISHED' : 'RUNNING';
+    return 'NOT CLASSIFIED';
 }
 
 /** The classification table, exactly the sheet's columns */
-function sprint_table(array $rows, array $best): string {
+function sprint_table(array $rows, array $best, array $SP = []): string {
+    $loops = max(1, (int)($SP['loops'] ?? 2)); $lanes = $SP['lanes'] ?? ['A', 'B']; $need = (int)($SP['runsNeeded'] ?? 0);
+    $codes = [];   // [loop][lane] => 'SS1'
+    foreach ($SP['plan'] ?? [] as $p) $codes[$p['loop']][$p['lane']] = $p['code'];
     ob_start(); ?>
-  <table>
-    <thead><tr><th>Pos</th><th>No.</th><th>Crew</th><th>Vehicle</th><th>Class</th><th>Loop 1<br>Time</th><th>Lane</th><th>Loop 2<br>Time</th><th>Lane</th><th>Total Time</th><th>SR</th><th>Diff<br>Leader</th><th>Diff<br>Previous</th><th>Status</th></tr></thead>
+  <table class="sprint">
+    <thead>
+      <tr><th rowspan="2">Pos</th><th rowspan="2">No.</th><th rowspan="2">Crew</th><th rowspan="2">Vehicle</th><th rowspan="2">Class</th>
+        <?php for ($L = 1; $L <= $loops; $L++): ?><th colspan="<?= count($lanes) + 1 ?>" class="lp">Loop <?= $L ?></th><?php endfor; ?>
+        <th rowspan="2">Total<br>Time</th><th rowspan="2">SR</th><th rowspan="2">Diff<br>Leader</th><th rowspan="2">Diff<br>Previous</th><th rowspan="2">Status</th></tr>
+      <tr><?php for ($L = 1; $L <= $loops; $L++): foreach ($lanes as $ln): ?><th class="ln">Lane <?= h($ln) ?><?php if (!empty($codes[$L][$ln])): ?><small><?= h($codes[$L][$ln]) ?></small><?php endif; ?></th><?php endforeach; ?><th class="lt">Loop <?= $L ?><br>Time</th><?php endfor; ?></tr>
+    </thead>
     <tbody>
     <?php foreach ($rows as $r):
         $no = trim((string)$r['car_number']); $no = '#' . (ctype_digit($no) ? str_pad($no, 2, '0', STR_PAD_LEFT) : $no);
@@ -115,15 +138,18 @@ function sprint_table(array $rows, array $best): string {
         $veh = sp_name(trim((string)($r['car_model'] ?? '') ?: (string)($r['vehicle_name'] ?? ''))); ?>
       <tr class="<?= $r['ok'] ? '' : 'nc' ?>">
         <td><?= h($r['pos']) ?></td><td><?= h($no) ?></td><td><?= h($crew) ?></td><td><?= h($veh) ?></td><td><?= h(trim((string)($r['class'] ?? ''))) ?></td>
-        <?php foreach ([0, 1] as $L): $lp = $r['loops'][$L] ?? null; $win = $lp && $lp['time'] !== null && $best[$L] !== null && abs($lp['time'] - $best[$L]) < 0.0005; ?>
-          <td class="t"><?= $lp ? h(sp_t($lp['time'])) . ($win ? '<span class="w">WINNER</span>' : '') : '' ?></td>
-          <td class="ln<?= $win ? ' b' : '' ?>"><?= $lp ? h($lp['lane']) : '' ?></td>
-        <?php endforeach; ?>
-        <td class="t"><?= $r['ok'] ? h(sp_t($r['grand_total'])) : '' ?></td>
+        <?php for ($L = 1; $L <= $loops; $L++): $lp = $r['loops'][$L] ?? ['lanes' => [], 'total' => null];
+            foreach ($lanes as $ln): $x = $lp['lanes'][$ln] ?? null; ?>
+          <td class="t"><?= $x ? ($x['out'] ? 'RET' : h(sp_t($x['time']))) : '' ?></td>
+          <?php endforeach;
+            $win = $lp['total'] !== null && isset($best[$L]) && abs($lp['total'] - $best[$L]) < 0.0005; ?>
+          <td class="t lt<?= $win ? ' b' : '' ?>"><?= $lp['total'] !== null ? h(sp_t($lp['total'])) . ($win ? '<span class="w">FASTEST</span>' : '') : '' ?></td>
+        <?php endfor; ?>
+        <td class="t tot"><?= $r['ok'] ? h(sp_t($r['grand_total'])) : '' ?></td>
         <td><?= $r['sr'] ? 'SR' : '' ?></td>
         <td class="t"><?= $r['ok'] ? h(sp_d($r['dfl'])) : '' ?></td>
         <td class="t"><?= $r['ok'] ? h(sp_d($r['dpv'])) : '' ?></td>
-        <td><?= h(sp_status($r)) ?></td>
+        <td><?= h(sp_status($r, $need)) ?></td>
       </tr>
     <?php endforeach; ?>
     </tbody>

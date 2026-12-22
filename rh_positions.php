@@ -1,6 +1,8 @@
 <?php
 /**
- * Overall position to the crew's WhatsApp (SMS backup), for sprints run as SS1 + SS2.
+ * Overall position to the crew's WhatsApp (SMS backup). Sprints in loops (SS1 Lane A + SS2 Lane B =
+ * Loop 1, SS3 + SS4 = Loop 2): a position after each loop the crew completes, and everyone's
+ * position once the whole field has done that loop (final after the last loop).
  *
  * - When a car has a time on every stage of the event, the crew gets its total and its
  *   provisional position among the cars that have finished so far.
@@ -16,12 +18,28 @@ require_once __DIR__ . '/results_lib.php';
 
 /** Totals and positions. Returns ['label' => 'SS1 + SS2', 'event' => name, 'rows' => [car => ['total','pos','name','phone']],
  *  'finished' => n, 'entered' => n, 'complete' => bool] */
-function rh_pos_standing(PDO $pdo, int $eventId): array {
+/** Sprint loops: [loop of each stage id, number of loops]. Only when every stage is a "Lane …" stage
+ *  (SS1 Lane A + SS2 Lane B = Loop 1, SS3 Lane A + SS4 Lane B = Loop 2); otherwise one "loop" = all stages. */
+function rh_pos_loops(array $sections): array {
+    require_once __DIR__ . '/sprint_lib.php';
+    $isSprint = $sections && !array_filter($sections, fn($s) => !preg_match('/\blane\s*[A-Z]\b/i', (string)($s['section_name'] ?? '') . ' ' . (string)($s['section_code'] ?? '')));
+    if (!$isSprint) return [array_fill_keys(array_map(fn($s) => (int)$s['id'], $sections), 1), 1];
+    [$plan, , $loops] = sprint_plan($sections);
+    return [array_map(fn($p) => $p['loop'], $plan), $loops];
+}
+
+function rh_pos_standing(PDO $pdo, int $eventId, ?int $loop = null): array {
     [$sections, , $results] = rh_results_load($pdo, $eventId);
     $entry = rh_entry_list($pdo);
     $ev = $pdo->prepare("SELECT event_name FROM rally_events WHERE id = ?"); $ev->execute([$eventId]);
+    [$loopOf, $loops] = rh_pos_loops($sections);
+    $loop = $loop === null ? $loops : max(1, min($loop, $loops));
+    $sections = array_values(array_filter($sections, fn($s) => ($loopOf[(int)$s['id']] ?? 1) <= $loop));
+    $results = array_intersect_key($results, array_flip(array_map(fn($s) => (int)$s['id'], $sections)));
     $codes = array_map(fn($s) => trim((string)$s['section_code']), $sections);
-    $out = ['label' => implode(' + ', $codes), 'event' => (string)$ev->fetchColumn(), 'rows' => [], 'finished' => 0, 'entered' => count($entry), 'complete' => false];
+    $label = $loops > 1 ? ($loop === 1 ? 'Loop 1' : 'Loop 1' . ($loop > 2 ? '–' : ' + ') . $loop) . ' (' . implode(' + ', $codes) . ')' : implode(' + ', $codes);
+    $out = ['label' => $label, 'event' => (string)$ev->fetchColumn(), 'rows' => [], 'finished' => 0, 'entered' => count($entry), 'complete' => false,
+            'loop' => $loop, 'loops' => $loops];
     if (!$sections) return $out;
 
     $best = []; $gone = [];
@@ -62,14 +80,16 @@ function rh_pos_send(PDO $pdo, int $eventId, string $car, array $S, bool $final,
     if (!empty($cr['wa_optout'])) return 'crew replied STOP';
 
     $n = $S['finished'];
-    $tag = '[' . ($final ? 'final' : 'pos') . " e$eventId P{$row['pos']}/$n]";
+    $L = (int)($S['loop'] ?? 1); $last = $L >= (int)($S['loops'] ?? 1);
+    $lt = ($S['loops'] ?? 1) > 1 ? " L$L" : '';
+    $tag = '[' . ($final ? 'final' : 'pos') . " e$eventId$lt P{$row['pos']}/$n]";
     $q = $pdo->prepare("SELECT 1 FROM rhl_wa_log WHERE car_number = ? AND section_id IS NULL AND message LIKE ? AND status IN ('sent','delivered','read','sms sent','sms delivered') AND ABS(elapsed_seconds - ?) < 0.005 LIMIT 1");
     // running position: once per total; final position: once per total and position
-    $q->execute([$car, $final ? $tag . '%' : "[pos e$eventId %", $row['total']]);
+    $q->execute([$car, $final ? $tag . '%' : "[pos e$eventId$lt %", $row['total']]);
     if ($q->fetch()) return 'already sent';
 
     $time = rh_wa_fmt($row['total']) . ($final
-        ? ", final provisional position {$row['pos']} of $n"
+        ? ($last ? ", final provisional position {$row['pos']} of $n" : ", provisional position {$row['pos']} of $n after Loop $L")
         : ", provisional position {$row['pos']} of $n " . ($n === 1 ? 'car' : 'cars') . ' finished so far');
     $params = [rh_wa_nice((string)($cr['driver_name'] ?? '')) ?: 'Car ' . $car, $S['label'] . ' total', rh_wa_nice($S['event']) ?: 'the rally', $time];
     if ($dry) return 'would send: ' . implode(' | ', $params);
@@ -98,7 +118,13 @@ function rh_pos_after_stage(PDO $pdo, int $rhlSectionId, string $car): void {
     $q->execute([$rhlSectionId]);
     $eventId = (int)$q->fetchColumn();
     if (!$eventId) return;
-    $S = rh_pos_standing($pdo, $eventId);
+    // which loop did this stage belong to (sprints: SS1+SS2 = Loop 1, SS3+SS4 = Loop 2)
+    $rs = $pdo->prepare("SELECT rally_section_id FROM rhl_sections WHERE id = ?"); $rs->execute([$rhlSectionId]);
+    $sid = (int)$rs->fetchColumn();
+    [$sections] = rh_results_load($pdo, $eventId);
+    [$loopOf] = rh_pos_loops($sections);
+    $S = rh_pos_standing($pdo, $eventId, $loopOf[$sid] ?? null);
+    if (!isset($S['rows'][$car])) return;            // this car has not finished the loop yet
     if ($S['complete']) { foreach (array_keys($S['rows']) as $c) rh_pos_send($pdo, $eventId, (string)$c, $S, true); return; }
     rh_pos_send($pdo, $eventId, $car, $S, false);
 }
