@@ -33,7 +33,8 @@ if ($venue === '') $venue = trim((string)($branding['venue'] ?? ''));
 $when = !empty($event['event_date']) ? date('j F Y', strtotime($event['event_date'])) : '';
 $self = 'admin_results.php?event_id=' . (int)$eventId . '&view=print&psheet=sprint';
 $keep = http_build_query(array_filter(['coc' => $prm('coc'), 'stw' => $stw, 'doc' => $docNo, 'round' => $round], fn($v) => $v !== ''));
-$docTitle = ($FINAL ? 'Final' : 'Provisional') . ' Classification after ' . $after;
+// FMU NCR Art. 64.2: Unofficial during the event, Provisional at its end, Final once the Stewards approve
+$docTitle = $FINAL ? 'Final Classification' : ($loop2Done ? 'Provisional Classification' : 'Unofficial Classification after ' . $after);
 ?><!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= h($title) ?> – <?= h($docTitle) ?></title>
@@ -94,7 +95,7 @@ tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: e
 </style></head><body>
 <div class="bar">
   <a href="admin_results.php?event_id=<?= (int)$eventId ?>&view=print">← Back</a>
-  <a href="<?= h($self . ($keep ? '&' . $keep : '')) ?>" class="<?= $FINAL ? '' : 'on' ?>">Provisional</a>
+  <a href="<?= h($self . ($keep ? '&' . $keep : '')) ?>" class="<?= $FINAL ? '' : 'on' ?>"><?= $loop2Done ? 'Provisional' : 'Unofficial' ?></a>
   <?php if ($loop2Done): ?><a href="<?= h($self . '&final=1' . ($keep ? '&' . $keep : '')) ?>" class="<?= $FINAL ? 'on' : '' ?>">Final / Official</a>
   <?php else: ?><a style="opacity:.5;cursor:not-allowed" title="Available once every crew still running has a time on every stage">Final / Official (after <?= h($lastLoop) ?>)</a><?php endif; ?>
   <button class="p" onclick="window.print()">Print / Save as PDF</button>
@@ -147,7 +148,9 @@ tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: e
   <?php endif; ?>
   <div class="foot"><?= $FINAL
       ? 'Final classification, approved by the Stewards of the Meeting.'
-      : 'Provisional classification, published subject to any protests and appeals and to the approval of the Stewards of the Meeting.' ?>
+      : ($loop2Done ? 'Provisional classification, published subject to any protests and appeals and to the approval of the Stewards of the Meeting.'
+                    : 'Unofficial classification, published during the event for information. Times may change.') ?>
+      MAX = maximum time, fastest time on that lane + 5 min (SSR Art. 12.6).
     &nbsp;SR = restarted after retirement.</div>
   <div class="sigs">
     <div class="sig"><div class="line"><b><?= $coc !== '' ? h($coc) : '' ?></b><span>Clerk of the Course</span></div><div class="tm">Time of publication: <?= h($now->format('H:i')) ?></div></div>

@@ -873,11 +873,11 @@ table.pvt tr.pdnf td{color:#555;font-style:italic}
 .sprint-tbl tr.nc td { opacity: .6; }
 </style>
 <div class="card">
-  <div class="card-head"><span>Sprint classification — <?= $SP['loop2Done'] ? 'final, after ' . h($SP['after']) : 'provisional, after ' . h($SP['after']) ?></span>
+  <div class="card-head"><span>Sprint classification — <?= $SP['loop2Done'] ? 'provisional (all stages done)' : 'unofficial, after ' . h($SP['after']) ?></span>
     <a href="?<?= $base ?>&view=print&psheet=sprint" style="color:#f5b400">Print / PDF sheet →</a></div>
   <div class="tw sprint-tbl"><?= $SP['rows'] ? sprint_table($SP['rows'], $SP['best'], $SP) : '<p class="empty">No results yet.</p>' ?></div>
 </div>
-<p class="note" style="margin:-12px 0 20px">Each loop is one run on Lane A and one on Lane B (SS1 + SS2 = Loop 1, SS3 + SS4 = Loop 2). Total = all loops, penalties included (NCR Art. 64.1). Until every crew still running has a time on every stage, crews with more stages done are ranked first, then by their total so far.</p>
+<p class="note" style="margin:-12px 0 20px">Each loop is one run on Lane A and one on Lane B (SS1 + SS2 = Loop 1, SS3 + SS4 = Loop 2). Total = all loops, penalties included (NCR Art. 64.1). A lane not completed, or slower than the fastest time + 5 min, gets the maximum time (fastest + 5 min, SSR Art. 12.6) and the crew carries on. Until every crew still running has a time on every stage, crews with more stages done are ranked first, then by their total so far.</p>
 
 <?php elseif ($view === 'leg' || $view === 'final'):
     $isFinal = $view === 'final';

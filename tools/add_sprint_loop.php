@@ -54,9 +54,12 @@ foreach ($tpl as $s) {
     $row = [];
     foreach ($cols as $c) if ($c !== 'id' && array_key_exists($c, $s)) $row[$c] = $s[$c];
     $row['section_code'] = $code;
+    // second pass named like WRC: "Lane A" → "Lane A 2"
+    $base = preg_replace('/\s+\d+$/', '', trim((string)$s['section_name']));
+    $row['section_name'] = $base . ' ' . $newLoop;
     $row['sort_order'] = $maxSort + $k;
     if (in_array('status', $cols, true)) $row['status'] = 'active';
-    printf("  + %-5s %-22s Lane %s  (copy of %s: route, start/finish, %s km)\n", $code, $s['section_name'], $plan[(int)$s['id']]['lane'], $s['section_code'], $s['distance_km'] ?: '?');
+    printf("  + %-5s %-22s Lane %s  (copy of %s: route, start/finish, %s km)\n", $code, $row['section_name'], $plan[(int)$s['id']]['lane'], $s['section_code'], $s['distance_km'] ?: '?');
     if ($APPLY) {
         $pdo->prepare("INSERT INTO rally_sections (`" . implode('`,`', array_keys($row)) . "`) VALUES (" . implode(',', array_fill(0, count($row), '?')) . ")")
             ->execute(array_values($row));

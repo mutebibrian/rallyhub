@@ -24,6 +24,31 @@ function sprint_plan(array $sections): array {
     return [$plan, array_keys($lanes), $seen ? max($seen) : 0];
 }
 
+/** SSR Art. 12.6 maximum time per lane pass = fastest time on that pass + 5 min.
+ *  Returns [[car => [sid => time incl. penalties, null = DSQ]], [car => [sid => true if the maximum was given]]] */
+function sprint_times(array $results, array $plan, int $extra = 300): array {
+    $fast = [];
+    foreach ($results as $sid => $rs) foreach ($rs as $x)
+        if (($x['status'] ?? '') === 'classified' && $x['time_seconds'] !== null && (!isset($fast[$sid]) || (float)$x['time_seconds'] < $fast[$sid])) $fast[$sid] = (float)$x['time_seconds'];
+    $runOf = []; $maxOf = [];
+    foreach ($results as $sid => $rs) foreach ($rs as $x) {
+        $c = trim((string)($x['car_number'] ?? '')); $sid = (int)$sid; $st = (string)($x['status'] ?? '');
+        if ($c === '' || !isset($plan[$sid])) continue;
+        $pen = (float)($x['penalty_seconds'] ?? 0); $max = isset($fast[$sid]) ? $fast[$sid] + $extra : null;
+        if ($st === 'classified' && $x['time_seconds'] !== null) {
+            $raw = (float)$x['time_seconds']; $capped = $max !== null && $raw > $max + 0.0005;
+            $t = ($capped ? $max : $raw) + $pen;
+        } elseif ($st === 'dnf' && $max !== null) { $t = $max + $pen; $capped = true; }   // lane not completed
+        elseif ($st === 'dnf') continue;                                                    // nobody has a time yet
+        elseif ($st === 'dsq') { $t = null; $capped = false; }
+        else continue;                                                                      // DNS: not run
+        if (!array_key_exists($sid, $runOf[$c] ?? []) || ($t !== null && ($runOf[$c][$sid] === null || $t < $runOf[$c][$sid]))) {
+            $runOf[$c][$sid] = $t; $maxOf[$c][$sid] = $capped;
+        }
+    }
+    return [$runOf, $maxOf];
+}
+
 /** Returns ['rows', 'best' => [loop => fastest loop total], 'loop2Done' (all loops complete), 'loopsRun', 'loops', 'lanes', 'after', 'plan'] */
 function sprint_build(PDO $pdo, int $eventId, array $sections, array $results, array $devices, array $legs): array {
     [$plan, $lanes, $loops] = sprint_plan($sections);
@@ -33,15 +58,12 @@ function sprint_build(PDO $pdo, int $eventId, array $sections, array $results, a
     $restart = [];
     foreach ($results as $sid => $rows) foreach ($rows as $r) if (!empty($r['restart'])) $restart[trim((string)($r['car_number'] ?? ''))] = true;
 
-    // --- Each car's time on each stage (time + penalties); null = the run ended DNF / DSQ
-    $runOf = [];
-    foreach ($results as $sid => $rs) foreach ($rs as $x) {
-        $c = trim((string)($x['car_number'] ?? '')); if ($c === '' || !isset($plan[(int)$sid])) continue;
-        $ok = ($x['status'] ?? '') === 'classified' && $x['time_seconds'] !== null;
-        if (!$ok && !in_array($x['status'] ?? '', ['dnf', 'dsq'], true)) continue;   // DNS: not run
-        $t = $ok ? (float)$x['time_seconds'] + (float)($x['penalty_seconds'] ?? 0) : null;
-        if (!array_key_exists((int)$sid, $runOf[$c] ?? []) || ($t !== null && ($runOf[$c][(int)$sid] === null || $t < $runOf[$c][(int)$sid]))) $runOf[$c][(int)$sid] = $t;
-    }
+    // --- Each car's time on each stage (time + penalties), with the maximum time of SSR Art. 12.6:
+    // a car that fails to complete a lane, or is slower than the fastest time + 5 min, is given
+    // the fastest time on that lane pass + 5 min and stays in the event.
+    [$runOf, $maxOf] = sprint_times($results, $plan);
+    $quit = [];   // DNS on a stage (withdrew) or DSQ: out of the event
+    foreach ($results as $sid => $rs) foreach ($rs as $x) if (isset($plan[(int)$sid]) && in_array($x['status'] ?? '', ['dns', 'dsq'], true)) $quit[trim((string)($x['car_number'] ?? ''))] = $x['status'];
 
     // --- Rows: every crew with a result (CRC and 2WD included)
     $rows = classRows($results, $sections, $devices, $legs, '*');
@@ -56,7 +78,7 @@ function sprint_build(PDO $pdo, int $eventId, array $sections, array $results, a
                 if ($sid === null) { $lp['lanes'][$ln] = null; continue; }
                 if (array_key_exists($sid, $runOf[$car] ?? [])) {
                     $t = $runOf[$car][$sid];
-                    $lp['lanes'][$ln] = ['time' => $t, 'code' => $plan[$sid]['code'], 'out' => $t === null];
+                    $lp['lanes'][$ln] = ['time' => $t, 'code' => $plan[$sid]['code'], 'out' => $t === null, 'max' => !empty($maxOf[$car][$sid])];
                     if ($t === null) { $all = false; $broken = true; } else { $lt += $t; if (!$broken) { $sum += $t; $done++; } }
                 } else { $lp['lanes'][$ln] = null; $all = false; }
             }
@@ -66,7 +88,9 @@ function sprint_build(PDO $pdo, int $eventId, array $sections, array $results, a
         $r['runs'] = $done;                       // stages completed in order, before any retirement
         $r['run_total'] = $done ? $sum : null;
         $r['sr'] = isset($restart[$car]);
-        $r['out'] = !empty($r['out_status']) && in_array($r['out_status'], ['dnf', 'dns', 'dsq'], true);
+        // a lane not completed is not a retirement here (Art. 12.6): only a DSQ, or a DNS on a stage (withdrawn)
+        $r['out_status'] = $quit[$car] ?? (($r['out_status'] ?? '') === 'dsq' ? 'dsq' : null);
+        $r['out'] = $r['out_status'] !== null;
     }
     unset($r);
 
@@ -113,7 +137,7 @@ function sp_name($s) {   // keep names as entered; only ALL-CAPS ones are put in
     return ($s !== '' && $s === mb_strtoupper($s) && preg_match('/[A-Z]{3}/', $s)) ? mb_convert_case(mb_strtolower($s), MB_CASE_TITLE) : $s;
 }
 function sp_status($r, int $runsNeeded = 0) {
-    if (!empty($r['out_status']) && isset(['dnf' => 1, 'dns' => 1, 'dsq' => 1][$r['out_status']])) return ['dnf' => 'RETIRED', 'dns' => 'DID NOT START', 'dsq' => 'DISQUALIFIED'][$r['out_status']];
+    if (!empty($r['out_status']) && isset(['dnf' => 1, 'dns' => 1, 'dsq' => 1][$r['out_status']])) return ['dnf' => 'RETIRED', 'dns' => !empty($r['runs']) ? 'RETIRED' : 'DID NOT START', 'dsq' => 'DISQUALIFIED'][$r['out_status']];
     if ($r['ok']) return ($runsNeeded && $r['runs'] >= $runsNeeded) ? 'FINISHED' : 'RUNNING';
     return 'NOT CLASSIFIED';
 }
@@ -140,7 +164,7 @@ function sprint_table(array $rows, array $best, array $SP = []): string {
         <td><?= h($r['pos']) ?></td><td><?= h($no) ?></td><td><?= h($crew) ?></td><td><?= h($veh) ?></td><td><?= h(trim((string)($r['class'] ?? ''))) ?></td>
         <?php for ($L = 1; $L <= $loops; $L++): $lp = $r['loops'][$L] ?? ['lanes' => [], 'total' => null];
             foreach ($lanes as $ln): $x = $lp['lanes'][$ln] ?? null; ?>
-          <td class="t"><?= $x ? ($x['out'] ? 'RET' : h(sp_t($x['time']))) : '' ?></td>
+          <td class="t"><?= $x ? ($x['out'] ? 'DSQ' : h(sp_t($x['time'])) . (!empty($x['max']) ? '<span class="w">MAX</span>' : '')) : '' ?></td>
           <?php endforeach;
             $win = $lp['total'] !== null && isset($best[$L]) && abs($lp['total'] - $best[$L]) < 0.0005; ?>
           <td class="t lt<?= $win ? ' b' : '' ?>"><?= $lp['total'] !== null ? h(sp_t($lp['total'])) . ($win ? '<span class="w">FASTEST</span>' : '') : '' ?></td>

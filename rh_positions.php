@@ -43,6 +43,18 @@ function rh_pos_standing(PDO $pdo, int $eventId, ?int $loop = null): array {
     if (!$sections) return $out;
 
     $best = []; $gone = [];
+    if ($loops > 1 || preg_match('/\blane\s*[A-Z]\b/i', (string)($sections[0]['section_name'] ?? ''))) {
+        // sprint: SSR Art. 12.6 maximum time (lane not completed or too slow = fastest + 5 min, crew carries on)
+        [$plan] = sprint_plan($sections);
+        [$runOf] = sprint_times($results, $plan);
+        foreach ($results as $sid => $rows) foreach ($rows as $r)
+            if (in_array((string)($r['status'] ?? ''), ['dns', 'dsq'], true)) $gone[trim((string)($r['car_number'] ?? ''))] = true;
+        foreach ($runOf as $car => $bySec) {
+            if ($entry && !isset($entry[$car])) continue;
+            foreach ($bySec as $sid => $t) { if ($t === null) $gone[$car] = true; else $best[$car][$sid] = $t; }
+        }
+        $results = [];
+    }
     foreach ($results as $sid => $rows) foreach ($rows as $r) {
         $car = trim((string)($r['car_number'] ?? ''));
         if ($car === '' || ($entry && !isset($entry[$car]))) continue;
