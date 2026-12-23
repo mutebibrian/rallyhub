@@ -1,0 +1,9 @@
+# tracking.rally-hub.app – officials' site, kept out of search engines.
+# Public results: https://results.rally-hub.app/
+# Images and scripts used by fan.rally-hub.app link previews stay reachable.
+User-agent: *
+Allow: /fan_app/
+Allow: /assets/
+Allow: /uploads/
+Allow: /fan_map.php
+Disallow: /

@@ -8,6 +8,13 @@ if (!defined('DB_HOST')) {
     require_once __DIR__ . '/config/database.php';
 }
 
+// The tracking site (officials, marshals, dashboard) stays out of search engines;
+// fans find results on results.rally-hub.app.
+if (PHP_SAPI !== 'cli' && !headers_sent()
+    && preg_match('/^tracking\.rally-hub\.app(:\d+)?$/i', (string)($_SERVER['HTTP_HOST'] ?? ''))) {
+    header('X-Robots-Tag: noindex, nofollow', false);
+}
+
 /** A new PDO connection with the given attributes (exceptions are always on). */
 function rh_new_pdo(array $attrs = []): PDO {
     if (!defined('DB_HOST') || !defined('DB_USER') || !defined('DB_PASS') || !defined('DB_NAME')) {

@@ -268,21 +268,43 @@ if(!$_logoL||!$_logoR){require_once __DIR__.'/rh_logos.php';$_logoL=$_logoL?:LOG
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title><?=htmlspecialchars($event["event_name"])?> — Results — Rally Hub</title>
+<?php $_evName=ucwords(strtolower(trim((string)$event["event_name"]))); ?>
+<title><?=htmlspecialchars($_evName)?> Results – Live Stage Times &amp; Standings | Rally Hub</title>
 <?php // Link preview (WhatsApp, Facebook, X): rally name, "live results" and the rally badge
 $_host=preg_match('/^[A-Za-z0-9.-]+(:\d+)?$/',$_SERVER['HTTP_HOST']??'')?$_SERVER['HTTP_HOST']:'tracking.rally-hub.app';
 $_base=((!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')||($_SERVER['HTTP_X_FORWARDED_PROTO']??'')==='https'||preg_match('/(^|\.)rally-hub\.app$/',$_host)?'https':'http').'://'.$_host.rtrim(str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME']??'/')),'/').'/';
-$_ogImg=null;foreach([$_logoR,$_logoL] as $_li)if($_li&&strpos($_li,'data:')!==0){$_ogImg=$_base.$_li;break;}
-$_ogDesc='Live results'.($venue?' · '.$venue:'').($dateRange?' · '.$dateRange:'').' — stage times, overall standings, penalties and entry list.';
+// Public address for search engines and shared links: results.rally-hub.app
+$_pub='https://results.rally-hub.app/';
+$_cq=['event_id'=>(int)$eventId];if($view!=='stage')$_cq['view']=$view;if($view==='leg')$_cq['leg']=$selLeg;
+$_canon=$_pub.'?'.http_build_query($_cq);
+// Share image (1200x630): assets/share/event_<id>.jpg, else uploads/share_<id>.*, else the Rally Hub results card
+$_ogImg=$_pub.'assets/share/results-default.jpg';$_ogBig=true;
+foreach(array_merge(['assets/share/event_'.(int)$eventId.'.jpg'],array_map(fn($e)=>'uploads/share_'.(int)$eventId.'.'.$e,['jpg','png','webp'])) as $_si)
+  if(is_file(__DIR__.'/'.$_si)){$_ogImg=$_pub.$_si.'?v='.filemtime(__DIR__.'/'.$_si);break;}
+$_ogDesc=$_evName.' live results'.($venue?' at '.$venue:'').($dateRange?', '.$dateRange:'').': stage times, overall standings, class results, penalties and entry list. Updated live.';
+$_ld=['@context'=>'https://schema.org','@type'=>'SportsEvent','name'=>$_evName,'sport'=>'Rally','url'=>$_canon,'image'=>[$_ogImg],
+  'description'=>$_ogDesc,'eventAttendanceMode'=>'https://schema.org/OfflineEventAttendanceMode','eventStatus'=>'https://schema.org/EventScheduled'];
+if(!empty($event['event_date']))$_ld['startDate']=date('Y-m-d',strtotime($event['event_date']));
+if($venue)$_ld['location']=['@type'=>'Place','name'=>$venue,'address'=>['@type'=>'PostalAddress','addressLocality'=>$venue,'addressCountry'=>'UG']];
+$_ld['organizer']=['@type'=>'Organization','name'=>'Rally Hub','url'=>'https://rally-hub.app/'];
 ?>
+<link rel="canonical" href="<?=htmlspecialchars($_canon)?>">
+<meta name="robots" content="index,follow,max-image-preview:large">
 <meta name="description" content="<?=htmlspecialchars($_ogDesc)?>">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Rally Hub">
-<meta property="og:title" content="<?=htmlspecialchars($event["event_name"])?> — Live Results">
+<meta property="og:title" content="<?=htmlspecialchars($_evName)?> – Live Results">
 <meta property="og:description" content="<?=htmlspecialchars($_ogDesc)?>">
-<meta property="og:url" content="<?=htmlspecialchars($_base.'results_public.php?event_id='.$eventId)?>">
-<?php if($_ogImg):?><meta property="og:image" content="<?=htmlspecialchars($_ogImg)?>"><?php endif;?>
-<meta name="twitter:card" content="summary">
+<meta property="og:url" content="<?=htmlspecialchars($_canon)?>">
+<meta property="og:image" content="<?=htmlspecialchars($_ogImg)?>">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="<?=htmlspecialchars($_evName)?> – live results">
+<meta property="og:locale" content="en_UG">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="<?=htmlspecialchars($_evName)?> – Live Results">
+<meta name="twitter:description" content="<?=htmlspecialchars($_ogDesc)?>">
+<meta name="twitter:image" content="<?=htmlspecialchars($_ogImg)?>">
+<script type="application/ld+json"><?=json_encode($_ld,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_HEX_TAG)?></script>
 <link rel="manifest" href="results_manifest.php?event_id=<?=(int)$eventId?>"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1f2329"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=2"><link rel="manifest" href="/site.webmanifest?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
