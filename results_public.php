@@ -44,13 +44,7 @@ $multiLeg=count($days)>1;
 $selSec=null;foreach($sections as $s){if($s['id']==$selSection){$selSec=$s;break;}}
 function fmtT($s){if(!$s)return "--:--:--";$s=round($s,2);$h=floor($s/3600);$m=floor(fmod($s,3600)/60);$sc=floor(fmod($s,60));$cs=round(fmod($s,1)*100);if($cs>=100){$cs-=100;$sc++;}if($sc>=60){$sc-=60;$m++;}if($m>=60){$m-=60;$h++;}return $h.":".str_pad($m,2,"0",STR_PAD_LEFT).":".str_pad($sc,2,"0",STR_PAD_LEFT).".".str_pad($cs,2,"0",STR_PAD_LEFT);}
 function fmtD($s){if(!$s||$s<=0)return "";return "+".number_format($s,1);}
-function srcBadge($src){
-    if($src==='completed') return '<span class="src-badge src-auto" title="Auto-timed by system"></span>';
-    if($src==='notional')  return '<span class="src-badge src-ntl"  title="Notional backup time"></span>';
-    if($src==='manual')    return '<span class="src-badge src-man"  title="Manually entered backup"></span>';
-    if($src==='rhl')       return '<span class="src-badge src-rhl"  title="RallyHub marshal time"></span>';
-    return '';
-}
+function srcBadge($src){ return ''; }   // time source is for officials only, not shown to fans
 function carLogoHtml($model,$size=28){
     $m=strtolower(trim($model??""));
     if(!$m)return "";
@@ -277,7 +271,7 @@ if(!$_logoL||!$_logoR){require_once __DIR__.'/rh_logos.php';$_logoL=$_logoL?:LOG
 <title><?=htmlspecialchars($event["event_name"])?> — Results — Rally Hub</title>
 <?php // Link preview (WhatsApp, Facebook, X): rally name, "live results" and the rally badge
 $_host=preg_match('/^[A-Za-z0-9.-]+(:\d+)?$/',$_SERVER['HTTP_HOST']??'')?$_SERVER['HTTP_HOST']:'tracking.rally-hub.app';
-$_base=((!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')||($_SERVER['HTTP_X_FORWARDED_PROTO']??'')==='https'||$_host==='tracking.rally-hub.app'?'https':'http').'://'.$_host.rtrim(str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME']??'/')),'/').'/';
+$_base=((!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')||($_SERVER['HTTP_X_FORWARDED_PROTO']??'')==='https'||preg_match('/(^|\.)rally-hub\.app$/',$_host)?'https':'http').'://'.$_host.rtrim(str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME']??'/')),'/').'/';
 $_ogImg=null;foreach([$_logoR,$_logoL] as $_li)if($_li&&strpos($_li,'data:')!==0){$_ogImg=$_base.$_li;break;}
 $_ogDesc='Live results'.($venue?' · '.$venue:'').($dateRange?' · '.$dateRange:'').' — stage times, overall standings, penalties and entry list.';
 ?>
@@ -824,12 +818,7 @@ echo $c.'</table></div>';?>
 </div>
 <?php endif;?>
 </div>
-<div class="src-legend sl-foot">Time source:
-  <span><span class="leg-dot" style="background:var(--blue)"></span> System-timed</span>
-  <span><span class="leg-dot" style="background:var(--amber)"></span> Notional backup</span>
-  <span><span class="leg-dot" style="background:var(--fg3)"></span> Manual entry</span>
-  <span><span class="leg-dot" style="background:var(--green)"></span> Marshal app</span>
-</div>
+
 
 <div class="refresh-badge" id="rbadge">
   <div class="refresh-dot"></div>
