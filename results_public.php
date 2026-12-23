@@ -27,6 +27,12 @@ if($selCat!=='All'){
 }
 $selDiv='';
 $days=[];foreach($sections as $s)$days[$s['day_number']??1][]=$s;
+// Sprint in loops (every stage a "Lane …" stage): stage buttons grouped Loop 1 / Loop 2, lane under the SS number
+$sprintNav=null;
+if($sections&&!array_filter($sections,fn($s)=>!preg_match('/\blane\s*[A-Z]\b/i',(string)($s['section_name']??'')))){
+  require_once __DIR__.'/sprint_lib.php';[$_plan,,$_nl]=sprint_plan($sections);
+  if($_nl>1){$sprintNav=[];foreach($sections as $s){$p=$_plan[(int)$s['id']];$s['_lane']='Lane '.$p['lane'];$sprintNav[$p['loop']][]=$s;}}
+}
 $selSection=intval($_GET['section_id']??($liveSection?:($sections[0]['id']??0)));
 // cars are already filtered to the chosen category, so each tab ranks everyone left in one classification
 $selClass='*';
@@ -359,6 +365,7 @@ a{color:inherit;}
 .ll2{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--text3);margin-right:4px;white-space:nowrap;}
 .sb{padding:4px 12px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;border-radius:2px;border:1px solid var(--grey3);background:#fff;color:var(--text2);text-decoration:none;white-space:nowrap;transition:all .15s;text-transform:uppercase;}
 .sb:hover{border-color:var(--black);color:var(--black);}
+.sb .sbl{display:inline-block;margin-left:5px;font-weight:600;font-size:10px;opacity:.75;letter-spacing:.3px;}
 .sb.act{background:var(--green);border-color:var(--green);color:#fff;font-weight:800;}
 .sb.done{border-color:var(--green);color:var(--green-ink);}
 .cf{background:#fff;border-bottom:1px solid var(--grey2);padding:8px 16px;display:flex;gap:5px;flex-wrap:wrap;}
@@ -609,12 +616,12 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 <button type="button" class="ntab rp-bell" id="rpBell" onclick="rpOpen()" aria-label="Phone alerts"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z"/></svg> <span id="rpBellTxt">Get alerts</span></button>
 </div>
 <div class="snav">
-<?php foreach($days as $dn=>$ds):?>
+<?php foreach($sprintNav??$days as $dn=>$ds):?>
 <div class="srow">
-<span class="ll2">Leg<?=$dn?></span>
+<span class="ll2"><?=$sprintNav?'Loop '.$dn:'Leg'.$dn?></span>
 <?php foreach($ds as $s):$done=!empty($results[$s["id"]]);?>
 <a href="<?=htmlspecialchars(qs(['view'=>'stage','section_id'=>$s["id"]]))?>" class="sb <?=$s["id"]==$selSection?"act":($done?"done":"")?>">
-<?=htmlspecialchars($s["section_code"]??"SS")?>
+<?=htmlspecialchars($s["section_code"]??"SS")?><?php if(!empty($s['_lane'])):?><small class="sbl"><?=htmlspecialchars($s['_lane'])?></small><?php endif;?>
 </a>
 <?php endforeach;?>
 </div>
