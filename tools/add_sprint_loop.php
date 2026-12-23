@@ -54,9 +54,7 @@ foreach ($tpl as $s) {
     $row = [];
     foreach ($cols as $c) if ($c !== 'id' && array_key_exists($c, $s)) $row[$c] = $s[$c];
     $row['section_code'] = $code;
-    // second pass named like WRC: "Lane A" → "Lane A 2"
-    $base = preg_replace('/\s+\d+$/', '', trim((string)$s['section_name']));
-    $row['section_name'] = $base . ' ' . $newLoop;
+    // same name as the Loop 1 stage (Lane A, Lane B); the SS number and the loop tell the passes apart
     $row['sort_order'] = $maxSort + $k;
     if (in_array('status', $cols, true)) $row['status'] = 'active';
     printf("  + %-5s %-22s Lane %s  (copy of %s: route, start/finish, %s km)\n", $code, $row['section_name'], $plan[(int)$s['id']]['lane'], $s['section_code'], $s['distance_km'] ?: '?');
