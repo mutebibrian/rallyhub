@@ -10,6 +10,12 @@
 //          Loop 2: Lane A, Lane B, Loop total | Total Time | SR | Diff Leader | Diff Previous | Status
 // ============================================================
 
+/** Stage name with its loop: "Lane A" / "Lane A 2" / "Lane A (Loop 1)" → "Lane A (Loop $loop)" */
+function sprint_loop_name(string $name, int $loop): string {
+    $base = trim(preg_replace(['/\s*\(\s*loop\s*\d+\s*\)\s*$/i', '/\s+\d+$/'], '', trim($name)));
+    return ($base !== '' ? $base : 'Stage') . " (Loop $loop)";
+}
+
 /** Lane and loop of every stage: [sid => ['lane' => 'A', 'loop' => 1, 'code' => 'SS1']], lanes, loop count */
 function sprint_plan(array $sections): array {
     $plan = []; $seen = []; $i = 0; $lanes = [];
