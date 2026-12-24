@@ -16,7 +16,7 @@
     if (me) {
       var dir = me.replace(/[^\/?#]*([?#].*)?$/, '');
       var fe = document.createElement('script'); fe.src = dir + 'fan_event.js?v=20261224r'; (document.head || document.documentElement).appendChild(fe);
-      var fw = document.createElement('script'); fw.src = dir + 'fan_welcome.js?v=20261224j'; (document.head || document.documentElement).appendChild(fw);   // welcome screen + fan packages
+      var fw = document.createElement('script'); fw.src = dir + 'fan_welcome.js?v=20261224k'; (document.head || document.documentElement).appendChild(fw);   // welcome screen + fan packages
     }
   } catch (e) {}
   var LOGO = 'rallyhub-logo.png?v=1';

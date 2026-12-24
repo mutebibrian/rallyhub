@@ -39,6 +39,19 @@
   try { state.member = JSON.parse(ls.get('rhFanMember') || 'null'); } catch (e) {}
   function isMember() { return !!(state.member && state.member.expires && new Date(String(state.member.expires).replace(' ', 'T') + '+03:00') > new Date()); }
 
+  // Everyone goes through the new sign-up steps once (welcome -> packages -> free trial with name + phone),
+  // also fans who skipped the welcome or started a trial before names and numbers were asked.
+  // Fans with a paid package are left alone. Bump FLOW to send everyone through again.
+  var FLOW = '2';
+  if (ls.get('rhFanFlow') !== FLOW) {
+    var paidMember = isMember() && !state.member.trial && !state.member.test;
+    if (!paidMember) {
+      ['rhFanWelcomeDone', 'rhFanMember', 'rhFanTrialUsed', 'rhFanTrialEndSeen', 'rhFanTrialBar', 'rhFanToken', 'rhFanPending'].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+      state.member = null;   // the same number gets the same trial back when it is entered again
+    }
+    ls.set('rhFanFlow', FLOW);
+  }
+
   // ── Styles ──
   var css = '' +
     '#rhW{position:fixed;inset:0;z-index:2147482900;background:#f4f6fa;color:#0f172a;font:15px/1.45 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-y:auto;-webkit-overflow-scrolling:touch;opacity:0;transition:opacity .35s}' +
