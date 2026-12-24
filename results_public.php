@@ -1,4 +1,19 @@
 <?php
+// Busy race day: every open results page reloads itself every 4 s. Fans asking for the same page within
+// 3 s get one shared copy, so 1,000 fans cost about the same as one (the page has nothing per-person).
+$_rc=null;
+if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&!isset($_GET['admin'])){
+    $_rd=sys_get_temp_dir().'/rh_results_cache';
+    $_rq=$_GET;ksort($_rq);
+    $_rc=$_rd.'/'.md5(strtolower($_SERVER['HTTP_HOST']??'').'|'.http_build_query($_rq)).'.html';
+    $_rt=@filemtime($_rc);
+    if($_rt&&time()-$_rt<3&&($_rh=@file_get_contents($_rc))!==false&&$_rh!==''){header('X-RH-Cache: HIT');echo $_rh;exit;}
+    if(!is_dir($_rd))@mkdir($_rd,0700,true);
+    ob_start(function($html)use($_rc){
+        if(http_response_code()===200&&strpos($html,'</html>')!==false){$t=$_rc.'.'.getmypid();if(@file_put_contents($t,$html)!==false)@rename($t,$_rc);}
+        return $html;
+    });
+}
 require_once 'config/database.php';
 $eventId=intval($_GET['event_id']??0);
 if(!$eventId){$ev=$pdo->query("SELECT id FROM rally_events WHERE status='active' ORDER BY event_date DESC LIMIT 1")->fetch();$eventId=$ev['id']??0;}
