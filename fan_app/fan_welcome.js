@@ -1,0 +1,227 @@
+/*
+ * Welcome screen and fan packages on fan.rally-hub.app (loaded by fan_app.js).
+ *   1. after the splash: a welcome screen (once per device, until the fan subscribes or picks "Continue free")
+ *   2. packages: Per Rally 2,000/=, Monthly 5,000/=, Yearly 20,000/= with their benefits
+ *   3. subscribe: name + mobile-money number → api/fan_pay.php
+ *   4. done → the main page
+ * window.RHFan: member() → true while a package is active; open() shows the packages again;
+ * the page gets a "rhfan:member" event when a package becomes active.
+ */
+(function () {
+  'use strict';
+  var me = document.currentScript && document.currentScript.src;
+  var BASE = me ? me.replace(/[^\/?#]*([?#].*)?$/, '') : 'https://tracking.rally-hub.app/fan_app/';
+  var API = BASE.replace(/fan_app\/$/, '') + 'api/fan_pay.php';
+  var LOGO = BASE + 'rallyhub-logo.png?v=1';
+  var EVENT_ID = 15;                       // featured event (fan_event.js) for the Per Rally package
+  var EVENT_NAME = 'Boxing Day Champions Sprint 2026';
+
+  var ls = {get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+            set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+  function ugx(n) { return Number(n).toLocaleString('en-US') + '/='; }
+  function fmtDate(s) { var d = new Date(String(s).replace(' ', 'T') + '+03:00'); return isNaN(d) ? s : d.toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'}); }
+
+  var state = {plans: null, free: [], test: false, member: null};
+  try { state.member = JSON.parse(ls.get('rhFanMember') || 'null'); } catch (e) {}
+  function isMember() { return !!(state.member && state.member.expires && new Date(String(state.member.expires).replace(' ', 'T') + '+03:00') > new Date()); }
+
+  // ── Styles ──
+  var css = '' +
+    '#rhW{position:fixed;inset:0;z-index:2147482900;background:#f4f6fa;color:#0f172a;font:15px/1.45 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-y:auto;-webkit-overflow-scrolling:touch;opacity:0;transition:opacity .35s}' +
+    '#rhW.on{opacity:1}#rhW *{box-sizing:border-box}' +
+    '#rhW .w{max-width:1040px;margin:0 auto;padding:28px 16px 40px;min-height:100%;display:flex;flex-direction:column}' +
+    '#rhW .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}' +
+    '#rhW .top img{height:42px;width:auto}' +
+    '#rhW .skip{background:none;border:0;color:#475569;font-weight:600;font-size:14px;cursor:pointer;padding:8px 4px;text-decoration:underline;text-underline-offset:3px}' +
+    '#rhW .flag{height:8px;border-radius:4px;background:repeating-conic-gradient(#111 0 25%,#fff 0 50%) 0 0/8px 8px;margin:6px 0 22px;opacity:.85}' +
+    '#rhW h1{font-weight:900;font-size:clamp(1.7rem,5vw,2.6rem);line-height:1.1;margin:0 0 8px;letter-spacing:-.4px}' +
+    '#rhW h1:focus,#rhW h2:focus{outline:none}#rhW h1 em{font-style:normal;color:#e10600}' +
+    '#rhW .lead{color:#475569;margin:0 0 22px;max-width:640px}' +
+    '#rhW .ev{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;margin:0 0 22px;max-width:640px}' +
+    '#rhW .ev i{flex:0 0 40px;height:40px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,#e10600,#ff7a3d);color:#fff;font-style:normal;font-weight:900}' +
+    '#rhW .ev b{display:block}#rhW .ev small{color:#64748b}' +
+    '#rhW .free{list-style:none;padding:0;margin:0 0 26px;display:grid;gap:8px;max-width:640px}' +
+    '#rhW .free li{display:flex;gap:10px;align-items:flex-start}#rhW .free li::before{content:"";flex:0 0 18px;height:18px;margin-top:2px;border-radius:50%;background:#16a34a url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27white%27 stroke-width=%273.5%27%3E%3Cpath d=%27M5 12l5 5L19 7%27/%3E%3C/svg%3E") center/11px no-repeat}' +
+    '#rhW .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:auto;padding-top:8px}' +
+    '#rhW .pri{background:#e10600;color:#fff;border:0;border-radius:12px;padding:14px 22px;font-weight:800;font-size:16px;cursor:pointer;min-height:48px}' +
+    '#rhW .pri:disabled{opacity:.6;cursor:wait}' +
+    '#rhW .sec{background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:12px;padding:14px 22px;font-weight:700;font-size:16px;cursor:pointer;min-height:48px}' +
+    '#rhW .plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0 0 18px}' +
+    '@media (max-width:820px){#rhW .plans{grid-template-columns:1fr}}' +
+    '#rhW .plan{position:relative;background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:20px 18px 18px;display:flex;flex-direction:column}' +
+    '#rhW .plan.hi{border:2px solid #e10600;box-shadow:0 14px 34px -18px rgba(225,6,0,.55)}' +
+    '#rhW .badge{position:absolute;top:-11px;left:18px;background:#e10600;color:#fff;font-weight:800;font-size:11px;line-height:1;letter-spacing:.6px;text-transform:uppercase;padding:6px 10px;border-radius:999px}' +
+    '#rhW .plan.best .badge{background:#0f172a}' +
+    '#rhW .plan h3{margin:4px 0 2px;font-weight:800;font-size:18px}' +
+    '#rhW .price{font-weight:900;font-size:30px;line-height:1.1;margin:4px 0 0}#rhW .price small{font-weight:600;font-size:14px;color:#64748b}' +
+    '#rhW .plan ul{list-style:none;padding:0;margin:14px 0 18px;display:grid;gap:9px;flex:1}' +
+    '#rhW .plan li{display:flex;gap:9px;align-items:flex-start;font-size:14px}#rhW .plan li::before{content:"";flex:0 0 18px;height:18px;margin-top:1px;border-radius:50%;background:#e10600 url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27white%27 stroke-width=%273.5%27%3E%3Cpath d=%27M5 12l5 5L19 7%27/%3E%3C/svg%3E") center/11px no-repeat}' +
+    '#rhW .plan .pri{width:100%}' +
+    '#rhW .note{color:#64748b;font-size:13px;margin:0}' +
+    '#rhW .test{background:#fff7e6;border:1px solid #fcd34d;color:#92400e;border-radius:10px;padding:10px 12px;font-size:13px;margin:0 0 16px}' +
+    '#rhW form{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:20px 18px;max-width:520px;width:100%}' +
+    '#rhW .sum{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 0 14px;margin:0 0 14px;border-bottom:1px solid #e2e8f0}' +
+    '#rhW .sum b{font-size:17px}#rhW .sum span{font-weight:900;font-size:22px}' +
+    '#rhW label{display:block;font-weight:700;font-size:14px;margin:0 0 6px}' +
+    '#rhW input{width:100%;font-size:16px;font-family:inherit;padding:13px 12px;border:1px solid #cbd5e1;border-radius:10px;margin:0 0 14px;background:#fff;color:#0f172a}' +
+    '#rhW input:focus{outline:2px solid #1d4ed8;outline-offset:1px;border-color:#1d4ed8}' +
+    '#rhW .net{font-size:13px;color:#475569;margin:-8px 0 14px;min-height:18px}' +
+    '#rhW .err{color:#b91c1c;font-weight:600;font-size:14px;margin:0 0 12px;min-height:0}' +
+    '#rhW .ok{text-align:center;max-width:520px;margin:40px auto 0}' +
+    '#rhW .ok .tick{width:76px;height:76px;border-radius:50%;margin:0 auto 16px;background:#16a34a url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27white%27 stroke-width=%273%27%3E%3Cpath d=%27M5 12l5 5L19 7%27/%3E%3C/svg%3E") center/40px no-repeat}' +
+    '#rhW .ok .btns{justify-content:center}' +
+    '#rhW .back{background:none;border:0;color:#1d4ed8;font-weight:700;font-size:14px;cursor:pointer;padding:6px 0;margin:0 0 12px;align-self:flex-start}' +
+    '#rhPremium{position:fixed;left:14px;bottom:14px;z-index:2147481000;background:#0f172a;color:#fff;border:0;border-radius:999px;padding:10px 14px;font:800 13px Inter,system-ui,sans-serif;box-shadow:0 8px 22px -8px rgba(0,0,0,.5);cursor:pointer}' +
+    '#rhPremium b{color:#facc15}' +
+    '@media (prefers-reduced-motion:reduce){#rhW{transition:none}}';
+  var st = document.createElement('style'); st.textContent = css;
+  (document.head || document.documentElement).appendChild(st);
+
+  var root = null;
+  function shell(inner) {
+    if (!root) {
+      root = document.createElement('div'); root.id = 'rhW';
+      root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Welcome to Rally Hub');
+      document.body.appendChild(root);
+      document.documentElement.style.overflow = 'hidden';
+      requestAnimationFrame(function () { root.classList.add('on'); });
+    }
+    root.innerHTML = '<div class="w"><div class="top"><img src="' + LOGO + '" alt="Rally Hub"><button type="button" class="skip" data-act="free">Continue free</button></div><div class="flag"></div>' + inner + '</div>';
+    root.scrollTop = 0;
+    var f = root.querySelector('h1, h2'); if (f) { f.setAttribute('tabindex', '-1'); f.focus({preventScroll: true}); }
+  }
+  function close() {
+    if (!root) return;
+    root.classList.remove('on');
+    var r = root; root = null;
+    setTimeout(function () { r.remove(); }, 350);
+    document.documentElement.style.overflow = '';
+    pill();
+  }
+
+  // 1. Welcome
+  function welcome() {
+    shell('<h1>Welcome to <em>Rally Hub</em></h1>' +
+      '<p class="lead">Uganda\'s live rally app: follow every car, every stage and every result as it happens.</p>' +
+      '<div class="ev"><i>26</i><div><b>' + esc(EVENT_NAME) + '</b><small>Saturday 26 December · Festino City, Mukono</small></div></div>' +
+      '<ul class="free">' + (state.free.length ? state.free : ['Event schedule and countdown', 'Final results', 'Spectator map and directions']).map(function (b) { return '<li>' + esc(b) + ' <span style="color:#64748b">(free)</span></li>'; }).join('') + '</ul>' +
+      '<div class="btns"><button type="button" class="pri" data-act="plans">See fan packages</button><button type="button" class="sec" data-act="free">Continue free</button></div>');
+  }
+
+  // 2. Packages
+  function plans() {
+    if (!state.plans) { shell('<h1>Fan packages</h1><p class="lead">Loading packages…</p>'); loadPlans(plans); return; }
+    var order = ['rally', 'month', 'year'];
+    shell('<h1>Choose your <em>fan package</em></h1>' +
+      '<p class="lead">Pay with MTN Mobile Money or Airtel Money. No contract: a package simply ends when its time is up.</p>' +
+      (state.test ? '<p class="test"><b>Test mode:</b> payments are not connected yet, so no money is taken.</p>' : '') +
+      '<div class="plans">' + order.filter(function (k) { return state.plans[k]; }).map(function (k) {
+        var p = state.plans[k];
+        return '<div class="plan' + (k === 'month' ? ' hi' : '') + (k === 'year' ? ' best' : '') + '">' +
+          (p.badge ? '<span class="badge">' + esc(p.badge) + '</span>' : '') +
+          '<h3>' + esc(p.name) + '</h3><div class="price">' + ugx(p.price) + ' <small>/ ' + esc(p.period) + '</small></div>' +
+          '<ul>' + p.benefits.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' +
+          '<button type="button" class="pri" data-act="pick" data-plan="' + k + '">Subscribe</button></div>';
+      }).join('') + '</div>' +
+      '<p class="note">Free without a package: ' + esc(state.free.join(', ').toLowerCase()) + '.</p>');
+  }
+
+  // 3. Subscribe
+  function checkout(k) {
+    var p = state.plans[k];
+    var saved = {}; try { saved = JSON.parse(ls.get('rhFanContact') || '{}'); } catch (e) {}
+    shell('<button type="button" class="back" data-act="plans">&larr; All packages</button>' +
+      '<h1>Subscribe: <em>' + esc(p.name) + '</em></h1>' +
+      (state.test ? '<p class="test"><b>Test mode:</b> no money is taken. The package is switched on straight away.</p>' : '') +
+      '<form novalidate><div class="sum"><b>' + esc(p.name) + (k === 'rally' ? ' · ' + esc(EVENT_NAME) : ' · ' + esc(p.period)) + '</b><span>' + ugx(p.price) + '</span></div>' +
+      '<label for="rhWn">Your name</label><input id="rhWn" name="name" autocomplete="name" maxlength="80" value="' + esc(saved.name || '') + '">' +
+      '<label for="rhWp">Mobile Money number</label><input id="rhWp" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XX XXX XXX" value="' + esc(saved.phone || '') + '">' +
+      '<div class="net" id="rhWnet"></div><p class="err" id="rhWe" role="alert"></p>' +
+      '<button type="submit" class="pri" style="width:100%">Pay ' + ugx(p.price) + ' with Mobile Money</button>' +
+      '<p class="note" style="margin-top:12px">You will get a prompt on your phone to confirm the payment with your PIN.</p></form>');
+    var f = root.querySelector('form'), ph = f.phone, net = root.querySelector('#rhWnet'), err = root.querySelector('#rhWe');
+    function showNet() {
+      var d = ph.value.replace(/\D/g, '').replace(/^256/, '0').replace(/^7/, '07');
+      var m = /^07(\d)(\d)/.exec(d); var n = m ? +(m[1] + m[2]) : 0;
+      net.textContent = [76, 77, 78, 79].indexOf(n) >= 0 ? 'MTN Mobile Money' : ([70, 74, 75].indexOf(n) >= 0 ? 'Airtel Money' : '');
+    }
+    ph.addEventListener('input', showNet); showNet();
+    f.addEventListener('submit', function (e) {
+      e.preventDefault(); err.textContent = '';
+      var b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Processing…';
+      ls.set('rhFanContact', JSON.stringify({name: f.name.value.trim(), phone: ph.value.trim()}));
+      fetch(API + '?a=subscribe', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({plan: k, name: f.name.value, phone: ph.value, event_id: EVENT_ID, token: ls.get('rhFanToken') || ''})})
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j.ok) throw new Error(j.error || 'Payment could not be started.');
+          ls.set('rhFanToken', j.token);
+          remember(j.subscriptions);
+          done(k);
+        })
+        .catch(function (x) { err.textContent = x && x.message && !/fetch|network/i.test(x.message) ? x.message : 'No connection. Check your internet and try again.'; b.disabled = false; b.textContent = 'Pay ' + ugx(p.price) + ' with Mobile Money'; });
+    });
+  }
+
+  // 4. Done
+  function done(k) {
+    var p = state.plans[k];
+    shell('<div class="ok"><div class="tick" aria-hidden="true"></div><h1>You\'re subscribed!</h1>' +
+      '<p class="lead" style="margin:0 auto 22px">' + esc(p.name) + ' package is active' + (state.member && state.member.expires ? ' until <b>' + esc(fmtDate(state.member.expires)) + '</b>' : '') + '. Enjoy the rally!</p>' +
+      '<div class="btns"><button type="button" class="pri" data-act="main">Go to Rally Hub</button></div></div>');
+  }
+
+  function remember(subs) {
+    if (!subs || !subs.length) { state.member = null; ls.set('rhFanMember', 'null'); return; }
+    var top = subs[0];
+    state.member = {plan: top.plan, expires: top.expires_at, test: top.provider === 'test'};
+    ls.set('rhFanMember', JSON.stringify(state.member));
+    ls.set('rhFanWelcomeDone', '1');
+    try { window.dispatchEvent(new CustomEvent('rhfan:member', {detail: state.member})); } catch (e) {}
+  }
+  function loadPlans(cb) {
+    fetch(API + '?a=plans').then(function (r) { return r.json(); }).then(function (j) {
+      state.plans = j.plans; state.free = j.free || []; state.test = !!j.test; cb && cb();
+    }).catch(function () { if (root) root.querySelector('.lead').textContent = 'Packages could not be loaded. Check your internet and try again.'; });
+  }
+  function refresh() {           // re-check the membership on the server (ended, or renewed on another visit)
+    var t = ls.get('rhFanToken'); if (!t) return;
+    fetch(API + '?a=status&token=' + encodeURIComponent(t)).then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.ok) { remember(j.subscriptions); pill(); } }).catch(function () {});
+  }
+
+  // Small button to come back to the packages later (hidden while a package is active)
+  var pillEl = null;
+  function pill() {
+    if (isMember() || root) { if (pillEl) pillEl.remove(); pillEl = null; return; }
+    if (pillEl || !document.body) return;
+    pillEl = document.createElement('button'); pillEl.type = 'button'; pillEl.id = 'rhPremium';
+    pillEl.innerHTML = '<b>&#9733;</b> Fan packages';
+    pillEl.onclick = function () { window.RHFan.open(); };
+    document.body.appendChild(pillEl);
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('#rhW [data-act]'); if (!t) return;
+    var a = t.getAttribute('data-act');
+    if (a === 'plans') plans();
+    else if (a === 'pick') checkout(t.getAttribute('data-plan'));
+    else if (a === 'free') { ls.set('rhFanWelcomeDone', '1'); close(); }
+    else if (a === 'main') close();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && root) { ls.set('rhFanWelcomeDone', '1'); close(); } });
+
+  window.RHFan = {member: isMember, info: function () { return state.member; }, open: function () { if (state.plans) plans(); else { shell('<h1>Fan packages</h1><p class="lead">Loading packages…</p>'); loadPlans(plans); } }};
+
+  function start() {
+    loadPlans(null);
+    refresh();
+    var show = !isMember() && !ls.get('rhFanWelcomeDone') && !/[?&]rally=/.test(location.search);
+    if (!show) { pill(); return; }
+    // after the splash (fan_app.js shows it for 2–5 s on phones)
+    var tries = 0;
+    (function wait() { if (document.getElementById('rhSplash') && tries++ < 40) return setTimeout(wait, 200); setTimeout(welcome, 250); })();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
