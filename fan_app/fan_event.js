@@ -30,9 +30,9 @@
     mapQuery: 'Festino City, Mukono, Uganda',
     // event sponsors (logos in fan_app/sponsors/), shown sliding along the bottom of the app
     sponsors: [
-      ['kcb', 'KCB Bank', 199], ['ncs', 'National Council of Sports', 211], ['momo', 'MoMo from MTN', 203], ['sting', 'Sting', 99],
-      ['luba', 'Luba Properties Ltd', 140], ['bondstar', 'Bond Star', 101], ['smk', 'SMK Tyres', 105], ['cbs', 'CBS Radio 88.1 / 88.2 / 106.1 FM', 103],
-      ['roma', 'Roma Motors (U) Ltd', 259], ['plascon', 'Plascon', 215]
+      ['ncs', 'National Council of Sports', 211], ['kcb', 'KCB Bank', 199], ['sting', 'Sting', 99], ['cbs', 'CBS Radio 88.1 / 88.2 / 106.1 FM', 103],
+      ['momo', 'MoMo from MTN', 203], ['luba', 'Luba Properties Ltd', 140], ['plascon', 'Plascon', 215],
+      ['bondstar', 'Bond Star', 101], ['smk', 'SMK Tyres', 105], ['roma', 'Roma Motors (U) Ltd', 259]
     ]
   };
 
