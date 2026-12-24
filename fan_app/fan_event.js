@@ -27,7 +27,13 @@
     results: 'https://tracking.rally-hub.app/results_public.php?event_id=15',
     eventId: 15,
     startListConfirmed: false,   // crews not yet confirmed: the start list shows 'Upcoming' only. Set to true once the entry list is final.
-    mapQuery: 'Festino City, Mukono, Uganda'
+    mapQuery: 'Festino City, Mukono, Uganda',
+    // event sponsors (logos in fan_app/sponsors/), shown sliding along the bottom of the app
+    sponsors: [
+      ['kcb', 'KCB Bank', 199], ['ncs', 'National Council of Sports', 211], ['momo', 'MoMo from MTN', 203], ['sting', 'Sting', 99],
+      ['luba', 'Luba Properties Ltd', 140], ['bondstar', 'Bond Star', 101], ['smk', 'SMK Tyres', 105], ['cbs', 'CBS Radio 88.1 / 88.2 / 106.1 FM', 103],
+      ['roma', 'Roma Motors (U) Ltd', 259], ['plascon', 'Plascon', 215]
+    ]
   };
 
   var params = new URLSearchParams(location.search);
@@ -116,8 +122,19 @@
     '.bd-past{margin:2rem 0 0}.bd-past>summary{list-style:none;cursor:pointer;text-align:center;font:700 .85rem Inter,sans-serif;color:var(--bd-mute,#64748b);padding:.8rem;border:1px dashed #cbd5e1;border-radius:14px}' +
     '.bd-past>summary::-webkit-details-marker{display:none}.bd-past[open]>summary{margin-bottom:1rem}' +
     '.bd-res iframe{transition:height .2s}' +
+    '#bdSpons{background:#fff;border-top:1px solid #e2e8f0;overflow:hidden;position:relative}' +
+    'body.dark #bdSpons{background:#f8fafc}' +
+    '#bdSpons .lbl{position:absolute;left:0;top:0;bottom:0;z-index:2;display:flex;align-items:center;padding:0 10px 0 12px;background:#fff;box-shadow:10px 0 12px 2px #fff;font:800 9px/1.15 Inter,system-ui,sans-serif;letter-spacing:1.2px;text-transform:uppercase;color:#94a3b8}' +
+    'body.dark #bdSpons .lbl{background:#f8fafc;box-shadow:10px 0 12px 2px #f8fafc}' +
+    '#bdSpons .trk{display:flex;align-items:center;gap:34px;width:max-content;padding:8px 0 8px 34px;animation:bdSlide var(--bd-dur,40s) linear infinite}' +
+    '#bdSpons:hover .trk{animation-play-state:paused}' +
+    '#bdSpons img{display:block;height:38px;width:auto;flex:0 0 auto}' +
+    '@keyframes bdSlide{from{transform:translateX(0)}to{transform:translateX(-50%)}}' +
+    '@media(prefers-reduced-motion:reduce){#bdSpons .trk{animation:none}#bdSpons{overflow-x:auto}}' +
+    '@media(min-width:821px){#bdSpons{margin:2rem 0 0;border-radius:16px;border:1px solid #e2e8f0}#bdSpons img{height:54px}#bdSpons .trk{gap:52px;padding:14px 0 14px 52px}#bdSpons .lbl{font-size:10px}}' +
     '@media(max-width:820px){' +
-      'body.bd-m{padding-bottom:calc(66px + env(safe-area-inset-bottom))}' +
+      'body.bd-m{padding-bottom:calc(120px + env(safe-area-inset-bottom))}' +
+      '#bdSpons{position:fixed;left:0;right:0;bottom:calc(63px + env(safe-area-inset-bottom));z-index:2147479999;box-shadow:0 -4px 14px -10px rgba(0,0,0,.3)}' +
       'body.bd-m .section-nav,body.bd-m .notif-toggle,body.bd-m #notifToggle,body.bd-m .scroll-top{display:none!important}' +
       'body.bd-m .hero{padding:1rem 1rem .9rem}body.bd-m .hero-logo{max-width:210px}body.bd-m .hero .tagline{font-size:.8rem;margin:.2rem 0 .5rem}' +
       'body.bd-m .theme-toggle{position:fixed;top:calc(6px + env(safe-area-inset-top));right:10px;bottom:auto;z-index:1000}' +
@@ -299,6 +316,16 @@
       '<a href="#map" data-t="map"><i class="fas fa-map-location-dot"></i>Map</a>' +
       '<a href="' + EV.results + '&alerts=1" data-t="alerts"><i class="fas fa-bell"></i>Alerts</a>';
     document.body.appendChild(tabs);
+
+    // Sponsors: their logos slide along the bottom (phones: just above the tabs; computers: above the footer)
+    if (EV.sponsors && EV.sponsors.length) {
+      var sp = document.createElement('div'); sp.id = 'bdSpons'; sp.setAttribute('aria-label', 'Event sponsors');
+      var one = EV.sponsors.map(function (x) { return '<img src="' + base + 'sponsors/' + x[0] + '.webp?v=1" alt="' + esc(x[1]) + '" width="' + x[2] + '" height="96" loading="lazy" decoding="async">'; }).join('');
+      sp.innerHTML = '<span class="lbl">Event<br>sponsors</span><div class="trk">' + one + one.replace(/alt="[^"]*"/g, 'alt="" aria-hidden="true"') + '</div>';
+      sp.style.setProperty('--bd-dur', (EV.sponsors.length * 4.5) + 's');
+      var foot = document.querySelector('footer');
+      if (window.matchMedia('(max-width: 820px)').matches || !foot) document.body.appendChild(sp); else foot.parentNode.insertBefore(sp, foot);
+    }
 
     var phone = window.matchMedia('(max-width: 820px)');
     var ALIAS = {'': 'home', home: 'home', top: 'home', 'bd-countdown': 'home', start: 'start', 'bd-startlist': 'start', 'bd-stages': 'start',
