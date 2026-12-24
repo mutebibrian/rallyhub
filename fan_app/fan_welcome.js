@@ -22,7 +22,9 @@
   function ugx(n) { return Number(n).toLocaleString('en-US') + '/='; }
   function fmtDate(s) { var d = new Date(String(s).replace(' ', 'T') + '+03:00'); return isNaN(d) ? s : d.toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'}); }
 
-  var state = {plans: null, free: [], test: false, member: null};
+  var METHOD_KEYS = ['mtn', 'airtel', 'kcb'];
+  function methods() { return state.methods || {mtn: {name: 'MTN MoMo', color: '#ffcb05', ink: '#111'}, airtel: {name: 'Airtel Money', color: '#e40000', ink: '#fff'}, kcb: {name: 'KCB Pay', color: '#0b7a3e', ink: '#fff'}}; }
+  var state = {plans: null, methods: null, free: [], test: false, member: null};
   try { state.member = JSON.parse(ls.get('rhFanMember') || 'null'); } catch (e) {}
   function isMember() { return !!(state.member && state.member.expires && new Date(String(state.member.expires).replace(' ', 'T') + '+03:00') > new Date()); }
 
@@ -67,6 +69,18 @@
     '#rhW input{width:100%;font-size:16px;font-family:inherit;padding:13px 12px;border:1px solid #cbd5e1;border-radius:10px;margin:0 0 14px;background:#fff;color:#0f172a}' +
     '#rhW input:focus{outline:2px solid #1d4ed8;outline-offset:1px;border-color:#1d4ed8}' +
     '#rhW .net{font-size:13px;color:#475569;margin:-8px 0 14px;min-height:18px}' +
+    '#rhW .feat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 18px;max-width:640px}' +
+    '@media (min-width:760px){#rhW .feat{grid-template-columns:repeat(4,minmax(0,1fr));max-width:none}}' +
+    '#rhW .feat div{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 12px}' +
+    '#rhW .feat i{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;font-style:normal;font-size:19px;margin:0 0 8px}' +
+    '#rhW .feat b{display:block;font-size:14px;line-height:1.25}#rhW .feat small{display:block;color:#64748b;font-size:12.5px;line-height:1.35;margin-top:3px}' +
+    '#rhW .pm{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 16px;border:0;padding:0}' +
+    '#rhW .pm label{margin:0;cursor:pointer;position:relative}#rhW .pm input{position:absolute;opacity:0;width:1px;height:1px;margin:0}' +
+    '#rhW .pm span{display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid #e2e8f0;border-radius:12px;padding:10px 4px;font-size:12.5px;font-weight:700;text-align:center;background:#fff}' +
+    '#rhW .pm span i{display:grid;place-items:center;width:44px;height:28px;border-radius:7px;font-style:normal;font-weight:900;font-size:11px;letter-spacing:.3px}' +
+    '#rhW .pm input:checked+span{border-color:#e10600;box-shadow:0 0 0 3px rgba(225,6,0,.12)}#rhW .pm input:focus-visible+span{outline:2px solid #1d4ed8;outline-offset:2px}' +
+    '#rhW .kcb{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:20px 18px;max-width:520px}' +
+    '#rhW .kcb ol{margin:10px 0 16px;padding-left:22px;display:grid;gap:8px}#rhW .kcb code{font:800 17px ui-monospace,Menlo,monospace;background:#f1f5f9;border-radius:6px;padding:2px 7px;letter-spacing:.5px}' +
     '#rhW .err{color:#b91c1c;font-weight:600;font-size:14px;margin:0 0 12px;min-height:0}' +
     '#rhW .ok{text-align:center;max-width:520px;margin:40px auto 0}' +
     '#rhW .ok .tick{width:76px;height:76px;border-radius:50%;margin:0 auto 16px;background:#16a34a url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27white%27 stroke-width=%273%27%3E%3Cpath d=%27M5 12l5 5L19 7%27/%3E%3C/svg%3E") center/40px no-repeat}' +
@@ -105,7 +119,13 @@
     shell('<h1>Welcome to <em>Rally Hub</em></h1>' +
       '<p class="lead">Uganda\'s live rally app: follow every car, every stage and every result as it happens.</p>' +
       '<div class="ev"><i>26</i><div><b>' + esc(EVENT_NAME) + '</b><small>Saturday 26 December · Festino City, Mukono</small></div></div>' +
-      '<ul class="free">' + (state.free.length ? state.free : ['Event schedule and countdown', 'Final results', 'Spectator map and directions']).map(function (b) { return '<li>' + esc(b) + ' <span style="color:#64748b">(free)</span></li>'; }).join('') + '</ul>' +
+      '<div class="feat">' + [
+        ['&#128205;', '#fee2e2', 'Live car tracking', 'See every car move on the stage map'],
+        ['&#128065;', '#dbeafe', 'Best viewing points', 'The best spots on every stage, with directions'],
+        ['&#9201;', '#fef3c7', 'Live stage times', 'Times and positions the moment cars finish'],
+        ['&#128276;', '#dcfce7', 'Driver alerts', 'Know when your favourite driver finishes']
+      ].map(function (x) { return '<div><i style="background:' + x[1] + '">' + x[0] + '</i><b>' + x[2] + '</b><small>' + x[3] + '</small></div>'; }).join('') + '</div>' +
+      '<p class="note" style="margin:0 0 18px">Free for everyone: ' + esc((state.free.length ? state.free : ['Event schedule and countdown', 'Final results', 'Venue map and directions']).join(', ').toLowerCase()) + '.</p>' +
       '<div class="btns"><button type="button" class="pri" data-act="plans">See fan packages</button><button type="button" class="sec" data-act="free">Continue free</button></div>');
   }
 
@@ -114,7 +134,7 @@
     if (!state.plans) { shell('<h1>Fan packages</h1><p class="lead">Loading packages…</p>'); loadPlans(plans); return; }
     var order = ['rally', 'month', 'year'];
     shell('<h1>Choose your <em>fan package</em></h1>' +
-      '<p class="lead">Pay with MTN Mobile Money or Airtel Money. No contract: a package simply ends when its time is up.</p>' +
+      '<p class="lead">Pay with MTN MoMo, Airtel Money or KCB Pay. No contract: a package simply ends when its time is up.</p>' +
       (state.test ? '<p class="test"><b>Test mode:</b> payments are not connected yet, so no money is taken.</p>' : '') +
       '<div class="plans">' + order.filter(function (k) { return state.plans[k]; }).map(function (k) {
         var p = state.plans[k];
@@ -136,32 +156,76 @@
       (state.test ? '<p class="test"><b>Test mode:</b> no money is taken. The package is switched on straight away.</p>' : '') +
       '<form novalidate><div class="sum"><b>' + esc(p.name) + (k === 'rally' ? ' · ' + esc(EVENT_NAME) : ' · ' + esc(p.period)) + '</b><span>' + ugx(p.price) + '</span></div>' +
       '<label for="rhWn">Your name</label><input id="rhWn" name="name" autocomplete="name" maxlength="80" value="' + esc(saved.name || '') + '">' +
-      '<label for="rhWp">Mobile Money number</label><input id="rhWp" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XX XXX XXX" value="' + esc(saved.phone || '') + '">' +
+      '<label id="rhWml">Pay with</label><div class="pm" role="radiogroup" aria-labelledby="rhWml">' + METHOD_KEYS.map(function (m) {
+        var x = methods()[m];
+        return '<label><input type="radio" name="method" value="' + m + '"' + (m === (saved.method || '') ? ' checked' : '') + '><span><i style="background:' + x.color + ';color:' + x.ink + '">' + (m === 'kcb' ? 'KCB' : m === 'mtn' ? 'MTN' : 'airtel') + '</i>' + esc(x.name) + '</span></label>';
+      }).join('') + '</div>' +
+      '<label for="rhWp">Your phone number</label><input id="rhWp" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XX XXX XXX" value="' + esc(saved.phone || '') + '">' +
       '<div class="net" id="rhWnet"></div><p class="err" id="rhWe" role="alert"></p>' +
-      '<button type="submit" class="pri" style="width:100%">Pay ' + ugx(p.price) + ' with Mobile Money</button>' +
-      '<p class="note" style="margin-top:12px">You will get a prompt on your phone to confirm the payment with your PIN.</p></form>');
+      '<button type="submit" class="pri" style="width:100%"></button>' +
+      '<p class="note" id="rhWhow" style="margin-top:12px"></p></form>');
     var f = root.querySelector('form'), ph = f.phone, net = root.querySelector('#rhWnet'), err = root.querySelector('#rhWe');
+    var how = root.querySelector('#rhWhow'), sub = f.querySelector('button[type=submit]'), picked = !!saved.method;
+    function method() { var c = f.querySelector('input[name=method]:checked'); return c ? c.value : ''; }
+    function payLabel() { var m = method(); return 'Pay ' + ugx(p.price) + (m ? ' with ' + methods()[m].name : ''); }
+    function sync() {
+      var m = method();
+      sub.textContent = payLabel();
+      how.textContent = m === 'kcb' ? 'You will get a KCB Pay reference. Pay it on KCB Pay (USSD or the KCB app); your package starts once the payment is confirmed.'
+                                    : 'You will get a prompt on your phone to confirm the payment with your PIN.';
+    }
     function showNet() {
       var d = ph.value.replace(/\D/g, '').replace(/^256/, '0').replace(/^7/, '07');
-      var m = /^07(\d)(\d)/.exec(d); var n = m ? +(m[1] + m[2]) : 0;
-      net.textContent = [76, 77, 78, 79].indexOf(n) >= 0 ? 'MTN Mobile Money' : ([70, 74, 75].indexOf(n) >= 0 ? 'Airtel Money' : '');
+      var m = /^0(7\d)/.exec(d); var n = m ? +m[1] : 0;
+      var nw = [76, 77, 78, 79].indexOf(n) >= 0 ? 'mtn' : ([70, 74, 75].indexOf(n) >= 0 ? 'airtel' : '');
+      net.textContent = nw ? (nw === 'mtn' ? 'MTN number' : 'Airtel number') : '';
+      if (nw && !picked) { var r = f.querySelector('input[name=method][value=' + nw + ']'); if (r) r.checked = true; }   // follow the number until the fan picks
+      sync();
     }
+    f.addEventListener('change', function (e) { if (e.target.name === 'method') { picked = true; sync(); } });
     ph.addEventListener('input', showNet); showNet();
     f.addEventListener('submit', function (e) {
       e.preventDefault(); err.textContent = '';
-      var b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Processing…';
-      ls.set('rhFanContact', JSON.stringify({name: f.name.value.trim(), phone: ph.value.trim()}));
+      if (!method()) { err.textContent = 'Choose how you want to pay.'; return; }
+      var b = sub; b.disabled = true; b.textContent = 'Processing…';
+      ls.set('rhFanContact', JSON.stringify({name: f.name.value.trim(), phone: ph.value.trim(), method: method()}));
       fetch(API + '?a=subscribe', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({plan: k, name: f.name.value, phone: ph.value, event_id: EVENT_ID, token: ls.get('rhFanToken') || ''})})
+        body: JSON.stringify({plan: k, method: method(), name: f.name.value, phone: ph.value, event_id: EVENT_ID, token: ls.get('rhFanToken') || ''})})
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (!j.ok) throw new Error(j.error || 'Payment could not be started.');
           ls.set('rhFanToken', j.token);
+          if (j.pending && j.kcb) { kcbPay(k, j.ref, j.kcb); return; }
           remember(j.subscriptions);
           done(k);
         })
-        .catch(function (x) { err.textContent = x && x.message && !/fetch|network/i.test(x.message) ? x.message : 'No connection. Check your internet and try again.'; b.disabled = false; b.textContent = 'Pay ' + ugx(p.price) + ' with Mobile Money'; });
+        .catch(function (x) { err.textContent = x && x.message && !/fetch|network/i.test(x.message) ? x.message : 'No connection. Check your internet and try again.'; b.disabled = false; b.textContent = payLabel(); });
     });
+  }
+
+  // 3b. KCB Pay: how to pay with the reference, then check
+  function kcbPay(k, ref, x) {
+    var p = state.plans[k];
+    shell('<h1>Pay with <em>KCB Pay</em></h1><p class="lead">' + esc(p.name) + ' package · <b>' + ugx(x.amount) + '</b></p>' +
+      '<div class="kcb"><b>How to pay</b><ol>' +
+      '<li>Dial <code>' + esc(x.ussd) + '</code> or open the KCB app and choose <b>KCB Pay / Merchant payment</b>.</li>' +
+      '<li>Merchant code: <code>' + esc(x.merchant_code) + '</code></li>' +
+      '<li>Amount: <code>' + Number(x.amount).toLocaleString('en-US') + '</code></li>' +
+      '<li>Reference: <code>' + esc(ref) + '</code></li></ol>' +
+      '<p class="note" style="margin:0 0 14px">Your package starts as soon as Rally Hub sees your payment. Keep the reference.</p>' +
+      '<p class="err" id="rhWe" role="alert"></p>' +
+      '<div class="btns" style="padding-top:0"><button type="button" class="pri" id="rhWchk">I have paid</button><button type="button" class="sec" data-act="free">Pay later</button></div></div>');
+    ls.set('rhFanPending', JSON.stringify({ref: ref, plan: k}));
+    root.querySelector('#rhWchk').onclick = function () {
+      var b = this, err = root.querySelector('#rhWe'); b.disabled = true; b.textContent = 'Checking…'; err.textContent = '';
+      fetch(API + '?a=status&token=' + encodeURIComponent(ls.get('rhFanToken') || '') + '&ref=' + encodeURIComponent(ref))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.payment === 'paid') { ls.set('rhFanPending', ''); remember(j.subscriptions); done(k); return; }
+          err.textContent = 'We have not seen this payment yet. It can take a few minutes; try again shortly.';
+          b.disabled = false; b.textContent = 'I have paid';
+        }).catch(function () { err.textContent = 'No connection. Try again.'; b.disabled = false; b.textContent = 'I have paid'; });
+    };
   }
 
   // 4. Done
@@ -182,7 +246,7 @@
   }
   function loadPlans(cb) {
     fetch(API + '?a=plans').then(function (r) { return r.json(); }).then(function (j) {
-      state.plans = j.plans; state.free = j.free || []; state.test = !!j.test; cb && cb();
+      state.plans = j.plans; state.methods = j.methods || null; state.free = j.free || []; state.test = !!j.test; cb && cb();
     }).catch(function () { if (root) root.querySelector('.lead').textContent = 'Packages could not be loaded. Check your internet and try again.'; });
   }
   function refresh() {           // re-check the membership on the server (ended, or renewed on another visit)

@@ -15,7 +15,7 @@
     if (me) {
       var dir = me.replace(/[^\/?#]*([?#].*)?$/, '');
       var fe = document.createElement('script'); fe.src = dir + 'fan_event.js?v=20261220a'; (document.head || document.documentElement).appendChild(fe);
-      var fw = document.createElement('script'); fw.src = dir + 'fan_welcome.js?v=20261224a'; (document.head || document.documentElement).appendChild(fw);   // welcome screen + fan packages
+      var fw = document.createElement('script'); fw.src = dir + 'fan_welcome.js?v=20261224b'; (document.head || document.documentElement).appendChild(fw);   // welcome screen + fan packages
     }
   } catch (e) {}
   var LOGO = 'rallyhub-logo.png?v=1';
@@ -32,9 +32,22 @@
 
   // ── Styles ──
   var css = '' +
-    '#rhSplash{position:fixed;inset:0;z-index:2147483000;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;transition:opacity .45s ease,visibility .45s}' +
+    '#rhSplash{position:fixed;inset:0;z-index:2147483000;overflow:hidden;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;transition:opacity .45s ease,visibility .45s}' +
     '#rhSplash.out{opacity:0;visibility:hidden}' +
-    '#rhSplash img{width:min(78vw,380px);height:auto;animation:rhPop .7s cubic-bezier(.2,1.4,.4,1) both}' +
+    // logo drives in from the left with speed lines, settles, idles like an engine, and a light sweeps across it
+    '#rhSplash .lgw{position:relative;width:min(78vw,380px);animation:rhDrive 1.15s cubic-bezier(.12,.85,.25,1) both}' +
+    '#rhSplash .lgw img{display:block;width:100%;height:auto;animation:rhIdle .14s linear 1.25s infinite alternate}' +
+    '#rhSplash .shine{position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.95) 50%,transparent 62%) 160% 0/260% 100% no-repeat;' +
+      '-webkit-mask:url(' + LOGO + ') center/100% 100% no-repeat;mask:url(' + LOGO + ') center/100% 100% no-repeat;animation:rhShine 1.9s ease-in-out 1.1s infinite}' +
+    '#rhSplash .spd{position:absolute;top:22%;right:96%;width:55%;height:56%;display:flex;flex-direction:column;justify-content:space-around;pointer-events:none}' +
+    '#rhSplash .spd i{display:block;height:4px;border-radius:4px;transform-origin:100% 50%;opacity:0;animation:rhStreak 1.3s ease-out infinite}' +
+    '#rhSplash .spd i:nth-child(1){background:linear-gradient(90deg,transparent,#1d4ed8);width:70%;margin-left:30%;animation-delay:.15s}' +
+    '#rhSplash .spd i:nth-child(2){background:linear-gradient(90deg,transparent,#e10600);animation-delay:.05s}' +
+    '#rhSplash .spd i:nth-child(3){background:linear-gradient(90deg,transparent,#111);width:55%;margin-left:45%;animation-delay:.25s}' +
+    '@keyframes rhDrive{0%{transform:translateX(-115vw) skewX(-20deg);filter:blur(7px);opacity:0}55%{transform:translateX(5%) skewX(10deg);filter:blur(0);opacity:1}75%{transform:translateX(-2%) skewX(-4deg)}100%{transform:none}}' +
+    '@keyframes rhIdle{from{transform:translateY(0)}to{transform:translateY(.7px)}}' +
+    '@keyframes rhShine{0%{background-position:160% 0}60%,100%{background-position:-60% 0}}' +
+    '@keyframes rhStreak{0%{transform:scaleX(0);opacity:0}25%{transform:scaleX(1);opacity:.9}100%{transform:scaleX(.15) translateX(-60%);opacity:0}}' +
     '#rhSplash .bar{width:min(60vw,240px);height:5px;border-radius:5px;background:#e9edf3;overflow:hidden;position:relative}' +
     '#rhSplash .bar i{position:absolute;inset:0;width:40%;border-radius:5px;background:linear-gradient(90deg,#1d4ed8,#e10600);animation:rhRun 1.1s ease-in-out infinite}' +
     '#rhSplash p{margin:0;font:600 13px Inter,system-ui,sans-serif;color:#64748b;letter-spacing:.3px}' +
@@ -51,7 +64,7 @@
     '#rhInstall .go{margin-left:auto;flex:0 0 auto;border:0;border-radius:999px;background:#e10600;color:#fff;font:700 13px Inter,system-ui,sans-serif;padding:9px 16px;cursor:pointer}' +
     '#rhInstall .x{flex:0 0 auto;border:0;background:transparent;color:#94a3b8;font-size:20px;line-height:1;padding:4px 2px 4px 6px;cursor:pointer}' +
     '#rhInstall .ios{display:inline-block;vertical-align:-3px;width:16px;height:16px}' +
-    '@media (prefers-reduced-motion:reduce){#rhSplash img,#rhSplash .bar i{animation:none}#rhInstall{transition:none}}';
+    '@media (prefers-reduced-motion:reduce){#rhSplash .lgw,#rhSplash .lgw img,#rhSplash .shine,#rhSplash .spd i,#rhSplash .bar i{animation:none}#rhSplash .spd{display:none}#rhInstall{transition:none}}';
   var st = document.createElement('style'); st.textContent = css;
   (document.head || document.documentElement).appendChild(st);
 
@@ -60,7 +73,7 @@
   if (standalone || (phone && !ss.get('rhSplashSeen'))) {
     ss.set('rhSplashSeen', '1');
     splash = document.createElement('div'); splash.id = 'rhSplash'; splash.setAttribute('aria-hidden', 'true');
-    splash.innerHTML = '<img src="' + LOGO + '" alt=""><div class="bar"><i></i></div><p>Loading live rally&hellip;</p><div class="flag"></div>';
+    splash.innerHTML = '<div class="lgw"><div class="spd"><i></i><i></i><i></i></div><img src="' + LOGO + '" alt=""><span class="shine"></span></div><div class="bar"><i></i></div><p>Loading live rally&hellip;</p><div class="flag"></div>';
     document.documentElement.appendChild(splash);
     var t0 = Date.now(), gone = false;
     var hide = function () { if (gone) return; gone = true; splash.classList.add('out'); setTimeout(function () { splash && splash.remove(); }, 600); };
