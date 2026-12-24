@@ -163,6 +163,7 @@
     // Title and badge
     document.title = 'Rally Hub | ' + EV.name;
     document.querySelectorAll('.rally-badge').forEach(function (b) { b.textContent = EV.name; });
+    document.querySelectorAll('.hero .tagline').forEach(function (t) { t.textContent = 'Live Timing \u00b7 Results \u00b7 Spectator Guide'; });
 
     // Hide the previous rally's own sections (its countdown, map, viewing points, start list, itinerary)
     var hideSel = ['.stats-grid', '#liveNowBanner', '#countdownContainer', '#nextStageBanner', '.map-container',
@@ -277,7 +278,7 @@
       '<a href="#start"><i class="fas fa-list-ol"></i><b>Start list</b><small>Who is racing</small></a>' +
       '<a href="#results"><i class="fas fa-trophy"></i><b>Live results</b><small>Stage times</small></a>' +
       '<a href="#map"><i class="fas fa-location-dot"></i><b>Directions</b><small>Get to Festino City</small></a>' +
-      '<a href="' + EV.results + '&alerts=1"><i class="fas fa-bell"></i><b>Alerts</b><small>Phone notifications</small></a>';
+      '<a href="' + EV.results + '&alerts=1"><i class="fas fa-bell"></i><b>Alerts</b><small>Stage starts, finishes, leaders</small></a>';
     var countEl = wrapEl.querySelector('.bd-count'); countEl.parentNode.insertBefore(tiles, countEl.nextSibling);
     function tag(el, t) { if (el) el.setAttribute('data-tab', t); }
     tag(document.querySelector('.hero'), 'home'); tag(wrapEl.querySelector('.bd-hero'), 'home');

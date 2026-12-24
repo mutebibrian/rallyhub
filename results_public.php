@@ -337,6 +337,10 @@ $_ld['organizer']=['@type'=>'Organization','name'=>'Rally Hub','url'=>'https://r
 .rp-cars.show{display:grid}
 .rp-cars label{display:flex;gap:6px;align-items:center;font-size:.85rem;cursor:pointer;min-width:0}
 .rp-cars span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#555}
+.rp-sec{margin:12px 0 4px;font:800 .72rem Barlow,Arial,sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:#777}
+.rp-chk{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid #e3e3e3;border-radius:10px;cursor:pointer;background:#fafafa}
+.rp-chk input{margin-top:3px;width:18px;height:18px;flex:0 0 18px}.rp-chk b{display:block;font-size:.92rem}.rp-chk small{display:block;color:#666;font-size:.8rem;margin-top:2px}
+.rp-opt input{width:18px;height:18px}
 .rp-msg{min-height:1.2em;font-size:.88rem;color:#1b7a3a;margin:6px 0}.rp-msg.bad{color:#c62828}
 .rp-btns{display:flex;gap:8px;flex-wrap:wrap}
 .rp-btns button{border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;font-family:inherit}
@@ -920,10 +924,14 @@ echo $c.'</table></div>';?>
 <div class="rp-modal" id="rpModal" onclick="if(event.target===this)rpClose()">
  <div class="rp-box" role="dialog" aria-labelledby="rpTitle">
   <h3 id="rpTitle">Phone alerts</h3>
-  <p class="rp-sub">Get a notification on this phone the moment a car finishes a stage, with its time and position.</p>
+  <p class="rp-sub">Notifications on this phone while the event runs. Choose what you want.</p>
   <div class="rp-ios" id="rpIos">On iPhone: tap <b>Share</b> then <b>Add to Home Screen</b>, open <b>Rally Results</b> from your home screen, and turn alerts on there.</div>
-  <label class="rp-opt"><input type="radio" name="rpMode" value="all" checked> Every car</label>
+  <div class="rp-sec">Race updates</div>
+  <label class="rp-chk"><input type="checkbox" id="rpEvent" checked><span><b>Stage started, stage complete, Loop complete, provisional results</b><small>With the leaders and their times. About 2 alerts per stage.</small></span></label>
+  <div class="rp-sec">Car times</div>
+  <label class="rp-opt"><input type="radio" name="rpMode" value="all" checked> Every car, when it finishes a stage</label>
   <label class="rp-opt"><input type="radio" name="rpMode" value="some"> Only the cars I choose</label>
+  <label class="rp-opt"><input type="radio" name="rpMode" value="none"> No car times</label>
   <div class="rp-cars" id="rpCars"><?php foreach($_rpEntry as $_n=>$_c):?><label><input type="checkbox" value="<?=htmlspecialchars($_n)?>"><b>#<?=htmlspecialchars($_n)?></b> <span><?=htmlspecialchars($_c['driver_name'])?></span></label><?php endforeach;?></div>
   <div class="rp-msg" id="rpMsg"></div>
   <div class="rp-btns"><button type="button" class="rp-on" onclick="rpSave()">Turn on alerts</button><button type="button" class="rp-off" id="rpOffBtn" onclick="rpOff()">Turn off</button><button type="button" class="rp-x" onclick="rpClose()">Close</button></div>
@@ -946,29 +954,37 @@ document.querySelectorAll('input[name=rpMode]').forEach(function(r){r.onchange=s
 var reg=ok()&&!NAT?navigator.serviceWorker.register('sw-results.js',{scope:'results_public.php'}):null;
 function post(api,b){return fetch('results_push.php?api='+api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json();});}
 async function subscription(create){var r=await navigator.serviceWorker.ready;var s=await r.pushManager.getSubscription();if(!s&&create){var k=await (await fetch('results_push.php?api=key')).json();if(!k.key)throw new Error('nokey');s=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(k.key)});}return s;}
+function topics(v){return (v&&v.topics)||['cars','event'];}
+function summary(v){var t=topics(v),p=[];if(t.indexOf('event')>=0)p.push('race updates');if(t.indexOf('cars')>=0)p.push(v.cars==='*'?'every car\u2019s time':'times of #'+v.cars.join(', #'));
+ return 'On: '+p.join(' and ')+'.';}
 window.rpOpen=function(){var v=st();document.getElementById('rpIos').style.display=ios()?'block':'none';
- if(v){document.querySelector('input[name=rpMode][value='+(v.cars==='*'?'all':'some')+']').checked=true;document.querySelectorAll('#rpCars input').forEach(function(c){c.checked=v.cars!=='*'&&v.cars.indexOf(c.value)>=0;});}
- document.getElementById('rpOffBtn').style.display=v?'':'none';sync();msg(v?(v.cars==='*'?'Alerts are on for every car.':'Alerts are on for #'+v.cars.join(', #')+'.'):'');M.classList.add('show');};
+ if(v){var t=topics(v);document.getElementById('rpEvent').checked=t.indexOf('event')>=0;
+  document.querySelector('input[name=rpMode][value='+(t.indexOf('cars')<0?'none':v.cars==='*'?'all':'some')+']').checked=true;
+  document.querySelectorAll('#rpCars input').forEach(function(c){c.checked=v.cars!=='*'&&v.cars.indexOf(c.value)>=0;});}
+ document.getElementById('rpOffBtn').style.display=v?'':'none';sync();msg(v?summary(v):'');M.classList.add('show');};
 window.rpClose=function(){M.classList.remove('show');};
 window.rpSave=async function(){
  if(!ok()){msg(ios()?'Add this page to your Home Screen first (see above).':'This browser cannot show alerts. Try Chrome.',true);return;}
  var cars='*';if(mode()==='some'){cars=[].map.call(document.querySelectorAll('#rpCars input:checked'),function(c){return c.value;});if(!cars.length){msg('Choose at least one car.',true);return;}}
+ var tp=[];if(mode()!=='none')tp.push('cars');if(document.getElementById('rpEvent').checked)tp.push('event');
+ if(!tp.length){msg('Choose race updates, car times, or both.',true);return;}
+ var V={cars:cars,topics:tp};
  msg('Turning on…');
- if(NAT){try{var tk=await NAT.getPushToken();var ra=await post('app_sub',{token:tk,platform:NAT.platform,event_id:EID,cars:cars});if(!ra.ok)throw new Error('server');
-   save({cars:cars});bell();msg(cars==='*'?'Done. You will get an alert when any car finishes a stage.':'Done. You will get an alert when #'+cars.join(', #')+' finishes a stage.');document.getElementById('rpOffBtn').style.display='';}
+ if(NAT){try{var tk=await NAT.getPushToken();var ra=await post('app_sub',{token:tk,platform:NAT.platform,event_id:EID,cars:cars,topics:tp});if(!ra.ok)throw new Error('server');
+   save(V);bell();msg('Done. '+summary(V));document.getElementById('rpOffBtn').style.display='';}
   catch(e){msg(e&&e.message==='denied'?'Notifications are off for Rally Hub. Turn them on in your phone Settings › Rally Hub.':'Could not turn on alerts. Check your connection and try again.',true);}
   return;}
  try{if(await Notification.requestPermission()!=='granted'){msg('Notifications are blocked for this site. Allow them in your browser settings.',true);return;}
-  var s=await subscription(true);var r=await post('sub',{sub:s.toJSON(),event_id:EID,cars:cars});
-  if(!r.ok)throw new Error('server');save({cars:cars});bell();msg(cars==='*'?'Done. You will get an alert when any car finishes a stage.':'Done. You will get an alert when #'+cars.join(', #')+' finishes a stage.');
+  var s=await subscription(true);var r=await post('sub',{sub:s.toJSON(),event_id:EID,cars:cars,topics:tp});
+  if(!r.ok)throw new Error('server');save(V);bell();msg('Done. '+summary(V));
   document.getElementById('rpOffBtn').style.display='';
  }catch(e){msg(e.message==='nokey'?'Alerts are not set up on the server yet.':'Could not turn on alerts. Check your connection and try again.',true);}
 };
 window.rpOff=async function(){if(NAT){try{await post('app_unsub',{token:await NAT.getPushToken(),event_id:EID});}catch(e){}save(null);bell();msg('Alerts are off.');document.getElementById('rpOffBtn').style.display='none';return;}try{var s=ok()?await subscription(false):null;if(s)await post('unsub',{sub:s.toJSON(),event_id:EID});}catch(e){}save(null);bell();msg('Alerts are off.');document.getElementById('rpOffBtn').style.display='none';};
 bell();
 // keep the server's copy fresh (browsers can renew the subscription)
-if(NAT&&st())NAT.getPushToken().then(function(t){post('app_sub',{token:t,platform:NAT.platform,event_id:EID,cars:st().cars});}).catch(function(){});
-else if(ok()&&st()&&Notification.permission==='granted')subscription(false).then(function(s){if(s)post('sub',{sub:s.toJSON(),event_id:EID,cars:st().cars});}).catch(function(){});
+if(NAT&&st())NAT.getPushToken().then(function(t){post('app_sub',{token:t,platform:NAT.platform,event_id:EID,cars:st().cars,topics:topics(st())});}).catch(function(){});
+else if(ok()&&st()&&Notification.permission==='granted')subscription(false).then(function(s){if(s)post('sub',{sub:s.toJSON(),event_id:EID,cars:st().cars,topics:topics(st())});}).catch(function(){});
 })();
 </script>
 <script>

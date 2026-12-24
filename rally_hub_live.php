@@ -367,7 +367,12 @@ if (isset($_GET['api'])) {
             ON DUPLICATE KEY UPDATE start_time=VALUES(start_time),marshal_id=VALUES(marshal_id)");
         $ins->execute([$sid,$car,$u['id'],$now]);
         if ($car2 !== '') $ins->execute([$sid,$car2,$u['id'],$now]);
-        out(['ok'=>true,'car'=>$car,'car_2'=>$car2,'start_time'=>$now]);
+        // race updates for fans: "SS1 Lane A has started" on the first start of the stage
+        require_once __DIR__ . '/rh_whatsapp.php';
+        require_once __DIR__ . '/results_push_lib.php';
+        rh_reply_then(['ok'=>true,'car'=>$car,'car_2'=>$car2,'start_time'=>$now], function () use ($sid, $car, $car2) {
+            try { rp_milestones(db(), (int)$sid, 'start', array_values(array_filter([$car, $car2], 'strlen'))); } catch (Throwable $e) { error_log('race updates: ' . $e->getMessage()); }
+        });
     }
 
     // SET ADMIN START TIME (admin enters scheduled departure time for a car)
@@ -528,9 +533,16 @@ if (isset($_GET['api'])) {
                 }
                 // phones following this car on the public results page
                 try { rp_after_stage(db(), (int)$sid, (string)$car); } catch (Throwable $e) { error_log('results push: ' . $e->getMessage()); }
+                // race updates for fans: stage started / complete, Loop complete, provisional results
+                try { rp_milestones(db(), (int)$sid, 'finish'); } catch (Throwable $e) { error_log('race updates: ' . $e->getMessage()); }
             });
         }
-        out($resp);
+        // a DNF also counts towards "stage complete"
+        require_once __DIR__ . '/rh_whatsapp.php';
+        require_once __DIR__ . '/results_push_lib.php';
+        rh_reply_then($resp, function () use ($sid) {
+            try { rp_milestones(db(), (int)$sid, 'finish'); } catch (Throwable $e) { error_log('race updates: ' . $e->getMessage()); }
+        });
     }
 
     // GET ALERTS (marshals)

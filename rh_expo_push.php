@@ -15,6 +15,7 @@ function rh_expo_token_ok(string $t): bool { return (bool)preg_match('/^(Exponen
 function rh_expo_send(array $tokens, array $msg): array {
     $tokens = array_values(array_unique(array_filter($tokens, 'rh_expo_token_ok')));
     if (!$tokens) return [0, []];
+    if (defined('RH_PUSH_DRY_RUN')) { echo "[push] {$msg['title']} | {$msg['body']}\n"; return [count($tokens), []]; }   // tests: print, don't send
     $sent = 0; $gone = [];
     foreach (array_chunk($tokens, 100) as $chunk) {
         $body = array_map(fn($t) => [

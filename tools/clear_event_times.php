@@ -58,6 +58,8 @@ $targets = [
     // WhatsApp / SMS sent for these times (else a real time equal to a test one would be taken as "already sent")
     'rhl_wa_log'            => ['WhatsApp / SMS result messages',     "section_id IN ($inRhl) OR (section_id IS NULL AND (message LIKE '[pos e$eid %' OR message LIKE '[final e$eid %'))"],
     'rhl_alerts'            => ['Jump-start / DNF alerts',            "section_id IN ($inRhl)"],
+    // race updates already sent to fans (stage started / complete, Loop complete): sent again for the real times
+    'results_push_sent'     => ['Race updates sent to fans',          "event_id=$eid"],
 ];
 if (!isset($opt['keep-penalties'])) {
     $targets['rally_penalty_auto'] = ['Automatic penalty decisions', "event_id=$eid"];
