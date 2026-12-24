@@ -16,7 +16,7 @@
     if (me) {
       var dir = me.replace(/[^\/?#]*([?#].*)?$/, '');
       var fe = document.createElement('script'); fe.src = dir + 'fan_event.js?v=20261220a'; (document.head || document.documentElement).appendChild(fe);
-      var fw = document.createElement('script'); fw.src = dir + 'fan_welcome.js?v=20261224d'; (document.head || document.documentElement).appendChild(fw);   // welcome screen + fan packages
+      var fw = document.createElement('script'); fw.src = dir + 'fan_welcome.js?v=20261224e'; (document.head || document.documentElement).appendChild(fw);   // welcome screen + fan packages
     }
   } catch (e) {}
   var LOGO = 'rallyhub-logo.png?v=1';
@@ -28,7 +28,8 @@
   var ua = navigator.userAgent || '';
   var isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var isAndroid = /android/i.test(ua);
-  var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var inNativeApp = !!window.RHNative || /RallyHubFanApp\//.test(navigator.userAgent || '');   // the Rally Hub app from the App Store / Play Store
+  var standalone = inNativeApp || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   var phone = Math.min(window.innerWidth || 9999, screen.width || 9999) <= 820;
 
   // ── Styles ──
@@ -111,6 +112,11 @@
   //    install from a website, so the guide shows Share → Add to Home Screen with an arrow.
   //    Inside WhatsApp / Facebook / Instagram nothing can be installed: one tap opens the
   //    page in Chrome (Android) or Safari (iPhone) first.
+  // Store apps: fill these in once the app is live. Then iPhone Safari shows Apple's own
+  // "GET" banner, and "Install now" opens the App Store / Play Store (one tap to install).
+  var APP_STORE_ID = '';                       // e.g. '6741234567' (App Store Connect › App Information › Apple ID)
+  var PLAY_PACKAGE = '';                       // 'app.rallyhub.fan' once it is live on Google Play
+  if (APP_STORE_ID && isIOS) { var sab = document.createElement('meta'); sab.name = 'apple-itunes-app'; sab.content = 'app-id=' + APP_STORE_ID; (document.head || document.documentElement).appendChild(sab); }
   var deferred = null;
   var inApp = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|TikTok|musical_ly|Snapchat|Twitter|LinkedInApp|GSA\/|; wv\)/i.test(ua);
   var iosOther = isIOS && /CriOS|EdgiOS|FxiOS|OPiOS/i.test(ua);           // Chrome / Edge / Firefox on iPhone (share is top right)
@@ -145,6 +151,8 @@
   }
   function install() {
     hideBanner();
+    if (isIOS && APP_STORE_ID) { location.href = 'https://apps.apple.com/app/id' + APP_STORE_ID; return; }
+    if (isAndroid && PLAY_PACKAGE && !deferred) { location.href = 'https://play.google.com/store/apps/details?id=' + PLAY_PACKAGE; return; }
     if (deferred) {                                           // one tap: the browser's own install window
       var d = deferred; deferred = null;
       d.prompt();

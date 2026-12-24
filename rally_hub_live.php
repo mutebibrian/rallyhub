@@ -519,7 +519,7 @@ if (isset($_GET['api'])) {
             require_once __DIR__ . '/rh_whatsapp.php';
             require_once __DIR__ . '/results_push_lib.php';
             $msgOn = rh_wa_configured() || rh_sms_configured();
-            if ($msgOn || rh_vapid()) rh_reply_then($resp, function () use ($sid, $car, $elapsed, $msgOn) {
+            rh_reply_then($resp, function () use ($sid, $car, $elapsed, $msgOn) {
                 if ($msgOn) {
                     rh_wa_notify_stage_time(db(), $sid, $car, (float)$elapsed);
                     // total of all the stages and the position, once the car has a time on each one

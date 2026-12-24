@@ -24,6 +24,9 @@
 
   var METHOD_KEYS = ['mtn', 'airtel', 'kcb'];
   function methods() { return state.methods || {mtn: {name: 'MTN MoMo', color: '#ffcb05', ink: '#111'}, airtel: {name: 'Airtel Money', color: '#e40000', ink: '#fff'}, kcb: {name: 'KCB Pay', color: '#0b7a3e', ink: '#fff'}}; }
+  // Inside the App Store / Play Store app the packages are not offered: Apple and Google only allow
+  // their own in-app purchase for digital subscriptions, so the app shows the free features only.
+  var IN_APP = !!window.RHNative || /RallyHubFanApp\//.test(navigator.userAgent || '');
   var state = {plans: null, methods: null, free: [], test: false, member: null};
   try { state.member = JSON.parse(ls.get('rhFanMember') || 'null'); } catch (e) {}
   function isMember() { return !!(state.member && state.member.expires && new Date(String(state.member.expires).replace(' ', 'T') + '+03:00') > new Date()); }
@@ -102,7 +105,7 @@
       document.documentElement.style.overflow = 'hidden';
       requestAnimationFrame(function () { root.classList.add('on'); });
     }
-    root.innerHTML = '<div class="w"><div class="top"><img src="' + LOGO + '" alt="Rally Hub"><button type="button" class="skip" data-act="free">Continue free</button></div><div class="flag"></div>' + inner + '</div>';
+    root.innerHTML = '<div class="w"><div class="top"><img src="' + LOGO + '" alt="Rally Hub"><button type="button" class="skip" data-act="free">' + (IN_APP ? 'Skip' : 'Continue free') + '</button></div><div class="flag"></div>' + inner + '</div>';
     root.scrollTop = 0;
     var f = root.querySelector('h1, h2'); if (f) { f.setAttribute('tabindex', '-1'); f.focus({preventScroll: true}); }
   }
@@ -130,9 +133,9 @@
         ['&#127937;', '#fce7f3', 'Rally itinerary',  'Full timetable: service, regroups and stages']
       ].map(function (x) { return '<div><i style="background:' + x[1] + '">' + x[0] + '</i><b>' + x[2] + '</b><small>' + x[3] + '</small></div>'; }).join('') + '</div>' +
       '<p class="note" style="margin:0 0 18px">Free for everyone: ' + esc((state.free.length ? state.free : ['Event schedule and countdown', 'Final results', 'Venue map and directions']).join(', ').toLowerCase()) + '.</p>' +
-      '<div class="btns"><button type="button" class="pri" data-act="plans">See fan packages</button>' +
+      '<div class="btns">' + (IN_APP ? '<button type="button" class="pri" data-act="free">Get started</button>' : '<button type="button" class="pri" data-act="plans">See fan packages</button>') +
       (window.RHInstall && window.RHInstall.available() ? '<button type="button" class="sec" data-act="install">&#128242; Install the app</button>' : '') +
-      '<button type="button" class="sec" data-act="free">Continue free</button></div>');
+      (IN_APP ? '' : '<button type="button" class="sec" data-act="free">Continue free</button>') + '</div>');
   }
 
   // 2. Packages
@@ -264,7 +267,7 @@
   // Small button to come back to the packages later (hidden while a package is active)
   var pillEl = null;
   function pill() {
-    if (isMember() || root) { if (pillEl) pillEl.remove(); pillEl = null; return; }
+    if (IN_APP || isMember() || root) { if (pillEl) pillEl.remove(); pillEl = null; return; }
     if (pillEl || !document.body) return;
     pillEl = document.createElement('button'); pillEl.type = 'button'; pillEl.id = 'rhPremium';
     pillEl.innerHTML = '<b>&#9733;</b> Fan packages';
@@ -275,7 +278,7 @@
   document.addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('#rhW [data-act]'); if (!t) return;
     var a = t.getAttribute('data-act');
-    if (a === 'plans') plans();
+    if (a === 'plans' && !IN_APP) plans();
     else if (a === 'pick') checkout(t.getAttribute('data-plan'));
     else if (a === 'free') { ls.set('rhFanWelcomeDone', '1'); close(); }
     else if (a === 'main') close();
@@ -283,7 +286,7 @@
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && root) { ls.set('rhFanWelcomeDone', '1'); close(); } });
 
-  window.RHFan = {member: isMember, info: function () { return state.member; }, open: function () { if (state.plans) plans(); else { shell('<h1>Fan packages</h1><p class="lead">Loading packages…</p>'); loadPlans(plans); } }};
+  window.RHFan = {member: isMember, info: function () { return state.member; }, open: function () { if (IN_APP) return; if (state.plans) plans(); else { shell('<h1>Fan packages</h1><p class="lead">Loading packages…</p>'); loadPlans(plans); } }};
 
   function start() {
     loadPlans(null);

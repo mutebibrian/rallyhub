@@ -917,8 +917,9 @@ echo $c.'</table></div>';?>
 <script>
 (function(){
 var EID=<?=(int)$eventId?>,K='rh_res_alerts_'+EID,M=document.getElementById('rpModal');
-function ok(){return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;}
-function ios(){return /iphone|ipad|ipod/i.test(navigator.userAgent)&&!(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches);}
+var NAT=window.RHNative&&typeof window.RHNative.getPushToken==='function'?window.RHNative:null; // inside the Rally Hub app
+function ok(){return !!NAT||('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window);}
+function ios(){if(NAT)return false;return /iphone|ipad|ipod/i.test(navigator.userAgent)&&!(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches);}
 function st(){try{return JSON.parse(localStorage.getItem(K)||'null');}catch(e){return null;}}
 function save(v){try{v?localStorage.setItem(K,JSON.stringify(v)):localStorage.removeItem(K);}catch(e){}}
 function msg(t,bad){var m=document.getElementById('rpMsg');m.textContent=t;m.className='rp-msg'+(bad?' bad':'');}
@@ -927,7 +928,7 @@ function mode(){return document.querySelector('input[name=rpMode]:checked').valu
 function sync(){document.getElementById('rpCars').classList.toggle('show',mode()==='some');}
 function bell(){var v=st();document.getElementById('rpBellTxt').textContent=v?'Alerts on':'Get alerts';document.getElementById('rpBell').classList.toggle('on',!!v);}
 document.querySelectorAll('input[name=rpMode]').forEach(function(r){r.onchange=sync;});
-var reg=ok()?navigator.serviceWorker.register('sw-results.js',{scope:'results_public.php'}):null;
+var reg=ok()&&!NAT?navigator.serviceWorker.register('sw-results.js',{scope:'results_public.php'}):null;
 function post(api,b){return fetch('results_push.php?api='+api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json();});}
 async function subscription(create){var r=await navigator.serviceWorker.ready;var s=await r.pushManager.getSubscription();if(!s&&create){var k=await (await fetch('results_push.php?api=key')).json();if(!k.key)throw new Error('nokey');s=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(k.key)});}return s;}
 window.rpOpen=function(){var v=st();document.getElementById('rpIos').style.display=ios()?'block':'none';
@@ -938,16 +939,21 @@ window.rpSave=async function(){
  if(!ok()){msg(ios()?'Add this page to your Home Screen first (see above).':'This browser cannot show alerts. Try Chrome.',true);return;}
  var cars='*';if(mode()==='some'){cars=[].map.call(document.querySelectorAll('#rpCars input:checked'),function(c){return c.value;});if(!cars.length){msg('Choose at least one car.',true);return;}}
  msg('Turning on…');
+ if(NAT){try{var tk=await NAT.getPushToken();var ra=await post('app_sub',{token:tk,platform:NAT.platform,event_id:EID,cars:cars});if(!ra.ok)throw new Error('server');
+   save({cars:cars});bell();msg(cars==='*'?'Done. You will get an alert when any car finishes a stage.':'Done. You will get an alert when #'+cars.join(', #')+' finishes a stage.');document.getElementById('rpOffBtn').style.display='';}
+  catch(e){msg(e&&e.message==='denied'?'Notifications are off for Rally Hub. Turn them on in your phone Settings › Rally Hub.':'Could not turn on alerts. Check your connection and try again.',true);}
+  return;}
  try{if(await Notification.requestPermission()!=='granted'){msg('Notifications are blocked for this site. Allow them in your browser settings.',true);return;}
   var s=await subscription(true);var r=await post('sub',{sub:s.toJSON(),event_id:EID,cars:cars});
   if(!r.ok)throw new Error('server');save({cars:cars});bell();msg(cars==='*'?'Done. You will get an alert when any car finishes a stage.':'Done. You will get an alert when #'+cars.join(', #')+' finishes a stage.');
   document.getElementById('rpOffBtn').style.display='';
  }catch(e){msg(e.message==='nokey'?'Alerts are not set up on the server yet.':'Could not turn on alerts. Check your connection and try again.',true);}
 };
-window.rpOff=async function(){try{var s=ok()?await subscription(false):null;if(s)await post('unsub',{sub:s.toJSON(),event_id:EID});}catch(e){}save(null);bell();msg('Alerts are off.');document.getElementById('rpOffBtn').style.display='none';};
+window.rpOff=async function(){if(NAT){try{await post('app_unsub',{token:await NAT.getPushToken(),event_id:EID});}catch(e){}save(null);bell();msg('Alerts are off.');document.getElementById('rpOffBtn').style.display='none';return;}try{var s=ok()?await subscription(false):null;if(s)await post('unsub',{sub:s.toJSON(),event_id:EID});}catch(e){}save(null);bell();msg('Alerts are off.');document.getElementById('rpOffBtn').style.display='none';};
 bell();
 // keep the server's copy fresh (browsers can renew the subscription)
-if(ok()&&st()&&Notification.permission==='granted')subscription(false).then(function(s){if(s)post('sub',{sub:s.toJSON(),event_id:EID,cars:st().cars});}).catch(function(){});
+if(NAT&&st())NAT.getPushToken().then(function(t){post('app_sub',{token:t,platform:NAT.platform,event_id:EID,cars:st().cars});}).catch(function(){});
+else if(ok()&&st()&&Notification.permission==='granted')subscription(false).then(function(s){if(s)post('sub',{sub:s.toJSON(),event_id:EID,cars:st().cars});}).catch(function(){});
 })();
 </script>
 </body></html>
