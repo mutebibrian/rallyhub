@@ -93,6 +93,30 @@
     '#rhW input{width:100%;font-size:16px;font-family:inherit;padding:13px 12px;border:1px solid #cbd5e1;border-radius:10px;margin:0 0 14px;background:#fff;color:#0f172a}' +
     '#rhW input:focus{outline:2px solid #1d4ed8;outline-offset:1px;border-color:#1d4ed8}' +
     '#rhW .net{font-size:13px;color:#475569;margin:-8px 0 14px;min-height:18px}' +
+    '#rhW .wh{position:relative;overflow:hidden;border-radius:22px;padding:22px 20px 18px;margin:0 0 24px;color:#fff;background:radial-gradient(120% 140% at 100% 0,#e10600 0,#7a0a0a 38%,#0f172a 75%)}' +
+    '#rhW .wh:after{content:"";position:absolute;right:-30px;top:-30px;width:180px;height:180px;background:repeating-conic-gradient(#fff 0 25%,transparent 0 50%) 0 0/22px 22px;opacity:.07;transform:rotate(12deg)}' +
+    '#rhW .wh-tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:5px 10px;margin:0 0 12px}' +
+    '#rhW .wh h1{color:#fff;margin:0 0 8px}#rhW .wh h1 em{color:#ff6b57}' +
+    '#rhW .wh-lead{color:rgba(255,255,255,.82);margin:0 0 18px;max-width:560px;font-size:15.5px}' +
+    '#rhW .wh-ev{position:relative;z-index:1;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:12px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}' +
+    '#rhW .wh-date{flex:0 0 52px;height:56px;border-radius:12px;background:#fff;color:#0f172a;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}' +
+    '#rhW .wh-date small{font-size:10px;font-weight:800;color:#e10600;letter-spacing:1px}#rhW .wh-date b{font-size:24px;font-weight:900}' +
+    '#rhW .wh-evt{flex:1 1 180px;min-width:0}#rhW .wh-evt b{display:block;font-size:15.5px}#rhW .wh-evt small{color:rgba(255,255,255,.75);font-size:13px}' +
+    '#rhW .wh-cd{display:flex;gap:6px}#rhW .wh-cd span{min-width:50px;text-align:center;background:rgba(0,0,0,.28);border-radius:10px;padding:6px 4px}' +
+    '#rhW .wh-cd b{display:block;font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1}#rhW .wh-cd small{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:rgba(255,255,255,.7)}' +
+    '#rhW .wh-live{background:#e10600;border-radius:999px;padding:6px 12px;font-weight:900;font-size:13px;letter-spacing:1px}' +
+    '#rhW .wf{display:grid;grid-template-columns:1fr;gap:10px;margin:0 0 20px}' +
+    '@media (min-width:560px){#rhW .wf{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (min-width:900px){#rhW .wf{grid-template-columns:repeat(3,minmax(0,1fr))}}' +
+    '#rhW .wf-c{display:flex;align-items:flex-start;gap:12px;background:#fff;border:1px solid #e8edf3;border-radius:16px;padding:14px;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:transform .15s,box-shadow .15s}' +
+    '#rhW .wf-c:hover{transform:translateY(-2px);box-shadow:0 10px 24px -14px rgba(15,23,42,.35)}' +
+    '#rhW .wf-c i{flex:0 0 42px;height:42px;border-radius:12px;display:grid;place-items:center}' +
+    '#rhW .wf-c b{display:block;font-size:15px;line-height:1.25}#rhW .wf-c small{display:block;color:#64748b;font-size:13px;line-height:1.4;margin-top:2px}' +
+    '#rhW .wt{display:flex;flex-direction:column;gap:2px;border:1.5px dashed #fca5a5;background:#fff5f5;border-radius:14px;padding:12px 14px;margin:0 0 16px}' +
+    '#rhW .wt b{color:#b91c1c;font-size:15px}#rhW .wt span{color:#475569;font-size:13.5px}' +
+    '#rhW .wb{margin-top:0}#rhW .wb .pri{min-width:260px}' +
+    '#rhW .wi{display:block;background:none;border:0;color:#1d4ed8;font-weight:700;font-size:14.5px;padding:2px 0 14px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}' +
+    '@media (max-width:420px){#rhW .wh-tag{font-size:9.5px;letter-spacing:1px}}' +
+    '@media (max-width:559px){#rhW .wb{position:sticky;bottom:0;margin:0 -16px -40px;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(244,246,250,0),#f4f6fa 30%)}#rhW .wb button{flex:1 1 100%}}' +
     '#rhW .fh{font-size:13px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#64748b;margin:0 0 10px}' +
     '#rhW .feat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 18px}' +
     '@media (min-width:760px){#rhW .feat{grid-template-columns:repeat(3,minmax(0,1fr))}}' +
@@ -145,23 +169,39 @@
   }
 
   // 1. Welcome
+  var EVENT_START = '2026-12-26T11:00:00+03:00';
+  var ICONS = {"clock": "<circle cx=\"12\" cy=\"13\" r=\"8\"/><path d=\"M12 9v4l2.5 2.5M9 2h6M12 2v3\"/>", "list": "<path d=\"M9 6h11M9 12h11M9 18h11\"/><circle cx=\"4.5\" cy=\"6\" r=\"1.3\"/><circle cx=\"4.5\" cy=\"12\" r=\"1.3\"/><circle cx=\"4.5\" cy=\"18\" r=\"1.3\"/>", "trophy": "<path d=\"M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9.5 17h5\"/>", "route": "<circle cx=\"6\" cy=\"19\" r=\"2.2\"/><circle cx=\"18\" cy=\"5\" r=\"2.2\"/><path d=\"M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16\"/>", "eye": "<path d=\"M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "flag": "<path d=\"M5 21V4M5 4h13l-2.5 4L18 12H5\"/>"};
+  function icon(n) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[n] + '</svg>'; }
   function welcome() {
-    shell('<h1>Welcome to <em>Rally Hub</em></h1>' +
-      '<p class="lead">Uganda\'s live rally app: follow every car, every stage and every result as it happens.</p>' +
-      '<div class="ev"><i>26</i><div><b>' + esc(EVENT_NAME) + '</b><small>Saturday 26 December · Festino City, Mukono</small></div></div>' +
-      '<h2 class="fh">What the app does</h2>' +
-      '<div class="feat">' + [
-        ['&#9201;',   '#fee2e2', 'Stage countdown',  'Live countdown to the start of every stage'],
-        ['&#128203;', '#e0e7ff', 'Start list',       'Every crew, car number and start time'],
-        ['&#127942;', '#fef3c7', 'Live results',     'Stage times and positions as cars finish'],
-        ['&#128205;', '#dcfce7', 'Directions',       'Turn-by-turn directions to the venue and stages'],
-        ['&#128065;', '#dbeafe', 'Viewing points',   'The best spectator spots on each stage'],
-        ['&#127937;', '#fce7f3', 'Rally itinerary',  'Full timetable: service, regroups and stages']
-      ].map(function (x) { return '<div><i style="background:' + x[1] + '">' + x[0] + '</i><b>' + x[2] + '</b><small>' + x[3] + '</small></div>'; }).join('') + '</div>' +
-      '<p class="note" style="margin:0 0 18px">Free for everyone: ' + esc((state.free.length ? state.free : ['Event schedule and countdown', 'Final results', 'Venue map and directions']).join(', ').toLowerCase()) + '.</p>' +
-      '<div class="btns">' + (IN_APP ? '<button type="button" class="pri" data-act="free">Get started</button>' : '<button type="button" class="pri" data-act="plans">See fan packages</button>') +
-      (window.RHInstall && window.RHInstall.available() ? '<button type="button" class="sec" data-act="install">&#128242; Install the app</button>' : '') +
+    shell('<section class="wh">' +
+        '<span class="wh-tag">Official live timing &amp; spectator guide</span>' +
+        '<h1>Welcome to <em>Rally Hub</em></h1>' +
+        '<p class="wh-lead">Your live rally companion: follow every car, every stage and every result as it happens.</p>' +
+        '<div class="wh-ev"><div class="wh-date"><small>DEC</small><b>26</b></div><div class="wh-evt"><b>' + esc(EVENT_NAME) + '</b><small>Saturday 26 December &middot; Festino City, Mukono</small></div>' +
+        '<div class="wh-cd" id="rhWcd" aria-label="Time to the start"></div></div>' +
+      '</section>' +
+      '<h2 class="fh">What you get</h2>' +
+      '<div class="wf">' + [
+        ['clock',  '#e10600', 'Stage countdown', 'Live countdown to the start of every stage'],
+        ['list',   '#4f46e5', 'Start list',      'Every crew, car number and start time'],
+        ['trophy', '#d97706', 'Live results',    'Stage times and positions as cars finish'],
+        ['route',  '#059669', 'Directions',      'Turn-by-turn directions to the venue and stages'],
+        ['eye',    '#2563eb', 'Viewing points',  'The best spectator spots on each stage'],
+        ['flag',   '#db2777', 'Rally itinerary', 'Full timetable: service, regroups and stages']
+      ].map(function (x) { return '<div class="wf-c"><i style="color:' + x[1] + ';background:' + x[1] + '14">' + icon(x[0]) + '</i><div><b>' + x[2] + '</b><small>' + x[3] + '</small></div></div>'; }).join('') + '</div>' +
+      (IN_APP ? '' : '<div class="wt"><b>' + TRIAL_DAYS + '-day free trial</b><span>No payment. Just your name and phone number.</span></div>') +
+      (window.RHInstall && window.RHInstall.available() ? '<button type="button" class="wi" data-act="install">&#128242; Install the app on your phone</button>' : '') +
+      '<div class="btns wb">' + (IN_APP ? '<button type="button" class="pri" data-act="free">Get started</button>' : '<button type="button" class="pri" data-act="plans">Start my free trial &rarr;</button>') +
       '</div>');
+    var cd = root.querySelector('#rhWcd'), t0 = new Date(EVENT_START).getTime();
+    (function tick() {
+      if (!root || !root.contains(cd)) return;
+      var d = t0 - Date.now();
+      if (d <= 0) { cd.innerHTML = '<span class="wh-live">LIVE NOW</span>'; return; }
+      var D = Math.floor(d / 864e5), H = Math.floor(d / 36e5) % 24, M = Math.floor(d / 6e4) % 60;
+      cd.innerHTML = [[D, 'days'], [H, 'hrs'], [M, 'min']].map(function (x) { return '<span><b>' + (x[0] < 10 ? '0' : '') + x[0] + '</b><small>' + x[1] + '</small></span>'; }).join('');
+      setTimeout(tick, 20000);
+    })();
   }
 
   // 2. Packages
