@@ -115,10 +115,15 @@
   var inApp = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|TikTok|musical_ly|Snapchat|Twitter|LinkedInApp|GSA\/|; wv\)/i.test(ua);
   var iosOther = isIOS && /CriOS|EdgiOS|FxiOS|OPiOS/i.test(ua);           // Chrome / Edge / Firefox on iPhone (share is top right)
   var iPad = isIOS && (/iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; window.rhDeferredInstall = e; });
+  // Chrome only offers install when the app is NOT installed: so an old 'installed' mark is wrong (app removed)
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; window.rhDeferredInstall = e; try { localStorage.removeItem('rhInstalled'); } catch (x) {} });
+  // ?install in the address: show the install banner/guide now (for testing and for links "install the app")
+  var forceInstall = /[?&]install\b/.test(location.search);
+  if (forceInstall) { try { localStorage.removeItem('rhInstallSnooze2'); localStorage.removeItem('rhInstalled'); } catch (x) {} }
   window.addEventListener('appinstalled', function () { ls.set('rhInstalled', '1'); hideBanner(); closeGuide(); deferred = null; });
 
-  function available() { return !standalone && !ls.get('rhInstalled') && (!!deferred || isIOS || isAndroid); }
+  // iPhone can't report an install, so only 'opened from the Home Screen' (standalone) hides it there
+  function available() { return !standalone && (isIOS || !ls.get('rhInstalled')) && (!!deferred || isIOS || isAndroid); }
 
   var SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
   var ADD = '<svg viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
@@ -183,7 +188,7 @@
 
   // Banner: right after the splash, on every visit until installed. Close = not again for a day.
   var banner = null, shown = 0, timer = null, hideTimer = null;
-  function canOffer() { return available() && +(ls.get('rhInstallSnooze') || 0) < Date.now(); }
+  function canOffer() { return available() && +(ls.get('rhInstallSnooze2') || 0) < Date.now(); }
   function build() {
     if (banner) return banner;
     banner = document.createElement('div'); banner.id = 'rhInstall'; banner.setAttribute('role', 'status');
@@ -191,7 +196,7 @@
       '<button class="go" type="button">Install now</button><button class="x" type="button" aria-label="Not now">&times;</button>';
     document.body.appendChild(banner);
     banner.querySelector('.go').onclick = install;
-    banner.querySelector('.x').onclick = function () { ls.set('rhInstallSnooze', String(Date.now() + 864e5)); hideBanner(); clearTimeout(timer); };
+    banner.querySelector('.x').onclick = function () { ls.set('rhInstallSnooze2', String(Date.now() + 864e5)); hideBanner(); clearTimeout(timer); };
     return banner;
   }
   function showBanner() {
