@@ -32,8 +32,8 @@ function fp_methods(): array {
         'kcb'    => ['name' => 'KCB Pay',      'color' => '#0b7a3e', 'ink' => '#fff'],
     ];
 }
-/** Free trial for rally day: every package free until the end of the Boxing Day Sprint (EAT). */
-const FP_TRIAL_UNTIL = '2026-12-26 23:59:59';
+/** Free trial: every package free for this many days from sign-up (name + phone, no payment). */
+const FP_TRIAL_DAYS = 10;
 
 function fp_free(): array { return ['Event schedule and countdown', 'Final results', 'Venue map and directions']; }
 
@@ -62,6 +62,9 @@ function fp_schema(PDO $pdo): void {
     ) DEFAULT CHARSET=utf8mb4");
     $has = $pdo->query("SHOW COLUMNS FROM fan_subscriptions LIKE 'method'")->fetch();
     if (!$has) $pdo->exec("ALTER TABLE fan_subscriptions ADD COLUMN method VARCHAR(10) DEFAULT NULL AFTER network");
+    // free-trial reminders already sent by SMS: '' / 'soon' (ends within a day) / 'ended'
+    if (!$pdo->query("SHOW COLUMNS FROM fan_subscriptions LIKE 'notice'")->fetch())
+        $pdo->exec("ALTER TABLE fan_subscriptions ADD COLUMN notice VARCHAR(8) NOT NULL DEFAULT '' AFTER expires_at");
 }
 
 /** Ugandan mobile number → 2567XXXXXXXX and its network, or null. */

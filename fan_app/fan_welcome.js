@@ -16,7 +16,13 @@
   var KCB_LOGO = BASE + 'kcb-logo.png?v=1';
   var EVENT_ID = 15;                       // featured event (fan_event.js) for the Per Rally package
   var EVENT_NAME = 'Boxing Day Champions Sprint 2026';
-  var TRIAL_UNTIL = '2026-12-26 23:59:59';   // free trial: everything free until the end of rally day (EAT)
+  var TRIAL_DAYS = 10;                      // free trial length (server: FP_TRIAL_DAYS)
+  function eatStamp(d) {                     // Date → 'YYYY-MM-DD HH:MM:SS' in EAT (UTC+3)
+    var e = new Date(d.getTime() + 3 * 3600e3); return e.toISOString().slice(0, 19).replace('T', ' ');
+  }
+  function trialUsed() { return !!ls.get('rhFanTrialUsed') || !!(state.member && state.member.trial); }
+  function trialEnded() { return !!(state.member && state.member.trial && !isMember()); }
+  function daysLeft() { if (!state.member || !state.member.expires) return 0; return Math.max(0, Math.ceil((new Date(String(state.member.expires).replace(' ', 'T') + '+03:00') - new Date()) / 864e5)); }
 
   var ls = {get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
             set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
@@ -95,6 +101,8 @@
     '#rhW .ok .tick{width:76px;height:76px;border-radius:50%;margin:0 auto 16px;background:#16a34a url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27white%27 stroke-width=%273%27%3E%3Cpath d=%27M5 12l5 5L19 7%27/%3E%3C/svg%3E") center/40px no-repeat}' +
     '#rhW .ok .btns{justify-content:center}' +
     '#rhW .back{background:none;border:0;color:#1d4ed8;font-weight:700;font-size:14px;cursor:pointer;padding:6px 0;margin:0 0 12px;align-self:flex-start}' +
+    '#rhTrialBar{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:2147481500;display:flex;align-items:center;gap:10px;background:#0f172a;color:#fff;border-radius:14px;padding:10px 12px;font:600 13.5px/1.3 Inter,system-ui,sans-serif;box-shadow:0 10px 30px -10px rgba(0,0,0,.5);max-width:560px;margin:0 auto}' +
+    '#rhTrialBar span{flex:1}#rhTrialBar button{border:0;border-radius:10px;font:800 13px Inter,system-ui,sans-serif;padding:9px 12px;cursor:pointer}#rhTrialBar .up{background:#e10600;color:#fff}#rhTrialBar .x{background:transparent;color:#94a3b8;padding:9px 6px;font-size:18px;line-height:1}' +
     '#rhPremium{position:fixed;left:14px;bottom:14px;z-index:2147481000;background:#0f172a;color:#fff;border:0;border-radius:999px;padding:10px 14px;font:800 13px Inter,system-ui,sans-serif;box-shadow:0 8px 22px -8px rgba(0,0,0,.5);cursor:pointer}' +
     '#rhPremium b{color:#facc15}' +
     '@media (prefers-reduced-motion:reduce){#rhW{transition:none}}';
@@ -146,16 +154,19 @@
   // 2. Packages
   function plans() {
     if (!state.plans) { shell('<h1>Fan packages</h1><p class="lead">Loading packages…</p>'); loadPlans(plans); return; }
-    var order = ['rally', 'month', 'year'];
-    shell('<h1>Choose your <em>fan package</em></h1>' +
-      '<p class="lead">Rally day is on us: pick a package and use all of it <b>free</b> for the ' + esc(EVENT_NAME) + '. No payment, no sign-up.</p>' +
+    var order = ['rally', 'month', 'year'], paid = trialUsed(), ended = trialEnded();
+    shell((ended ? '<h1>Your free trial <em>has ended</em></h1>' : '<h1>Choose your <em>fan package</em></h1>') +
+      (paid ? '<p class="lead">' + (ended ? 'Upgrade to keep live tracking, results and alerts. ' : isMember() ? 'Your free trial ends in <b>' + daysLeft() + ' day' + (daysLeft() === 1 ? '' : 's') + '</b>. Upgrade now so nothing stops. ' : '') + 'Pay securely with KCB Pay. No contract: a package simply ends when its time is up.</p>'
+            : '<p class="lead">Try any package <b>free for ' + TRIAL_DAYS + ' days</b>. Just your name and phone number: no payment.</p>') +
+      (state.usedMsg ? '<p class="err" role="alert" style="margin:0 0 14px">' + esc(state.usedMsg) + '</p>' : '') +
       '<div class="plans">' + order.filter(function (k) { return state.plans[k]; }).map(function (k) {
         var p = state.plans[k];
         return '<div class="plan' + (k === 'month' ? ' hi' : '') + (k === 'year' ? ' best' : '') + '">' +
           (p.badge ? '<span class="badge">' + esc(p.badge) + '</span>' : '') +
           '<h3>' + esc(p.name) + '</h3><div class="price">' + ugx(p.price) + ' <small>/ ' + esc(p.period) + '</small></div>' +
           '<ul>' + p.benefits.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' +
-          '<button type="button" class="pri" data-act="trial" data-plan="' + k + '">Get a free trial</button></div>';
+          (paid ? '<button type="button" class="pri" data-act="pick" data-plan="' + k + '">Upgrade &middot; ' + ugx(p.price) + '</button></div>'
+                : '<button type="button" class="pri" data-act="trial" data-plan="' + k + '">Get a free trial</button></div>');
       }).join('') + '</div>' +
       '<p class="note">Free without a package: ' + esc(state.free.join(', ').toLowerCase()) + '.</p>');
   }
@@ -240,7 +251,7 @@
     var saved = {}; try { saved = JSON.parse(ls.get('rhFanContact') || '{}'); } catch (e) {}
     shell('<button type="button" class="back" data-act="plans">&larr; All packages</button>' +
       '<h1>Free trial: <em>' + esc(p.name) + '</em></h1>' +
-      '<p class="lead">Free until the end of rally day, ' + esc(fmtDate(TRIAL_UNTIL)) + '. No payment.</p>' +
+      '<p class="lead">Free for ' + TRIAL_DAYS + ' days, until ' + esc(fmtDate(eatStamp(new Date(Date.now() + TRIAL_DAYS * 864e5)))) + '. No payment.</p>' +
       '<form novalidate><label for="rhWn">Your name</label><input id="rhWn" name="name" autocomplete="name" maxlength="80" required value="' + esc(saved.name || '') + '">' +
       '<label for="rhWp">Your phone number</label><input id="rhWp" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XX XXX XXX" required value="' + esc(saved.phone || '') + '">' +
       '<p class="err" id="rhWe" role="alert"></p>' +
@@ -259,9 +270,10 @@
       fetch(API + '?a=trial', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
         .then(function (r) { return r.json(); })
         .then(function (j) {
-          if (!j.ok) { var x = new Error(j.error || 'The trial could not be started.'); x.server = true; throw x; }
+          if (!j.ok) { if (j.used) { ls.set('rhFanTrialUsed', '1'); state.usedMsg = j.error; plans(); return; } var x = new Error(j.error || 'The trial could not be started.'); x.server = true; throw x; }
           ls.set('rhFanToken', j.token); ls.set('rhFanTrialQueue', '');
-          trialOn(k);
+          var t = (j.subscriptions || []).filter(function (s) { return s.provider === 'trial'; })[0];
+          trialOn(k, t && t.expires_at);
         })
         .catch(function (x) {
           if (x && x.server) { err.textContent = x.message; b.disabled = false; b.textContent = 'Start my free trial'; return; }
@@ -270,13 +282,14 @@
         });
     });
   }
-  function trialOn(k) {
+  function trialOn(k, until) {
     var p = state.plans[k];
-    state.member = {plan: k, expires: TRIAL_UNTIL, trial: true};
-    ls.set('rhFanMember', JSON.stringify(state.member)); ls.set('rhFanWelcomeDone', '1');
+    until = until || eatStamp(new Date(Date.now() + TRIAL_DAYS * 864e5));
+    state.member = {plan: k, expires: until, trial: true};
+    ls.set('rhFanMember', JSON.stringify(state.member)); ls.set('rhFanWelcomeDone', '1'); ls.set('rhFanTrialUsed', '1');
     try { window.dispatchEvent(new CustomEvent('rhfan:member', {detail: state.member})); } catch (e) {}
     shell('<div class="ok"><div class="tick" aria-hidden="true"></div><h1>Your free trial is on!</h1>' +
-      '<p class="lead" style="margin:0 auto 22px">Everything in the <b>' + esc(p.name) + '</b> package is yours free until the end of rally day, <b>' + esc(fmtDate(TRIAL_UNTIL)) + '</b>. Enjoy the rally!</p>' +
+      '<p class="lead" style="margin:0 auto 22px">Everything in the <b>' + esc(p.name) + '</b> package is yours free for ' + TRIAL_DAYS + ' days, until <b>' + esc(fmtDate(until)) + '</b>. We will remind you by SMS before it ends. Enjoy the rally!</p>' +
       '<div class="btns"><button type="button" class="pri" data-act="main">Go to Rally Hub</button></div></div>');
   }
   function sendQueuedTrial() {   // details saved while offline
@@ -298,6 +311,7 @@
     if (!subs || !subs.length) { if (!(state.member && state.member.trial)) { state.member = null; ls.set('rhFanMember', 'null'); } return; }
     var top = subs[0];
     state.member = {plan: top.plan, expires: top.expires_at, test: top.provider === 'test', trial: top.provider === 'trial'};
+    if (state.member.trial) ls.set('rhFanTrialUsed', '1');
     ls.set('rhFanMember', JSON.stringify(state.member));
     ls.set('rhFanWelcomeDone', '1');
     try { window.dispatchEvent(new CustomEvent('rhfan:member', {detail: state.member})); } catch (e) {}
@@ -338,12 +352,32 @@
 
   window.RHFan = {member: isMember, info: function () { return state.member; }, open: function () { if (IN_APP) return; if (state.plans) plans(); else { shell('<h1>Fan packages</h1><p class="lead">Loading packages…</p>'); loadPlans(plans); } }};
 
+  // Upgrade reminder in the app: 2 days before a trial ends (once a day), and once when it has ended
+  function trialNotice() {
+    if (IN_APP || !state.member || !state.member.trial) return;
+    var today = eatStamp(new Date()).slice(0, 10);
+    if (trialEnded()) {
+      if (ls.get('rhFanTrialEndSeen')) return;
+      ls.set('rhFanTrialEndSeen', '1');
+      var tries = 0;
+      (function wait() { if (document.getElementById('rhSplash') && tries++ < 40) return setTimeout(wait, 200); setTimeout(plans, 250); })();
+      return;
+    }
+    var d = daysLeft(); if (d > 2 || ls.get('rhFanTrialBar') === today) return;
+    var bar = document.createElement('div'); bar.id = 'rhTrialBar'; bar.setAttribute('role', 'status');
+    bar.innerHTML = '<span>Your free trial ends ' + (d <= 1 ? '<b>tomorrow</b>' : 'in <b>' + d + ' days</b>') + '. Upgrade to keep everything.</span><button type="button" class="up">Upgrade</button><button type="button" class="x" aria-label="Close">&times;</button>';
+    bar.querySelector('.up').onclick = function () { bar.remove(); window.RHFan.open(); };
+    bar.querySelector('.x').onclick = function () { bar.remove(); ls.set('rhFanTrialBar', today); };
+    setTimeout(function () { if (document.body && !root) document.body.appendChild(bar); }, 4500);
+  }
+
   function start() {
     loadPlans(null);
     sendQueuedTrial();
     refresh();
+    if (!IN_APP && /[?&]upgrade=1/.test(location.search)) { ls.set('rhFanTrialEndSeen', '1'); setTimeout(function () { window.RHFan.open(); }, 300); return; }   // link in the SMS
     var show = !isMember() && !ls.get('rhFanWelcomeDone') && !/[?&]rally=/.test(location.search);
-    if (!show) { pill(); return; }
+    if (!show) { pill(); trialNotice(); return; }
     // after the splash (fan_app.js shows it for 2–5 s on phones)
     var tries = 0;
     (function wait() { if (document.getElementById('rhSplash') && tries++ < 40) return setTimeout(wait, 200); setTimeout(welcome, 250); })();

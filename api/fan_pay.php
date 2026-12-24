@@ -5,7 +5,7 @@
  *   GET  ?a=plans                         packages, prices and benefits (the welcome screen shows these)
  *   POST ?a=subscribe  plan, method, phone, name, event_id → starts a payment; returns the subscription
  *                      (KCB Pay: returns the reference and how to pay; confirmed later by the cashier)
- *   POST ?a=trial      plan, name, phone, event_id → free trial until the end of rally day (no payment)
+ *   POST ?a=trial      plan, name, phone, event_id → free trial for FP_TRIAL_DAYS days (no payment)
  *   GET  ?a=status&token=…                this device's active packages
  *   POST ?a=webhook                       reserved for the payment provider's notifications
  *
@@ -33,7 +33,7 @@ function fp_out(array $a, int $code = 200): void { http_response_code($code); ec
 $a = $_GET['a'] ?? 'plans';
 $provider = (string)(rh_secret('fan_pay_provider') ?: 'test');
 
-if ($a === 'plans') fp_out(['plans' => fp_plans(), 'methods' => fp_methods(), 'free' => fp_free(), 'currency' => 'UGX', 'test' => $provider === 'test']);
+if ($a === 'plans') fp_out(['plans' => fp_plans(), 'methods' => fp_methods(), 'free' => fp_free(), 'currency' => 'UGX', 'test' => $provider === 'test', 'trial_days' => FP_TRIAL_DAYS]);
 
 try { $pdo = rh_new_pdo(); $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); fp_schema($pdo); }
 catch (Throwable $e) { error_log('[fan_pay] ' . $e->getMessage()); fp_out(['ok' => false, 'error' => 'Service unavailable, please try again.'], 503); }
@@ -105,16 +105,19 @@ if ($a === 'trial') {
     $ph = fp_phone((string)($in['phone'] ?? ''));
     if (!$ph) fp_out(['ok' => false, 'error' => 'Enter a Ugandan mobile number, e.g. 0772 123456.'], 400);
     [$phone, $net] = $ph;
-    if (strtotime(FP_TRIAL_UNTIL . ' Africa/Kampala') <= time()) fp_out(['ok' => false, 'error' => 'The free trial has ended.'], 410);
     $token = (string)($in['token'] ?? '');
     if (!preg_match('/^[a-f0-9]{40}$/', $token)) $token = bin2hex(random_bytes(20));
     $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
     $eventId = (int)($in['event_id'] ?? 0) ?: null;
 
-    // one trial per phone number: the same number on another phone gets its trial there too
-    $q = $pdo->prepare("SELECT ref FROM fan_subscriptions WHERE phone = ? AND provider = 'trial' AND expires_at > NOW() LIMIT 1");
+    // one trial per phone number: the same number on another phone gets the same trial there too;
+    // once it has ended, the number cannot start another one
+    $q = $pdo->prepare("SELECT ref, expires_at > NOW() AS active FROM fan_subscriptions WHERE phone = ? AND provider = 'trial' ORDER BY id DESC LIMIT 1");
     $q->execute([$phone]);
-    if ($ref = $q->fetchColumn()) {
+    $old = $q->fetch(PDO::FETCH_ASSOC);
+    if ($old && !$old['active']) fp_out(['ok' => false, 'used' => true, 'error' => 'This number has already used its free trial. Choose a package to keep everything.'], 409);
+    if ($old) {
+        $ref = $old['ref'];
         $pdo->prepare("UPDATE fan_subscriptions SET token = ?, name = ?, plan = ? WHERE ref = ?")->execute([$token, $name, $plan, $ref]);
     } else {
         $q = $pdo->prepare("SELECT COUNT(*) FROM fan_subscriptions WHERE ip = ? AND created_at > NOW() - INTERVAL 10 MINUTE");
@@ -122,8 +125,8 @@ if ($a === 'trial') {
         if ((int)$q->fetchColumn() >= 20) fp_out(['ok' => false, 'error' => 'Too many attempts. Please wait a few minutes.'], 429);
         $ref = 'RT' . strtoupper(bin2hex(random_bytes(5)));
         $pdo->prepare("INSERT INTO fan_subscriptions (ref, token, phone, network, method, name, plan, event_id, amount, status, provider, ip, paid_at, starts_at, expires_at)
-                       VALUES (?,?,?,?,'trial',?,?,?,0,'paid','trial',?,NOW(),NOW(),?)")
-            ->execute([$ref, $token, $phone, $net, $name, $plan, $eventId, $ip, FP_TRIAL_UNTIL]);
+                       VALUES (?,?,?,?,'trial',?,?,?,0,'paid','trial',?,NOW(),NOW(),NOW() + INTERVAL " . (int)FP_TRIAL_DAYS . " DAY)")
+            ->execute([$ref, $token, $phone, $net, $name, $plan, $eventId, $ip]);
     }
     fp_out(['ok' => true, 'trial' => true, 'ref' => $ref, 'token' => $token, 'subscriptions' => fp_active($pdo, $token)]);
 }
