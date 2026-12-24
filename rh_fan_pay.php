@@ -32,6 +32,9 @@ function fp_methods(): array {
         'kcb'    => ['name' => 'KCB Pay',      'color' => '#0b7a3e', 'ink' => '#fff'],
     ];
 }
+/** Free trial for rally day: every package free until the end of the Boxing Day Sprint (EAT). */
+const FP_TRIAL_UNTIL = '2026-12-26 23:59:59';
+
 function fp_free(): array { return ['Event schedule and countdown', 'Final results', 'Venue map and directions']; }
 
 function fp_schema(PDO $pdo): void {

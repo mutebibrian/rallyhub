@@ -234,8 +234,43 @@
     };
   }
 
-  // Free trial: the whole package, free until the end of rally day (kept on this phone)
+  // Free trial: name + phone, then the whole package free until the end of rally day
   function trial(k) {
+    var p = state.plans[k];
+    var saved = {}; try { saved = JSON.parse(ls.get('rhFanContact') || '{}'); } catch (e) {}
+    shell('<button type="button" class="back" data-act="plans">&larr; All packages</button>' +
+      '<h1>Free trial: <em>' + esc(p.name) + '</em></h1>' +
+      '<p class="lead">Free until the end of rally day, ' + esc(fmtDate(TRIAL_UNTIL)) + '. No payment.</p>' +
+      '<form novalidate><label for="rhWn">Your name</label><input id="rhWn" name="name" autocomplete="name" maxlength="80" required value="' + esc(saved.name || '') + '">' +
+      '<label for="rhWp">Your phone number</label><input id="rhWp" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XX XXX XXX" required value="' + esc(saved.phone || '') + '">' +
+      '<p class="err" id="rhWe" role="alert"></p>' +
+      '<button type="submit" class="pri" style="width:100%">Start my free trial</button>' +
+      '<p class="note" style="margin-top:12px">We use your number only for Rally Hub race updates and offers. We never share it.</p></form>');
+    var f = root.querySelector('form'), err = root.querySelector('#rhWe'), b = f.querySelector('button[type=submit]');
+    f.addEventListener('input', function () { err.textContent = ''; });
+    f.addEventListener('submit', function (e) {
+      e.preventDefault(); err.textContent = '';
+      var name = f.name.value.trim(), phone = f.phone.value.trim();
+      if (name.length < 2) { err.textContent = 'Enter your name.'; f.name.focus(); return; }
+      if (!/^(\+?256|0)?7\d{8}$/.test(phone.replace(/[\s-]/g, ''))) { err.textContent = 'Enter a Ugandan mobile number, e.g. 0772 123456.'; f.phone.focus(); return; }
+      ls.set('rhFanContact', JSON.stringify({name: name, phone: phone}));
+      b.disabled = true; b.textContent = 'Starting…';
+      var body = {plan: k, name: name, phone: phone, event_id: EVENT_ID, token: ls.get('rhFanToken') || ''};
+      fetch(API + '?a=trial', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j.ok) { var x = new Error(j.error || 'The trial could not be started.'); x.server = true; throw x; }
+          ls.set('rhFanToken', j.token); ls.set('rhFanTrialQueue', '');
+          trialOn(k);
+        })
+        .catch(function (x) {
+          if (x && x.server) { err.textContent = x.message; b.disabled = false; b.textContent = 'Start my free trial'; return; }
+          ls.set('rhFanTrialQueue', JSON.stringify(body));   // no signal (rally day!): start it now, send the details later
+          trialOn(k);
+        });
+    });
+  }
+  function trialOn(k) {
     var p = state.plans[k];
     state.member = {plan: k, expires: TRIAL_UNTIL, trial: true};
     ls.set('rhFanMember', JSON.stringify(state.member)); ls.set('rhFanWelcomeDone', '1');
@@ -243,6 +278,12 @@
     shell('<div class="ok"><div class="tick" aria-hidden="true"></div><h1>Your free trial is on!</h1>' +
       '<p class="lead" style="margin:0 auto 22px">Everything in the <b>' + esc(p.name) + '</b> package is yours free until the end of rally day, <b>' + esc(fmtDate(TRIAL_UNTIL)) + '</b>. Enjoy the rally!</p>' +
       '<div class="btns"><button type="button" class="pri" data-act="main">Go to Rally Hub</button></div></div>');
+  }
+  function sendQueuedTrial() {   // details saved while offline
+    var q = ls.get('rhFanTrialQueue'); if (!q) return;
+    fetch(API + '?a=trial', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: q})
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j && (j.ok || j.error)) ls.set('rhFanTrialQueue', ''); if (j && j.ok) ls.set('rhFanToken', j.token); }).catch(function () {});
   }
 
   // 4. Done
@@ -256,7 +297,7 @@
   function remember(subs) {
     if (!subs || !subs.length) { if (!(state.member && state.member.trial)) { state.member = null; ls.set('rhFanMember', 'null'); } return; }
     var top = subs[0];
-    state.member = {plan: top.plan, expires: top.expires_at, test: top.provider === 'test'};
+    state.member = {plan: top.plan, expires: top.expires_at, test: top.provider === 'test', trial: top.provider === 'trial'};
     ls.set('rhFanMember', JSON.stringify(state.member));
     ls.set('rhFanWelcomeDone', '1');
     try { window.dispatchEvent(new CustomEvent('rhfan:member', {detail: state.member})); } catch (e) {}
@@ -299,6 +340,7 @@
 
   function start() {
     loadPlans(null);
+    sendQueuedTrial();
     refresh();
     var show = !isMember() && !ls.get('rhFanWelcomeDone') && !/[?&]rally=/.test(location.search);
     if (!show) { pill(); return; }
