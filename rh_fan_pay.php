@@ -108,4 +108,11 @@ function fp_mark_paid(PDO $pdo, string $ref, string $providerRef): void {
     }
     $pdo->prepare("UPDATE fan_subscriptions SET status = 'paid', provider_ref = ?, paid_at = NOW(), starts_at = ?, expires_at = ? WHERE ref = ?")
         ->execute([$providerRef, $start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s'), $ref]);
+    if ($s['provider'] !== 'test') {   // thank the fan (WhatsApp or SMS); never let a message problem undo the payment
+        try {
+            require_once __DIR__ . '/rh_fan_msg.php';
+            $q->execute([$ref]);
+            fan_notify($pdo, $q->fetch(PDO::FETCH_ASSOC), 'thanks');
+        } catch (Throwable $e) { error_log('[fan thanks] ' . $e->getMessage()); }
+    }
 }

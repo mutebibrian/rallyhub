@@ -90,7 +90,7 @@ function rh_wa_send_text(string $to, string $text): array {
     return $code === 200 && !empty($out['messages'][0]['id']) ? ['ok' => true, 'id' => $out['messages'][0]['id']] : ['ok' => false, 'error' => "HTTP $code: " . ($out['error']['message'] ?? 'no reply')];
 }
 
-function rh_wa_send_template(string $to, array $params): array {
+function rh_wa_send_template(string $to, array $params, ?string $template = null): array {
     if (!rh_wa_configured()) return ['ok' => false, 'error' => 'WhatsApp is not set up (wa_token / wa_phone_number_id in config/secrets.php)'];
     if (!preg_match('/^\d{10,15}$/', $to)) return ['ok' => false, 'error' => 'Not a valid phone number: "' . $to . '"'];
     $ver = (string)(rh_secret('wa_api_version') ?: 'v21.0');
@@ -100,7 +100,7 @@ function rh_wa_send_template(string $to, array $params): array {
         'to'       => $to,
         'type'     => 'template',
         'template' => [
-            'name'       => (string)(rh_secret('wa_template') ?: 'stage_time'),
+            'name'       => $template ?: (string)(rh_secret('wa_template') ?: 'stage_time'),
             'language'   => ['code' => (string)(rh_secret('wa_template_lang') ?: 'en')],
             'components' => [['type' => 'body', 'parameters' => array_map(fn($v) => ['type' => 'text', 'text' => (string)$v], array_values($params))]],
         ],

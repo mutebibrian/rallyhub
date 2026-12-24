@@ -5,8 +5,13 @@ session_start();
 if (empty($_SESSION['logged_in']) || !in_array($_SESSION['role'] ?? '', ['admin', 'organiser'], true)) { header('Location: login.php'); exit; }
 require_once 'config/database.php';
 require_once __DIR__ . '/rh_fan_pay.php';
+require_once __DIR__ . '/rh_fan_msg.php';
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 fp_schema($pdo);
+fan_msg_schema($pdo);
+$lastMsg = [];   // latest message per phone
+foreach ($pdo->query("SELECT m.phone, m.kind, m.channel, m.status, m.created_at FROM fan_messages m JOIN (SELECT MAX(id) id FROM fan_messages GROUP BY phone) l ON l.id = m.id") as $m) $lastMsg[$m['phone']] = $m;
+$msgName = ['welcome' => 'Welcome', 'thanks' => 'Thank you', 'ends' => 'Trial ends', 'ended' => 'Trial ended'];
 date_default_timezone_set('Africa/Kampala');
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 
@@ -119,7 +124,7 @@ td.name{white-space:normal;font-weight:600}
     <div class="empty"><?= $rows ? 'Nobody matches.' : 'No fans have signed up yet.' ?></div>
   <?php else: ?>
     <table>
-      <thead><tr><th>#</th><th>Name</th><th>Phone</th><th class="hide-m">Network</th><th>Package</th><th>Status</th><th class="hide-m">Signed up</th><th>Ends</th><th class="hide-m">Paid UGX</th></tr></thead>
+      <thead><tr><th>#</th><th>Name</th><th>Phone</th><th class="hide-m">Network</th><th>Package</th><th>Status</th><th class="hide-m">Signed up</th><th>Ends</th><th class="hide-m">Paid UGX</th><th class="hide-m">Last message</th></tr></thead>
       <tbody>
       <?php foreach ($list as $i => $r): $local = '0' . substr($r['phone'], 3); ?>
         <tr>
@@ -132,6 +137,7 @@ td.name{white-space:normal;font-weight:600}
           <td class="hide-m"><?= h(date('j M Y, H:i', strtotime($r['created_at']))) ?></td>
           <td><?php if ($r['expires_at']): ?><span class="<?= $r['days'] > 0 && $r['days'] <= 2 ? 'soon' : '' ?>"><?= h(date('j M Y', strtotime($r['expires_at']))) ?></span><?= $r['days'] > 0 ? ' <small>(' . $r['days'] . ' day' . ($r['days'] === 1 ? '' : 's') . ')</small>' : '' ?><?php else: ?>—<?php endif; ?></td>
           <td class="hide-m"><?= $r['amount'] ? number_format((int)$r['amount']) : '—' ?></td>
+          <td class="hide-m"><?php if ($m = $lastMsg[$r['phone']] ?? null): ?><?= h($msgName[$m['kind']] ?? $m['kind']) ?> <small>by <?= h($m['channel'] === 'whatsapp' ? 'WhatsApp' : 'SMS') ?><?= $m['status'] === 'sent' ? '' : ', <b style="color:var(--red)">failed</b>' ?>, <?= h(date('j M H:i', strtotime($m['created_at']))) ?></small><?php else: ?>—<?php endif; ?></td>
         </tr>
       <?php endforeach; ?>
       </tbody>

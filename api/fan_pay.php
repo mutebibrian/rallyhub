@@ -127,6 +127,13 @@ if ($a === 'trial') {
         $pdo->prepare("INSERT INTO fan_subscriptions (ref, token, phone, network, method, name, plan, event_id, amount, status, provider, ip, paid_at, starts_at, expires_at)
                        VALUES (?,?,?,?,'trial',?,?,?,0,'paid','trial',?,NOW(),NOW(),NOW() + INTERVAL " . (int)FP_TRIAL_DAYS . " DAY)")
             ->execute([$ref, $token, $phone, $net, $name, $plan, $eventId, $ip]);
+        // new trial: answer the fan now, then send the welcome message (WhatsApp or SMS)
+        require_once __DIR__ . '/../rh_fan_msg.php';
+        $id = (int)$pdo->lastInsertId();
+        rh_reply_then(['ok' => true, 'trial' => true, 'ref' => $ref, 'token' => $token, 'subscriptions' => fp_active($pdo, $token)], function () use ($pdo, $id) {
+            $q = $pdo->prepare("SELECT * FROM fan_subscriptions WHERE id = ?"); $q->execute([$id]);
+            if ($sub = $q->fetch(PDO::FETCH_ASSOC)) fan_notify($pdo, $sub, 'welcome');
+        });
     }
     fp_out(['ok' => true, 'trial' => true, 'ref' => $ref, 'token' => $token, 'subscriptions' => fp_active($pdo, $token)]);
 }
