@@ -126,7 +126,9 @@
         ['&#128276;', '#dcfce7', 'Driver alerts', 'Know when your favourite driver finishes']
       ].map(function (x) { return '<div><i style="background:' + x[1] + '">' + x[0] + '</i><b>' + x[2] + '</b><small>' + x[3] + '</small></div>'; }).join('') + '</div>' +
       '<p class="note" style="margin:0 0 18px">Free for everyone: ' + esc((state.free.length ? state.free : ['Event schedule and countdown', 'Final results', 'Venue map and directions']).join(', ').toLowerCase()) + '.</p>' +
-      '<div class="btns"><button type="button" class="pri" data-act="plans">See fan packages</button><button type="button" class="sec" data-act="free">Continue free</button></div>');
+      '<div class="btns"><button type="button" class="pri" data-act="plans">See fan packages</button>' +
+      (window.RHInstall && window.RHInstall.available() ? '<button type="button" class="sec" data-act="install">&#128242; Install the app</button>' : '') +
+      '<button type="button" class="sec" data-act="free">Continue free</button></div>');
   }
 
   // 2. Packages
@@ -273,6 +275,7 @@
     else if (a === 'pick') checkout(t.getAttribute('data-plan'));
     else if (a === 'free') { ls.set('rhFanWelcomeDone', '1'); close(); }
     else if (a === 'main') close();
+    else if (a === 'install' && window.RHInstall) window.RHInstall.install();
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && root) { ls.set('rhFanWelcomeDone', '1'); close(); } });
 
