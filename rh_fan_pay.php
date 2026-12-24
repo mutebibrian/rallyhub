@@ -29,8 +29,6 @@ function fp_plans(): array {
 /** Ways to pay. KCB Pay: KCB Bank Uganda merchant collections (USSD, KCB app, mobile money, card). */
 function fp_methods(): array {
     return [
-        'mtn'    => ['name' => 'MTN MoMo',     'color' => '#ffcb05', 'ink' => '#111'],
-        'airtel' => ['name' => 'Airtel Money', 'color' => '#e40000', 'ink' => '#fff'],
         'kcb'    => ['name' => 'KCB Pay',      'color' => '#0b7a3e', 'ink' => '#fff'],
     ];
 }

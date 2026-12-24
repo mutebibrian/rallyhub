@@ -58,8 +58,7 @@ if ($a === 'subscribe') {
     $ph = fp_phone((string)($in['phone'] ?? ''));
     if (!$ph) fp_out(['ok' => false, 'error' => 'Enter a Ugandan mobile number, e.g. 0772 123456.'], 400);
     [$phone, $net] = $ph;
-    $method = (string)($in['method'] ?? '');
-    if (!isset(fp_methods()[$method])) $method = $net === 'Airtel' ? 'airtel' : 'mtn';
+    $method = 'kcb';                       // KCB Pay is the only payment method
     $name = trim(mb_substr(preg_replace('/[\x00-\x1F<>]/u', '', (string)($in['name'] ?? '')), 0, 80));
     $eventId = (int)($in['event_id'] ?? 0) ?: null;
     $token = (string)($in['token'] ?? '');
@@ -79,7 +78,7 @@ if ($a === 'subscribe') {
         // KCB Pay: the fan pays to Rally Hub's KCB merchant code with the reference; the cashier
         // confirms it from the KCB statement with tools/fan_pay_confirm.php (or a KCB callback later).
         $code = trim((string)rh_secret('kcb_merchant_code'));
-        if ($code === '') fp_out(['ok' => false, 'error' => 'KCB Pay is not available yet. Please choose MTN MoMo or Airtel Money.'], 503);
+        if ($code === '') fp_out(['ok' => false, 'error' => 'Payments open soon. Please try again later.'], 503);
         fp_out(['ok' => true, 'pending' => true, 'ref' => $ref, 'token' => $token, 'status' => 'pending',
                 'kcb' => ['ussd' => (string)(rh_secret('kcb_ussd') ?: '*244*9#'), 'merchant_code' => $code,
                           'amount' => $plans[$plan]['price'], 'reference' => $ref]]);

@@ -13,6 +13,7 @@
   var BASE = me ? me.replace(/[^\/?#]*([?#].*)?$/, '') : 'https://tracking.rally-hub.app/fan_app/';
   var API = BASE.replace(/fan_app\/$/, '') + 'api/fan_pay.php';
   var LOGO = BASE + 'rallyhub-logo.png?v=1';
+  var KCB_LOGO = BASE + 'kcb-logo.png?v=1';
   var EVENT_ID = 15;                       // featured event (fan_event.js) for the Per Rally package
   var EVENT_NAME = 'Boxing Day Champions Sprint 2026';
 
@@ -22,8 +23,8 @@
   function ugx(n) { return Number(n).toLocaleString('en-US') + '/='; }
   function fmtDate(s) { var d = new Date(String(s).replace(' ', 'T') + '+03:00'); return isNaN(d) ? s : d.toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'}); }
 
-  var METHOD_KEYS = ['mtn', 'airtel', 'kcb'];
-  function methods() { return state.methods || {mtn: {name: 'MTN MoMo', color: '#ffcb05', ink: '#111'}, airtel: {name: 'Airtel Money', color: '#e40000', ink: '#fff'}, kcb: {name: 'KCB Pay', color: '#0b7a3e', ink: '#fff'}}; }
+  var METHOD_KEYS = ['kcb'];   // payments: KCB Pay only
+  function methods() { return state.methods || {kcb: {name: 'KCB Pay', color: '#0b7a3e', ink: '#fff'}}; }
   // Inside the App Store / Play Store app the packages are not offered: Apple and Google only allow
   // their own in-app purchase for digital subscriptions, so the app shows the free features only.
   var IN_APP = !!window.RHNative || /RallyHubFanApp\//.test(navigator.userAgent || '');
@@ -83,6 +84,9 @@
     '#rhW .pm span{display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid #e2e8f0;border-radius:12px;padding:10px 4px;font-size:12.5px;font-weight:700;text-align:center;background:#fff}' +
     '#rhW .pm span i{display:grid;place-items:center;width:44px;height:28px;border-radius:7px;font-style:normal;font-weight:900;font-size:11px;letter-spacing:.3px}' +
     '#rhW .pm input:checked+span{border-color:#e10600;box-shadow:0 0 0 3px rgba(225,6,0,.12)}#rhW .pm input:focus-visible+span{outline:2px solid #1d4ed8;outline-offset:2px}' +
+    '#rhW .kcbm{display:flex;align-items:center;gap:14px;border:2px solid #0b7a3e;border-radius:14px;padding:12px 14px;margin:0 0 16px;background:#f3faf5}' +
+    '#rhW .kcbm img{display:block;height:45px;width:auto;border-radius:6px}#rhW .kcbm b{display:block;font-size:15px;color:#0f172a}#rhW .kcbm small{display:block;color:#475569;font-size:12.5px;margin-top:2px}' +
+    '#rhW .kcbl{display:block;height:53px;width:auto;border-radius:8px;margin:0 0 10px}' +
     '#rhW .kcb{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:20px 18px;max-width:520px}' +
     '#rhW .kcb ol{margin:10px 0 16px;padding-left:22px;display:grid;gap:8px}#rhW .kcb code{font:800 17px ui-monospace,Menlo,monospace;background:#f1f5f9;border-radius:6px;padding:2px 7px;letter-spacing:.5px}' +
     '#rhW .err{color:#b91c1c;font-weight:600;font-size:14px;margin:0 0 12px;min-height:0}' +
@@ -143,7 +147,7 @@
     if (!state.plans) { shell('<h1>Fan packages</h1><p class="lead">Loading packages…</p>'); loadPlans(plans); return; }
     var order = ['rally', 'month', 'year'];
     shell('<h1>Choose your <em>fan package</em></h1>' +
-      '<p class="lead">Pay with MTN MoMo, Airtel Money or KCB Pay. No contract: a package simply ends when its time is up.</p>' +
+      '<p class="lead">Pay securely with KCB Pay. No contract: a package simply ends when its time is up.</p>' +
       (state.test ? '<p class="test"><b>Test mode:</b> payments are not connected yet, so no money is taken.</p>' : '') +
       '<div class="plans">' + order.filter(function (k) { return state.plans[k]; }).map(function (k) {
         var p = state.plans[k];
@@ -165,33 +169,26 @@
       (state.test ? '<p class="test"><b>Test mode:</b> no money is taken. The package is switched on straight away.</p>' : '') +
       '<form novalidate><div class="sum"><b>' + esc(p.name) + (k === 'rally' ? ' · ' + esc(EVENT_NAME) : ' · ' + esc(p.period)) + '</b><span>' + ugx(p.price) + '</span></div>' +
       '<label for="rhWn">Your name</label><input id="rhWn" name="name" autocomplete="name" maxlength="80" value="' + esc(saved.name || '') + '">' +
-      '<label id="rhWml">Pay with</label><div class="pm" role="radiogroup" aria-labelledby="rhWml">' + METHOD_KEYS.map(function (m) {
-        var x = methods()[m];
-        return '<label><input type="radio" name="method" value="' + m + '"' + (m === (saved.method || '') ? ' checked' : '') + '><span><i style="background:' + x.color + ';color:' + x.ink + '">' + (m === 'kcb' ? 'KCB' : m === 'mtn' ? 'MTN' : 'airtel') + '</i>' + esc(x.name) + '</span></label>';
-      }).join('') + '</div>' +
+      '<div class="kcbm"><input type="hidden" name="method" value="kcb"><img src="' + KCB_LOGO + '" alt="KCB" width="94" height="45"><div><b>Pay with KCB Pay</b><small>Merchant payment by USSD or the KCB app</small></div></div>' +
       '<label for="rhWp">Your phone number</label><input id="rhWp" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XX XXX XXX" value="' + esc(saved.phone || '') + '">' +
       '<div class="net" id="rhWnet"></div><p class="err" id="rhWe" role="alert"></p>' +
       '<button type="submit" class="pri" style="width:100%"></button>' +
       '<p class="note" id="rhWhow" style="margin-top:12px"></p></form>');
     var f = root.querySelector('form'), ph = f.phone, net = root.querySelector('#rhWnet'), err = root.querySelector('#rhWe');
     var how = root.querySelector('#rhWhow'), sub = f.querySelector('button[type=submit]'), picked = !!saved.method;
-    function method() { var c = f.querySelector('input[name=method]:checked'); return c ? c.value : ''; }
+    function method() { return 'kcb'; }
     function payLabel() { var m = method(); return 'Pay ' + ugx(p.price) + (m ? ' with ' + methods()[m].name : ''); }
     function sync() {
       var m = method();
       sub.textContent = payLabel();
-      how.textContent = m === 'kcb' ? 'You will get a KCB Pay reference. Pay it on KCB Pay (USSD or the KCB app); your package starts once the payment is confirmed.'
-                                    : 'You will get a prompt on your phone to confirm the payment with your PIN.';
+      how.textContent = 'Next you get a payment reference. Pay it on KCB Pay (USSD or the KCB app); your package starts as soon as the payment is confirmed.';
     }
     function showNet() {
       var d = ph.value.replace(/\D/g, '').replace(/^256/, '0').replace(/^7/, '07');
       var m = /^0(7\d)/.exec(d); var n = m ? +m[1] : 0;
-      var nw = [76, 77, 78, 79].indexOf(n) >= 0 ? 'mtn' : ([70, 74, 75].indexOf(n) >= 0 ? 'airtel' : '');
-      net.textContent = nw ? (nw === 'mtn' ? 'MTN number' : 'Airtel number') : '';
-      if (nw && !picked) { var r = f.querySelector('input[name=method][value=' + nw + ']'); if (r) r.checked = true; }   // follow the number until the fan picks
+      net.textContent = '';
       sync();
     }
-    f.addEventListener('change', function (e) { if (e.target.name === 'method') { picked = true; sync(); } });
     ph.addEventListener('input', showNet); showNet();
     f.addEventListener('submit', function (e) {
       e.preventDefault(); err.textContent = '';
@@ -215,7 +212,7 @@
   // 3b. KCB Pay: how to pay with the reference, then check
   function kcbPay(k, ref, x) {
     var p = state.plans[k];
-    shell('<h1>Pay with <em>KCB Pay</em></h1><p class="lead">' + esc(p.name) + ' package · <b>' + ugx(x.amount) + '</b></p>' +
+    shell('<img class="kcbl" src="' + KCB_LOGO + '" alt="KCB" width="110" height="53"><h1>Pay with <em>KCB Pay</em></h1><p class="lead">' + esc(p.name) + ' package · <b>' + ugx(x.amount) + '</b></p>' +
       '<div class="kcb"><b>How to pay</b><ol>' +
       '<li>Dial <code>' + esc(x.ussd) + '</code> or open the KCB app and choose <b>KCB Pay / Merchant payment</b>.</li>' +
       '<li>Merchant code: <code>' + esc(x.merchant_code) + '</code></li>' +
