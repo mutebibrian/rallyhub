@@ -464,6 +464,34 @@ if (isset($_GET['api'])) {
         out(['starts'=>$rows->fetchAll(),'section_id'=>$sid]);
     }
 
+    // RFID passes at a stage finish, for the finish marshal to confirm (last 3 minutes, not yet used)
+    if ($act==='rfid_feed') {
+        auth('marshal','admin');
+        $sid = (int)($_GET['section_id']??0);
+        if (!$sid) out(['error'=>'Missing section_id'],400);
+        require_once __DIR__ . '/rh_rfid.php'; rfid_schema(db());
+        $rd = db()->prepare("SELECT reader_id, label, last_seen, TIMESTAMPDIFF(SECOND, last_seen, NOW()) AS ago FROM rhl_rfid_readers WHERE section_id=?");
+        $rd->execute([$sid]); $readers = $rd->fetchAll();
+        $q = db()->prepare("SELECT r.id, r.epc, r.car_number, r.read_at, r.rssi, r.hits, r.status,
+                   COALESCE(c.driver_name, dp.driver_name) AS driver_name,
+                   st.start_time, ff.id AS ff_id
+            FROM rhl_rfid_reads r
+            LEFT JOIN cars c ON c.car_number=r.car_number AND c.status='active'
+            LEFT JOIN rhl_driver_pins dp ON dp.car_number=r.car_number
+            LEFT JOIN rhl_start_times st ON st.car_number=r.car_number AND st.section_id=r.section_id
+            LEFT JOIN rhl_ff_times ff ON ff.car_number=r.car_number AND ff.section_id=r.section_id
+            WHERE r.section_id=? AND r.status IN ('new','unknown') AND r.read_at > ?
+            ORDER BY r.read_at DESC LIMIT 10");
+        $q->execute([$sid, date('Y-m-d H:i:s', time() - 180)]);   // last 3 minutes, on the same (PHP) clock as the read times
+        out(['readers'=>$readers,'passes'=>$q->fetchAll(),'server_time'=>msnow()]);
+    }
+    if ($act==='rfid_dismiss') {
+        auth('marshal','admin');
+        require_once __DIR__ . '/rh_rfid.php'; rfid_schema(db());
+        db()->prepare("UPDATE rhl_rfid_reads SET status='ignored' WHERE id=? AND status IN ('new','unknown')")->execute([(int)($body['id']??0)]);
+        out(['ok'=>true]);
+    }
+
     // RECORD FLYING FINISH
     if ($act==='record_ff') {
         $u   = auth('marshal','admin');
@@ -474,6 +502,16 @@ if (isset($_GET['api'])) {
 
         $now    = msnow();
         $elapsed= null; $is_jump=0; $jump_msg=null;
+        // Confirmed RFID pass: the finish time is the moment the reader saw the car at the line
+        $rfidId = (int)($body['rfid_read_id'] ?? 0);
+        if ($rfidId && !$dnf) {
+            require_once __DIR__ . '/rh_rfid.php'; rfid_schema(db());
+            $rq = db()->prepare("SELECT read_at FROM rhl_rfid_reads WHERE id=? AND section_id=? AND car_number=? AND status='new'");
+            $rq->execute([$rfidId, $sid, $car]);
+            $rt = $rq->fetchColumn();
+            if (!$rt) out(['error'=>'That RFID pass is no longer available (already used or dismissed)'],409);
+            $now = substr((string)$rt, 0, 23);
+        } else $rfidId = 0;
 
         if (!$dnf) {
             // Check start time
@@ -513,8 +551,12 @@ if (isset($_GET['api'])) {
             is_jump_start=VALUES(is_jump_start),is_dnf=VALUES(is_dnf),marshal_id=VALUES(marshal_id),
             status='provisional',created_at=NOW(3)")
             ->execute([$sid,$car,$u['id'],$now,$elapsed,$is_jump,$dnf]);
+        if ($rfidId) {
+            $fid = db()->prepare("SELECT id FROM rhl_ff_times WHERE section_id=? AND car_number=?"); $fid->execute([$sid,$car]);
+            db()->prepare("UPDATE rhl_rfid_reads SET status='used', ff_id=? WHERE id=?")->execute([(int)$fid->fetchColumn(), $rfidId]);
+        }
 
-        $resp = ['ok'=>true,'car'=>$car,'ff_time'=>$now,'elapsed'=>$elapsed,
+        $resp = ['ok'=>true,'source'=>$rfidId?'rfid':'marshal','car'=>$car,'ff_time'=>$now,'elapsed'=>$elapsed,
                  'elapsed_fmt'=> $elapsed!==null ? fmt($elapsed) : null,
                  'is_jump_start'=>(bool)$is_jump,'is_dnf'=>(bool)$dnf];
         if ($jump_msg) $resp['alert'] = $jump_msg;
@@ -1040,6 +1082,12 @@ textarea:focus{border-color:var(--gold)}
             <option value="">— Choose section —</option>
           </select>
 
+          <!-- RFID: cars the reader saw at the finish line, to confirm with one tap -->
+          <div id="ff-rfid" style="display:none;margin-top:10px">
+            <div class="card-title" style="color:var(--fg2);display:flex;justify-content:space-between;align-items:center">📡 RFID at the finish <span id="ff-rfid-status" style="font-size:.72rem"></span></div>
+            <div id="ff-rfid-list" style="display:flex;flex-direction:column;gap:6px"></div>
+          </div>
+
           <!-- Car list (cars with start times set) -->
           <div id="ff-car-list" style="display:none">
             <div class="card-title" style="margin-top:10px;color:var(--fg2)">Cars on this stage — tap to record finish</div>
@@ -1548,9 +1596,51 @@ function fmtJs(sec) {
   return m + ':' + s.toFixed(3).padStart(6,'0');
 }
 
+// ── RFID PASSES AT THE FINISH ────────────────────────────────────────────────
+let rfidTimer = null, rfidBeeped = {};
+function rfidPoll() {
+  clearTimeout(rfidTimer);
+  const sid = $('m-section-select-ff')?.value, box = $('ff-rfid');
+  if (!sid || !box || $('card-ff-marshal').style.display === 'none') { if (box) box.style.display = 'none'; rfidTimer = setTimeout(rfidPoll, 3000); return; }
+  api('rfid_feed&section_id=' + sid).then(r => {
+    if (!r || r.error || !r.readers || !r.readers.length) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    const on = r.readers.some(x => x.ago !== null && x.ago < 30);
+    $('ff-rfid-status').innerHTML = on ? '<span style="color:var(--green)">● reader online</span>' : '<span style="color:var(--red)">● reader offline</span>';
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const list = r.passes.filter(p => !p.ff_id || p.status === 'unknown');
+    $('ff-rfid-list').innerHTML = list.length ? list.map(p => {
+      const t = p.read_at.substring(11, 22);
+      if (p.status === 'unknown') return `<div style="display:flex;gap:8px;align-items:center;background:var(--bg3);border:1px dashed var(--amber);border-radius:7px;padding:8px 10px">
+          <div style="flex:1;min-width:0;font-size:.8rem;color:var(--amber)">Unknown sticker …${esc(p.epc.slice(-6))} at ${t} — not linked to a car</div>
+          <button class="btn btn-sm" style="width:auto;flex:0 0 auto;padding:6px 10px" onclick="rfidDismiss(${p.id})">✕</button></div>`;
+      const started = !!p.start_time;
+      return `<div style="display:flex;gap:8px;align-items:center;background:var(--bg3);border:2px solid ${started ? 'var(--green)' : 'var(--amber)'};border-radius:9px;padding:10px 12px">
+          <div style="flex:1;min-width:0">
+            <span style="font-weight:800;font-size:1.1rem;color:var(--gold)">Car #${esc(p.car_number)}</span>
+            <span style="font-size:.8rem;color:var(--fg2);margin-left:6px">${esc(p.driver_name || '')}</span>
+            <div style="font-size:.75rem;color:var(--fg2)">Passed the line <b style="color:var(--fg)">${t}</b>${started ? '' : ' · <b style="color:var(--amber)">no start time on this stage</b>'}</div>
+          </div>
+          <button class="btn btn-green btn-sm" style="width:auto;flex:0 0 auto;padding:10px 12px;font-size:.9rem;white-space:nowrap" onclick="rfidConfirm(${p.id},'${esc(p.car_number)}',${sid})">✅ Confirm</button>
+          <button class="btn btn-red btn-sm" style="width:auto;flex:0 0 auto;padding:10px 12px" onclick="rfidDismiss(${p.id})" title="Wrong car / not a finish">✕</button>
+        </div>`;
+    }).join('') : '<div style="font-size:.8rem;color:var(--fg2);padding:4px 2px">Waiting for cars… each car the reader sees appears here to confirm.</div>';
+    list.forEach(p => { if (p.status === 'new' && !rfidBeeped[p.id]) { rfidBeeped[p.id] = 1; try { navigator.vibrate && navigator.vibrate(200); const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(); o.frequency.value = 1200; o.connect(a.destination); o.start(); o.stop(a.currentTime + 0.12); } catch (e) {} } });
+  }).catch(() => {}).finally(() => { rfidTimer = setTimeout(rfidPoll, 1500); });
+}
+async function rfidConfirm(id, car, sid) {
+  const r = await api('record_ff', {section_id: sid, car_number: car, is_dnf: 0, rfid_read_id: id});
+  if (r.error) { showResultFF('❌ ' + r.error, 'red'); rfidPoll(); return; }
+  showResultFF(`✅ Car #${car} — ${r.elapsed_fmt || 'finish recorded (no start time)'}${r.is_jump_start ? ' ⚠️ JUMP START' : ''} · RFID time`, r.is_jump_start ? 'red' : 'green');
+  rfidPoll(); loadCarListForFinish(); loadRecentTimes();
+}
+async function rfidDismiss(id) { await api('rfid_dismiss', {id}); rfidPoll(); }
+document.addEventListener('DOMContentLoaded', () => setTimeout(rfidPoll, 1500));
+
 // ── CAR LIST FOR FINISH (loads cars that have start times set) ───────────────
 async function loadCarListForFinish() {
   const sid = $('m-section-select-ff').value;
+  rfidPoll();
   const listDiv = $('ff-car-list');
   const btnsDiv = $('ff-car-buttons');
   if (!sid) { listDiv.style.display='none'; return; }
