@@ -16,6 +16,7 @@
   var KCB_LOGO = BASE + 'kcb-logo.png?v=1';
   var EVENT_ID = 15;                       // featured event (fan_event.js) for the Per Rally package
   var EVENT_NAME = 'Boxing Day Champions Sprint 2026';
+  var TRIAL_UNTIL = '2026-12-26 23:59:59';   // free trial: everything free until the end of rally day (EAT)
 
   var ls = {get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
             set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
@@ -147,15 +148,14 @@
     if (!state.plans) { shell('<h1>Fan packages</h1><p class="lead">Loading packages…</p>'); loadPlans(plans); return; }
     var order = ['rally', 'month', 'year'];
     shell('<h1>Choose your <em>fan package</em></h1>' +
-      '<p class="lead">Pay securely with KCB Pay. No contract: a package simply ends when its time is up.</p>' +
-      (state.test ? '<p class="test"><b>Test mode:</b> payments are not connected yet, so no money is taken.</p>' : '') +
+      '<p class="lead">Rally day is on us: pick a package and use all of it <b>free</b> for the ' + esc(EVENT_NAME) + '. No payment, no sign-up.</p>' +
       '<div class="plans">' + order.filter(function (k) { return state.plans[k]; }).map(function (k) {
         var p = state.plans[k];
         return '<div class="plan' + (k === 'month' ? ' hi' : '') + (k === 'year' ? ' best' : '') + '">' +
           (p.badge ? '<span class="badge">' + esc(p.badge) + '</span>' : '') +
           '<h3>' + esc(p.name) + '</h3><div class="price">' + ugx(p.price) + ' <small>/ ' + esc(p.period) + '</small></div>' +
           '<ul>' + p.benefits.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' +
-          '<button type="button" class="pri" data-act="pick" data-plan="' + k + '">Subscribe</button></div>';
+          '<button type="button" class="pri" data-act="trial" data-plan="' + k + '">Get a free trial</button></div>';
       }).join('') + '</div>' +
       '<p class="note">Free without a package: ' + esc(state.free.join(', ').toLowerCase()) + '.</p>');
   }
@@ -234,6 +234,17 @@
     };
   }
 
+  // Free trial: the whole package, free until the end of rally day (kept on this phone)
+  function trial(k) {
+    var p = state.plans[k];
+    state.member = {plan: k, expires: TRIAL_UNTIL, trial: true};
+    ls.set('rhFanMember', JSON.stringify(state.member)); ls.set('rhFanWelcomeDone', '1');
+    try { window.dispatchEvent(new CustomEvent('rhfan:member', {detail: state.member})); } catch (e) {}
+    shell('<div class="ok"><div class="tick" aria-hidden="true"></div><h1>Your free trial is on!</h1>' +
+      '<p class="lead" style="margin:0 auto 22px">Everything in the <b>' + esc(p.name) + '</b> package is yours free until the end of rally day, <b>' + esc(fmtDate(TRIAL_UNTIL)) + '</b>. Enjoy the rally!</p>' +
+      '<div class="btns"><button type="button" class="pri" data-act="main">Go to Rally Hub</button></div></div>');
+  }
+
   // 4. Done
   function done(k) {
     var p = state.plans[k];
@@ -243,7 +254,7 @@
   }
 
   function remember(subs) {
-    if (!subs || !subs.length) { state.member = null; ls.set('rhFanMember', 'null'); return; }
+    if (!subs || !subs.length) { if (!(state.member && state.member.trial)) { state.member = null; ls.set('rhFanMember', 'null'); } return; }
     var top = subs[0];
     state.member = {plan: top.plan, expires: top.expires_at, test: top.provider === 'test'};
     ls.set('rhFanMember', JSON.stringify(state.member));
@@ -277,6 +288,7 @@
     var a = t.getAttribute('data-act');
     if (a === 'plans' && !IN_APP) plans();
     else if (a === 'pick') checkout(t.getAttribute('data-plan'));
+    else if (a === 'trial') trial(t.getAttribute('data-plan'));
     else if (a === 'free') { ls.set('rhFanWelcomeDone', '1'); close(); }
     else if (a === 'main') close();
     else if (a === 'install' && window.RHInstall) window.RHInstall.install();
