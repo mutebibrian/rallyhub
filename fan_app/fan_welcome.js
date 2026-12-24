@@ -1,6 +1,6 @@
 /*
  * Welcome screen and fan packages on fan.rally-hub.app (loaded by fan_app.js).
- *   1. after the splash: a welcome screen (once per device, until the fan subscribes or picks "Continue free")
+ *   1. after the splash: a welcome screen (once per device, until the fan starts a free trial or subscribes)
  *   2. packages: Per Rally 2,000/=, Monthly 5,000/=, Yearly 20,000/= with their benefits
  *   3. subscribe: name + mobile-money number → api/fan_pay.php
  *   4. done → the main page
@@ -110,7 +110,7 @@
       document.documentElement.style.overflow = 'hidden';
       requestAnimationFrame(function () { root.classList.add('on'); });
     }
-    root.innerHTML = '<div class="w"><div class="top"><img src="' + LOGO + '" alt="Rally Hub"><button type="button" class="skip" data-act="free">' + (IN_APP ? 'Skip' : 'Continue free') + '</button></div><div class="flag"></div>' + inner + '</div>';
+    root.innerHTML = '<div class="w"><div class="top"><img src="' + LOGO + '" alt="Rally Hub">' + (IN_APP ? '<button type="button" class="skip" data-act="free">Skip</button>' : '') + '</div><div class="flag"></div>' + inner + '</div>';
     root.scrollTop = 0;
     var f = root.querySelector('h1, h2'); if (f) { f.setAttribute('tabindex', '-1'); f.focus({preventScroll: true}); }
   }
@@ -140,7 +140,7 @@
       '<p class="note" style="margin:0 0 18px">Free for everyone: ' + esc((state.free.length ? state.free : ['Event schedule and countdown', 'Final results', 'Venue map and directions']).join(', ').toLowerCase()) + '.</p>' +
       '<div class="btns">' + (IN_APP ? '<button type="button" class="pri" data-act="free">Get started</button>' : '<button type="button" class="pri" data-act="plans">See fan packages</button>') +
       (window.RHInstall && window.RHInstall.available() ? '<button type="button" class="sec" data-act="install">&#128242; Install the app</button>' : '') +
-      (IN_APP ? '' : '<button type="button" class="sec" data-act="free">Continue free</button>') + '</div>');
+      '</div>');
   }
 
   // 2. Packages
