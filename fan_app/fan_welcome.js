@@ -189,7 +189,6 @@
         ['eye',    '#2563eb', 'Viewing points',  'The best spectator spots on each stage'],
         ['flag',   '#db2777', 'Rally itinerary', 'Full timetable: service, regroups and stages']
       ].map(function (x) { return '<div class="wf-c"><i style="color:' + x[1] + ';background:' + x[1] + '14">' + icon(x[0]) + '</i><div><b>' + x[2] + '</b><small>' + x[3] + '</small></div></div>'; }).join('') + '</div>' +
-      (IN_APP ? '' : '<div class="wt"><b>' + TRIAL_DAYS + '-day free trial</b><span>No payment. Just your name and phone number.</span></div>') +
       (window.RHInstall && window.RHInstall.available() ? '<button type="button" class="wi" data-act="install">&#128242; Install the app on your phone</button>' : '') +
       '<div class="btns wb">' + (IN_APP ? '<button type="button" class="pri" data-act="free">Get started</button>' : '<button type="button" class="pri" data-act="plans">Start my free trial &rarr;</button>') +
       '</div>');
