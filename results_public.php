@@ -971,4 +971,16 @@ if(NAT&&st())NAT.getPushToken().then(function(t){post('app_sub',{token:t,platfor
 else if(ok()&&st()&&Notification.permission==='granted')subscription(false).then(function(s){if(s)post('sub',{sub:s.toJSON(),event_id:EID,cars:st().cars});}).catch(function(){});
 })();
 </script>
+<script>
+// Shown inside the fan site (iframe): tell it how tall the page is, so it shows it whole.
+(function(){
+  if(window.parent===window)return;
+  var last=0;
+  function h(){var b=0;for(var c=document.body.children,i=0;i<c.length;i++){var el=c[i],cs=getComputedStyle(el);if(cs.position==='fixed'||cs.display==='none')continue;var r=el.getBoundingClientRect();if(r.bottom>b)b=r.bottom;}
+    b=Math.ceil(b+window.scrollY+64);if(Math.abs(b-last)>4){last=b;try{parent.postMessage({rhResultsHeight:b},'*');}catch(e){}}}
+  window.addEventListener('load',h);setInterval(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body);h();
+})();
+// ?alerts=1 (the fan site's Alerts tab): open the alerts panel straight away
+if(/[?&]alerts=1/.test(location.search)&&window.rpOpen)setTimeout(window.rpOpen,300);
+</script>
 </body></html>

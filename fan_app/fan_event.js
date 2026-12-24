@@ -13,6 +13,7 @@
     tagline: 'The Boxing Day racing tradition',
     start: new Date('2026-12-26T11:00:00+03:00'),     // Saturday 26 December 2026, 11:00 Kampala time
     endOfDay: new Date('2026-12-26T18:00:00+03:00'),
+    dayStart: new Date('2026-12-26T06:00:00+03:00'),  // test times entered before this don't switch the page to LIVE
     showUntil: new Date('2027-01-10T00:00:00+03:00'), // front page goes back to normal after this
     dateText: 'Saturday 26th December 2026',
     venue: 'Festino City, Mukono',
@@ -109,13 +110,43 @@
     '@media(max-width:820px){.bd-hero-grid{grid-template-columns:1fr}.bd-poster img{height:auto;max-width:520px;margin:0 auto}.bd-info{padding:1.2rem}}' +
     '@media(max-width:520px){.bd-stages{grid-template-columns:1fr}.bd-seg{min-width:62px}.bd-seg b{font-size:1.8rem}.bd-btn{flex:1 1 100%;justify-content:center}.bd-res iframe{height:700px}.bd-map iframe{height:260px}}';
 
+  // Phones: app-style bottom tab bar, countdown first, no floating buttons over the content
+  var mcss = '' +
+    '#bdTabs{display:none}' +
+    '.bd-past{margin:2rem 0 0}.bd-past>summary{list-style:none;cursor:pointer;text-align:center;font:700 .85rem Inter,sans-serif;color:var(--bd-mute,#64748b);padding:.8rem;border:1px dashed #cbd5e1;border-radius:14px}' +
+    '.bd-past>summary::-webkit-details-marker{display:none}.bd-past[open]>summary{margin-bottom:1rem}' +
+    '.bd-res iframe{transition:height .2s}' +
+    '@media(max-width:820px){' +
+      'body.bd-m{padding-bottom:calc(66px + env(safe-area-inset-bottom))}' +
+      'body.bd-m .section-nav,body.bd-m .notif-toggle,body.bd-m #notifToggle,body.bd-m .scroll-top{display:none!important}' +
+      'body.bd-m .hero{padding:1rem 1rem .9rem}body.bd-m .hero-logo{max-width:210px}body.bd-m .hero .tagline{font-size:.8rem;margin:.2rem 0 .5rem}' +
+      'body.bd-m .theme-toggle{position:fixed;top:calc(6px + env(safe-area-inset-top));right:10px;bottom:auto;z-index:1000}' +
+      'body.bd-m .theme-btn{width:34px;height:34px;font-size:.95rem;box-shadow:none;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.35)}' +
+      'body.bd-m .stage-status-bar{padding-right:56px;font-size:.82rem}' +
+      'body.bd-m .stage-status-bar.upcoming .theme-btn,body.bd-m .stage-status-bar.complete .theme-btn{color:inherit}' +
+      'body.bd-m #rhPremium{display:none!important}' +
+      '.bd-btn.pkg{background:#0f172a;color:#fff}.bd-btn.pkg b{color:#facc15}' +
+      '.bd-wrap{display:flex;flex-direction:column}.bd-wrap>#bd-countdown{display:none}' +
+      '.bd-wrap>.bd-count{order:-1;margin:0 0 1rem;padding:1.1rem .8rem}.bd-count .bd-when{margin-bottom:.7rem;font-size:.82rem}' +
+      '.bd-hero-grid{display:flex;flex-direction:column}.bd-info{order:-1}' +
+      '.bd-info p.bd-about{font-size:.88rem}' +
+      '.bd-res{border-radius:14px}' +
+      '#bdTabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:2147480000;background:rgba(255,255,255,.97);border-top:1px solid #e2e8f0;padding:4px 4px calc(4px + env(safe-area-inset-bottom));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 -6px 20px -12px rgba(0,0,0,.25)}' +
+      'body.dark #bdTabs{background:rgba(11,17,32,.97);border-top-color:#1e293b}' +
+      '#bdTabs a{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:54px;border-radius:12px;color:#64748b;text-decoration:none;font:700 .66rem/1.1 Inter,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}' +
+      '#bdTabs a i{font-size:1.15rem}#bdTabs a.on{color:#e10600}#bdTabs a.on i{transform:translateY(-1px)}' +
+      'body.dark #bdTabs a{color:#94a3b8}body.dark #bdTabs a.on{color:#ff4d3d}' +
+      '#bdTabs a:active{background:rgba(225,6,0,.08)}' +
+    '}';
+
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
   function header(id, icon, text, pill) { return '<div class="section-header" id="' + id + '"><i class="fas ' + icon + '"></i> <span>' + text + '</span>' + (pill ? '<em class="bd-pill" data-bd-pill>' + pill + '</em>' : '') + '</div>'; }
 
   function build() {
     var container = document.querySelector('.container');
     if (!container || document.getElementById('bdEvent')) return;
-    var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+    var st = document.createElement('style'); st.textContent = css + mcss; document.head.appendChild(st);
+    document.body.classList.add('bd-m');
 
     // Title and badge
     document.title = 'Rally Hub | ' + EV.name;
@@ -180,7 +211,8 @@
           '</ul>' +
           '<div class="bd-org"><img src="' + base + 'fmu-logo.png" alt="FMU logo"><div><small>Organised under the</small><b>' + esc(EV.organiser) + '</b></div></div>' +
           '<div class="bd-btns"><a class="bd-btn red" href="' + mapsDir + '" target="_blank" rel="noopener"><i class="fas fa-diamond-turn-right"></i> Get directions</a>' +
-          '<a class="bd-btn ghost" href="#bd-results"><i class="fas fa-trophy"></i> Live results</a></div>' +
+          '<a class="bd-btn ghost" href="#bd-results"><i class="fas fa-trophy"></i> Live results</a>' +
+          '<button type="button" class="bd-btn pkg" id="bdPkg" hidden><b>&#9733;</b> Fan packages</button></div>' +
         '</div>' +
       '</div></div>' +
 
@@ -208,6 +240,57 @@
         '<b>Live results will appear here</b><p>Follow every stage time as it happens, from the first start at 11:00 on Saturday 26 December. Check back here to catch up on the action.</p></div></div></div>';
 
     container.insertBefore(wrap, container.firstChild);
+
+    // Fan packages: on phones a button in the event card instead of the floating pill (it covered the page)
+    var pkg = document.getElementById('bdPkg');
+    if (pkg) {
+      pkg.addEventListener('click', function () { if (window.RHFan) window.RHFan.open(); });
+      var inApp = !!window.RHNative || /RallyHubFanApp\//.test(navigator.userAgent || '');
+      var showPkg = function () { pkg.hidden = inApp || !window.RHFan || window.RHFan.member(); };
+      showPkg(); setTimeout(showPkg, 1500); setTimeout(showPkg, 5000);
+    }
+
+    // Past events: the event picker moves from the top of the page to the bottom
+    var selSec = document.querySelector('.selector-section');
+    if (selSec) {
+      var past = document.createElement('details'); past.className = 'bd-past';
+      past.innerHTML = '<summary><i class="fas fa-clock-rotate-left"></i> Past events</summary>';
+      past.appendChild(selSec); container.appendChild(past);
+    }
+
+    // Bottom tab bar (phones)
+    var tabs = document.createElement('nav'); tabs.id = 'bdTabs'; tabs.setAttribute('aria-label', 'Sections');
+    tabs.innerHTML =
+      '<a href="#top" data-t="home"><i class="fas fa-house"></i>Home</a>' +
+      '<a href="#bd-startlist" data-t="bd-startlist"><i class="fas fa-list-ol"></i>Start list</a>' +
+      '<a href="#bd-results" data-t="bd-results"><i class="fas fa-trophy"></i>Results</a>' +
+      '<a href="#bd-directions" data-t="bd-directions"><i class="fas fa-map-location-dot"></i>Map</a>' +
+      '<a href="' + EV.results + '&alerts=1" data-t="alerts"><i class="fas fa-bell"></i>Alerts</a>';
+    document.body.appendChild(tabs);
+    tabs.addEventListener('click', function (e) {
+      var a = e.target.closest('a'); if (!a || a.getAttribute('data-t') === 'alerts') return;
+      e.preventDefault();
+      var id = a.getAttribute('data-t'), el = id === 'home' ? null : document.getElementById(id);
+      if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'}); else window.scrollTo({top: 0, behavior: 'smooth'});
+    });
+    function markTab() {
+      var cur = 'home', y = window.innerHeight * 0.35;
+      ['bd-startlist', 'bd-directions', 'bd-results'].forEach(function (id) {
+        var el = document.getElementById(id); if (el && el.getBoundingClientRect().top < y) cur = id;
+      });
+      var fk = document.getElementById('sec-fankit'); if (fk && fk.getBoundingClientRect().top < y) cur = '';
+      tabs.querySelectorAll('a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-t') === cur); });
+    }
+    window.addEventListener('scroll', markTab, {passive: true}); markTab();
+
+    // The results page inside tells us its height: show it whole, no scroll box inside the page
+    window.addEventListener('message', function (e) {
+      if (!/^https:\/\/([a-z0-9-]+\.)*rally-hub\.app$/.test(e.origin) && e.origin !== location.origin) return;
+      var d = e.data; if (!d || d.rhResultsHeight == null) return;
+      var f = document.getElementById('bdResults'); if (!f) return;
+      var h = Math.max(400, Math.min(20000, Math.ceil(+d.rhResultsHeight) || 0));
+      if (Math.abs(f.offsetHeight - h) > 4) f.style.height = h + 'px';
+    });
     tick(); setInterval(tick, 1000);
     loadStartList(); if (EV.startListConfirmed) setInterval(loadStartList, 300000);
     checkTimes(); setInterval(checkTimes, 60000);
@@ -216,9 +299,9 @@
   function showResults(done) {
     var box = document.getElementById('bdResBox'); if (!box || box.getAttribute('data-on')) return;
     box.setAttribute('data-on', '1');
-    box.innerHTML = '<div class="bd-res-bar"><span id="bdResNote">' + (done ? 'Final times as captured. The official classification is published by the Clerk of the Course.' : 'Live: stage times update every minute.') + '</span>' +
+    box.innerHTML = '<div class="bd-res-bar"><span id="bdResNote">' + (done ? 'Final times as captured. The official classification is published by the Clerk of the Course.' : 'Live: times appear as soon as the marshals record them.') + '</span>' +
       '<a class="bd-btn ghost" href="' + EV.results + '" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square"></i> Full results page</a></div>' +
-      '<div class="bd-res"><iframe id="bdResults" title="Live results" src="' + EV.results + '"></iframe></div>';
+      '<div class="bd-res"><iframe id="bdResults" title="Live results" src="' + EV.results + '&embed=1"></iframe></div>';
   }
 
   var SOON_START = '<div class="bd-soon"><i class="fas fa-list-ol"></i><div><span class="bd-pill">Upcoming</span><b>Official start list</b><p>The crews and their start order will be published here ahead of the event.</p></div></div>';
@@ -249,16 +332,16 @@
   // Live results show as soon as the first stage time is captured, even before the scheduled start
   var hasTimes = false;
   function checkTimes() {
-    if (hasTimes || new Date() >= EV.endOfDay) return;
+    if (hasTimes || new Date() >= EV.endOfDay || new Date() < EV.dayStart) return;
     fetch(statusUrl, {cache: 'no-store'}).then(function (r) { return r.json(); })
       .then(function (d) { if (d && d.times > 0) { hasTimes = true; tick(); } }).catch(function () {});
   }
 
-  var lastReload = 0, statusBar = null;
+  var statusBar = null;
   function tick() {
     var now = new Date(), body = document.getElementById('bdCountBody');
     if (!body) return;
-    var diff = EV.start - now, done = now >= EV.endOfDay, live = (diff <= 0 || hasTimes) && !done;
+    var diff = EV.start - now, done = now >= EV.endOfDay, live = (diff <= 0 || (hasTimes && now >= EV.dayStart)) && !done;
     if (diff > 0 && !live) {
       var s = Math.floor(diff / 1000), v = {d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60};
       body.querySelectorAll('[data-u]').forEach(function (el) { var n = v[el.getAttribute('data-u')]; el.textContent = el.getAttribute('data-u') === 'd' ? n : String(n).padStart(2, '0'); });
@@ -270,7 +353,7 @@
       document.querySelectorAll('[data-bd-st]').forEach(function (el) { el.textContent = done ? 'FINISHED' : 'LIVE'; el.className = 'bd-st ' + (done ? 'done' : 'live'); });
       var tag = document.querySelector('.bd-tag'); if (tag) tag.lastChild.textContent = done ? 'Finished' : 'Live now';
       showResults(done);
-      var note = document.getElementById('bdResNote'); if (note) note.textContent = done ? 'Final times as captured. The official classification is published by the Clerk of the Course.' : 'Live: stage times update every minute.';
+      var note = document.getElementById('bdResNote'); if (note) note.textContent = done ? 'Final times as captured. The official classification is published by the Clerk of the Course.' : 'Live: times appear as soon as the marshals record them.';
       document.querySelectorAll('[data-bd-pill]').forEach(function (el) { el.textContent = done ? 'Finished' : 'Live'; el.className = 'bd-pill ' + (done ? 'done' : 'live'); });
     }
     if (statusBar && statusBar.text) {
@@ -280,11 +363,6 @@
       statusBar.bar.className = 'stage-status-bar ' + (done ? 'complete' : live ? 'live' : 'upcoming');
       if (statusBar.text.textContent !== label) statusBar.text.textContent = label;
       if (statusBar.clock) statusBar.clock.textContent = done || live ? '' : 'Sat 26 Dec 11:00';
-    }
-    if (live && Date.now() - lastReload > 60000) {      // live results refresh every minute during the event
-      var f = document.getElementById('bdResults');
-      if (lastReload && f) f.src = EV.results + '&t=' + Date.now();
-      lastReload = Date.now();
     }
   }
 
