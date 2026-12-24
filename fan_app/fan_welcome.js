@@ -69,8 +69,9 @@
     '#rhW input{width:100%;font-size:16px;font-family:inherit;padding:13px 12px;border:1px solid #cbd5e1;border-radius:10px;margin:0 0 14px;background:#fff;color:#0f172a}' +
     '#rhW input:focus{outline:2px solid #1d4ed8;outline-offset:1px;border-color:#1d4ed8}' +
     '#rhW .net{font-size:13px;color:#475569;margin:-8px 0 14px;min-height:18px}' +
-    '#rhW .feat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 18px;max-width:640px}' +
-    '@media (min-width:760px){#rhW .feat{grid-template-columns:repeat(4,minmax(0,1fr));max-width:none}}' +
+    '#rhW .fh{font-size:13px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#64748b;margin:0 0 10px}' +
+    '#rhW .feat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 18px}' +
+    '@media (min-width:760px){#rhW .feat{grid-template-columns:repeat(3,minmax(0,1fr))}}' +
     '#rhW .feat div{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 12px}' +
     '#rhW .feat i{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;font-style:normal;font-size:19px;margin:0 0 8px}' +
     '#rhW .feat b{display:block;font-size:14px;line-height:1.25}#rhW .feat small{display:block;color:#64748b;font-size:12.5px;line-height:1.35;margin-top:3px}' +
@@ -119,11 +120,14 @@
     shell('<h1>Welcome to <em>Rally Hub</em></h1>' +
       '<p class="lead">Uganda\'s live rally app: follow every car, every stage and every result as it happens.</p>' +
       '<div class="ev"><i>26</i><div><b>' + esc(EVENT_NAME) + '</b><small>Saturday 26 December · Festino City, Mukono</small></div></div>' +
+      '<h2 class="fh">What the app does</h2>' +
       '<div class="feat">' + [
-        ['&#128205;', '#fee2e2', 'Live car tracking', 'See every car move on the stage map'],
-        ['&#128065;', '#dbeafe', 'Best viewing points', 'The best spots on every stage, with directions'],
-        ['&#9201;', '#fef3c7', 'Live stage times', 'Times and positions the moment cars finish'],
-        ['&#128276;', '#dcfce7', 'Driver alerts', 'Know when your favourite driver finishes']
+        ['&#9201;',   '#fee2e2', 'Stage countdown',  'Live countdown to the start of every stage'],
+        ['&#128203;', '#e0e7ff', 'Start list',       'Every crew, car number and start time'],
+        ['&#127942;', '#fef3c7', 'Live results',     'Stage times and positions as cars finish'],
+        ['&#128205;', '#dcfce7', 'Directions',       'Turn-by-turn directions to the venue and stages'],
+        ['&#128065;', '#dbeafe', 'Viewing points',   'The best spectator spots on each stage'],
+        ['&#127937;', '#fce7f3', 'Rally itinerary',  'Full timetable: service, regroups and stages']
       ].map(function (x) { return '<div><i style="background:' + x[1] + '">' + x[0] + '</i><b>' + x[2] + '</b><small>' + x[3] + '</small></div>'; }).join('') + '</div>' +
       '<p class="note" style="margin:0 0 18px">Free for everyone: ' + esc((state.free.length ? state.free : ['Event schedule and countdown', 'Final results', 'Venue map and directions']).join(', ').toLowerCase()) + '.</p>' +
       '<div class="btns"><button type="button" class="pri" data-act="plans">See fan packages</button>' +
