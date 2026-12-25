@@ -597,6 +597,44 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'ops_stages') {
     exit;
 }
 
+// Cars the marshals have started on a stage (and finishes of the last few minutes), for the moving cars on the map
+if (isset($_GET['ajax']) && $_GET['ajax'] === 'stage_cars') {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-cache');
+    $eid = intval($_GET['event_id'] ?? 0);
+    $tz  = new DateTimeZone('Africa/Kampala');
+    $ms  = function ($dt) use ($tz) { if (!$dt) return null; try { return (int)round((float)(new DateTime((string)$dt, $tz))->format('U.u') * 1000); } catch (Throwable $e) { return null; } };
+    $out = ['success' => true, 'server_ms' => (int)round(microtime(true) * 1000), 'cars' => []];
+    try {
+        $q = $pdo->prepare("SELECT st.car_number, st.start_time, rhs.section_code, rhs.section_name, rhs.distance_km,
+                   rs.start_lat, rs.start_lng, f.ff_time, f.elapsed_seconds, f.is_dnf,
+                   (SELECT c.driver_name FROM cars c WHERE c.car_number = st.car_number ORDER BY (c.status = 'active') DESC LIMIT 1) AS driver
+            FROM rhl_start_times st
+            JOIN rhl_sections rhs ON rhs.id = st.section_id
+            JOIN rally_sections rs ON rs.id = rhs.rally_section_id
+            LEFT JOIN rhl_ff_times f ON f.section_id = st.section_id AND f.car_number = st.car_number
+            WHERE rs.event_id = ? AND st.start_time > ?
+              AND (f.id IS NULL OR COALESCE(f.ff_time, f.created_at) > ?)
+            ORDER BY st.start_time");
+        $now = new DateTime('now', $tz);   // start/finish times are stored in Kampala time
+        $q->execute([$eid, (clone $now)->modify('-2 hours')->format('Y-m-d H:i:s'), (clone $now)->modify('-5 minutes')->format('Y-m-d H:i:s')]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $fin = $r['ff_time'] !== null || $r['is_dnf'] !== null;
+            $out['cars'][] = [
+                'car' => (string)$r['car_number'], 'driver' => (string)($r['driver'] ?? ''),
+                'code' => (string)$r['section_code'], 'name' => (string)$r['section_name'],
+                'km' => $r['distance_km'] !== null ? (float)$r['distance_km'] : null,
+                'start_pt' => $r['start_lat'] ? ['lat' => (float)$r['start_lat'], 'lng' => (float)$r['start_lng']] : null,
+                'start_ms' => $ms($r['start_time']),
+                'finished' => $fin, 'dnf' => !empty($r['is_dnf']),
+                'elapsed' => $r['elapsed_seconds'] !== null ? (float)$r['elapsed_seconds'] : null,
+            ];
+        }
+    } catch (Throwable $e) { $out = ['success' => false, 'error' => 'Could not load stage cars']; }
+    echo json_encode($out);
+    exit;
+}
+
 if (isset($_GET['ajax']) && $_GET['ajax'] === 'leader') {
     header('Content-Type: application/json');
     header('Cache-Control: no-cache');
@@ -3643,6 +3681,95 @@ function switchSpTab(tab) {
     }, 1500);
   }
   hookSelector();
+
+  // ── Cars on stage: started by the start marshal -> drive along the stage route; finished -> stop at the flag with the time ──
+  (function () {
+    var cars = {}, offset = 0, AVG_KMH = 55;
+    function fmtT(s) { if (s == null) return ''; var m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(2); }
+    function routeFor(c) {
+      var rs = window._opsKmlRoutes || [];
+      if (!rs.length) return null;
+      var hit = rs.filter(function (r) { return rhSplitLabel(r.label).code === String(c.code).toUpperCase(); })[0];
+      var lane = String(c.name || '').replace(/\(.*?\)/g, '').trim().toLowerCase();
+      if (!hit && lane) hit = rs.filter(function (r) { return r.label.toLowerCase().indexOf(lane) >= 0; })[0];
+      if (!hit && c.start_pt) {                                       // the route that starts nearest this stage's start
+        var best = 1e9; rs.forEach(function (r) { var p = r.path[0], d = Math.abs(p.lat - c.start_pt.lat) + Math.abs(p.lng - c.start_pt.lng); if (d < best && d < 0.002) { best = d; hit = r; } });
+      }
+      if (!hit) { var n = parseInt(String(c.code).replace(/\D/g, ''), 10); if (n) hit = rs[(n - 1) % rs.length]; }   // Loop 2 runs the Loop 1 lanes
+      if (!hit) return null;
+      if (!hit._geo) { hit._geo = rhRouteGeo(hit.path.map(function (p) { return [p.lat, p.lng]; })); }
+      return hit;
+    }
+    function icon(c, col, deg) {
+      var num = rhEsc(c.car), w = 44, h = 44, tag = '';
+      var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 44 44">' +
+        '<g transform="rotate(' + Math.round(deg) + ' 22 22)"><path d="M22 1 L29 11 L15 11 Z" fill="' + col + '" stroke="#fff" stroke-width="1.5"/></g>' +
+        '<circle cx="22" cy="22" r="13" fill="#0f1720" stroke="' + col + '" stroke-width="4"/>' +
+        '<text x="22" y="26.5" font-family="Arial,sans-serif" font-weight="900" font-size="' + (num.length > 2 ? 10 : 12.5) + '" fill="#fff" text-anchor="middle">' + num + '</text></svg>';
+      return { url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg), scaledSize: new google.maps.Size(w, h), anchor: new google.maps.Point(22, 22) };
+    }
+    function finIcon(c, col) {
+      var t = c.dnf ? 'DNF' : fmtT(c.elapsed), txt = '#' + rhEsc(c.car) + '  ' + rhEsc(c.code) + '  ' + t;
+      var w = Math.round(txt.length * 7.2 + 20), h = 26;
+      var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + (h + 8) + '" viewBox="0 0 ' + w + ' ' + (h + 8) + '">' +
+        '<rect x="1" y="1" width="' + (w - 2) + '" height="' + (h - 2) + '" rx="5" fill="' + (c.dnf ? '#d7263d' : '#0f1720') + '" stroke="' + col + '" stroke-width="2"/>' +
+        '<path d="M' + (w / 2 - 6) + ' ' + (h - 1) + ' L' + (w / 2) + ' ' + (h + 7) + ' L' + (w / 2 + 6) + ' ' + (h - 1) + ' Z" fill="' + col + '"/>' +
+        '<text x="' + (w / 2) + '" y="17.5" font-family="Arial,sans-serif" font-weight="900" font-size="12" fill="#fff" text-anchor="middle">🏁 ' + txt + '</text></svg>';
+      return { url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg), scaledSize: new google.maps.Size(w, h + 8), anchor: new google.maps.Point(w / 2, h + 8 + 20) };
+    }
+    // Distance along the route: average sprint speed, slowing near the end so the car keeps moving until the finish is recorded
+    function distFor(c, len, now) {
+      var t = Math.max(0, (now - c.start_ms) / 1000), exp = len / (AVG_KMH / 3.6), f = t / exp;
+      if (f > 0.85) f = 0.85 + 0.14 * (1 - Math.exp(-(t - 0.85 * exp) / exp));   // creeps on, never reaches the line by itself
+      return Math.min(f, 0.99) * len;
+    }
+    function frame() {
+      if (typeof map === 'undefined' || !map) return;
+      var now = Date.now() + offset;
+      Object.keys(cars).forEach(function (k) {
+        var c = cars[k], r = routeFor(c);
+        if (!r) return;
+        var g = r._geo, d = distFor(c, g.len, now);
+        if (c.finished) {                                   // glide to the finish line over 1.5 s, then stay there
+          if (c._fd == null) { c._fd = c._ld != null ? c._ld : g.len; c._ft = Date.now(); }
+          d = c._fd + (g.len - c._fd) * Math.max(0, Math.min(1, (Date.now() - c._ft) / 1500));
+        }
+        c._ld = d;
+        var p = g.at(d);
+        var a = g.at(Math.max(0, Math.min(d, g.len - 6))), b = g.at(Math.min(g.len, Math.max(d, 6) + 6));   // heading along the route
+        var head = Math.atan2((b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), b[0] - a[0]) * 180 / Math.PI;
+        if (!c.m) c.m = new google.maps.Marker({ map: map, zIndex: 40, title: '#' + c.car + ' ' + c.driver + ' · ' + c.code });
+        c.m.setPosition({ lat: p[0], lng: p[1] });
+        var key = c.finished ? 'f' : Math.round(head / 10);
+        if (c._k !== key) { c._k = key; c.m.setIcon(icon(c, r.color, head)); }
+        if (c.finished && d >= g.len && !c.f) {
+          c.f = new google.maps.Marker({ map: map, zIndex: 41, position: { lat: p[0], lng: p[1] }, icon: finIcon(c, r.color),
+            title: '#' + c.car + ' ' + c.driver + ' finished ' + c.code + (c.dnf ? ' (DNF)' : ' in ' + fmtT(c.elapsed)) });
+        }
+      });
+    }
+    function load() {
+      var sel = document.getElementById('eventSelector');
+      if (!sel || !sel.value) return;
+      fetch('?ajax=stage_cars&event_id=' + encodeURIComponent(sel.value), { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); }).then(function (j) {
+          if (!j || !j.success) return;
+          offset = j.server_ms - Date.now();
+          var seen = {};
+          j.cars.forEach(function (c) {
+            var k = c.code + '|' + c.car; seen[k] = 1;
+            var o = cars[k];
+            if (!o) { cars[k] = c; return; }
+            var was = o.finished; Object.assign(o, { finished: c.finished, dnf: c.dnf, elapsed: c.elapsed, start_ms: c.start_ms, driver: c.driver });
+            if (!was && c.finished) o._k = null;
+          });
+          Object.keys(cars).forEach(function (k) { if (!seen[k]) { var o = cars[k]; if (o.m) o.m.setMap(null); if (o.f) o.f.setMap(null); delete cars[k]; } });
+        }).catch(function () {});
+    }
+    var es = document.getElementById('eventSelector');
+    if (es) es.addEventListener('change', function () { Object.keys(cars).forEach(function (k) { var o = cars[k]; if (o.m) o.m.setMap(null); if (o.f) o.f.setMap(null); }); cars = {}; load(); });
+    setTimeout(load, 2500); setInterval(load, 3000); setInterval(frame, 120);
+  })();
 })();
 // End Dynamic KML Stage Overlays
 </script>
