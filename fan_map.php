@@ -122,7 +122,11 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
   }
   // Direction-of-travel chevrons every ~70 m along a stage route
   function arrows(pts, layer) {
-    var step = 70, next = 35, R = 6371000, rad = Math.PI / 180, placed = [];
+    // spacing follows the zoom: about one chevron every 110 px on screen (never closer than 70 m),
+    // so zoomed out they don't pile up into a white band over the route
+    var R = 6371000, rad = Math.PI / 180, placed = [];
+    var mpp = 40075016.686 * Math.cos(pts[0][0] * rad) / Math.pow(2, map.getZoom() + 8);
+    var step = Math.max(70, 110 * mpp), next = step / 2, gap = Math.max(40, step * 0.6);
     for (var i = 1; i < pts.length; i++) {
       var a = pts[i - 1], b = pts[i];
       var dx = (b[1] - a[1]) * rad * Math.cos(a[0] * rad) * R, dy = (b[0] - a[0]) * rad * R, d = Math.sqrt(dx * dx + dy * dy);
@@ -133,7 +137,7 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
         // laps run over the same road: skip a chevron already drawn here in the same direction
         var dup = placed.some(function (q) {
           var ex = (lo - q[1]) * rad * Math.cos(la * rad) * R, ey = (la - q[0]) * rad * R, db = Math.abs(((brg - q[2]) + 540) % 360 - 180);
-          return ex * ex + ey * ey < 40 * 40 && db < 45;
+          return ex * ex + ey * ey < gap * gap && db < 45;
         });
         next += step;
         if (dup) continue;
@@ -148,7 +152,9 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
     }
   }
   function start() {
-    var base = L.layerGroup().addTo(map), bounds = [];
+    var base = L.layerGroup().addTo(map), bounds = [], arrowRoutes = [], arrowLayer = L.layerGroup().addTo(map);
+    function drawArrows() { arrowLayer.clearLayers(); arrowRoutes.forEach(function (p) { arrows(p, arrowLayer); }); }
+    map.on('zoomend', drawArrows);
     D.areas.forEach(function (a) {
       var c = a.kind === 'parking' ? '#1565c0' : a.kind === 'service' ? '#7b1fa2' : '#f2b705';
       L.polygon(a.pts, {color: c, weight: 2, fillOpacity: .25}).bindTooltip(esc(a.name), {sticky: true}).addTo(base);
@@ -164,7 +170,7 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
       L.polyline(r.pts, {color: '#0f1720', weight: 10, opacity: .5}).addTo(base);
       L.polyline(r.pts, {color: '#fff', weight: 8, opacity: .9}).addTo(base);
       L.polyline(r.pts, {color: '#e10600', weight: 5}).bindTooltip(esc(r.label) + ': closed road, cars racing', {sticky: true}).addTo(base);
-      arrows(r.pts, base);
+      arrowRoutes.push(r.pts);
       var chip = rhChipSvg(sl.code, sl.name, (geo.len / 1000).toFixed(2) + ' km', '#e10600');
       L.marker(r.pts[0], {interactive: false, keyboard: false, zIndexOffset: 900,
         icon: L.divIcon({className: '', iconSize: [chip.w, chip.h], iconAnchor: [chip.w / 2, chip.h + 54 + si * (chip.h + 4)], html: chip.svg})}).addTo(base);
@@ -214,6 +220,7 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
     draw(pts);
     pts.forEach(function (p) { var la = parseFloat(p.latitude), lo = parseFloat(p.longitude); if (la && lo) bounds.push([la, lo]); });
     if (bounds.length) map.fitBounds(L.latLngBounds(bounds), {padding: [30, 30]});
+    drawArrows();
     var lg = L.control({position: 'bottomleft'});
     lg.onAdd = function () {
       var el = L.DomUtil.create('div');
