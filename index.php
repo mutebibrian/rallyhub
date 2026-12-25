@@ -3715,7 +3715,7 @@ function switchSpTab(tab) {
         '<rect x="1" y="1" width="' + (w - 2) + '" height="' + (h - 2) + '" rx="5" fill="' + (c.dnf ? '#d7263d' : '#0f1720') + '" stroke="' + col + '" stroke-width="2"/>' +
         '<path d="M' + (w / 2 - 6) + ' ' + (h - 1) + ' L' + (w / 2) + ' ' + (h + 7) + ' L' + (w / 2 + 6) + ' ' + (h - 1) + ' Z" fill="' + col + '"/>' +
         '<text x="' + (w / 2) + '" y="17.5" font-family="Arial,sans-serif" font-weight="900" font-size="12" fill="#fff" text-anchor="middle">🏁 ' + txt + '</text></svg>';
-      return { url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg), scaledSize: new google.maps.Size(w, h + 8), anchor: new google.maps.Point(w / 2, h + 8 + 20) };
+      return { url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg), scaledSize: new google.maps.Size(w, h + 8), anchor: new google.maps.Point(w / 2, h + 8 + 34) };
     }
     // Distance along the route: average sprint speed, slowing near the end so the car keeps moving until the finish is recorded
     function distFor(c, len, now) {
@@ -3740,8 +3740,8 @@ function switchSpTab(tab) {
         var head = Math.atan2((b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), b[0] - a[0]) * 180 / Math.PI;
         if (!c.m) c.m = new google.maps.Marker({ map: map, zIndex: 40, title: '#' + c.car + ' ' + c.driver + ' · ' + c.code });
         c.m.setPosition({ lat: p[0], lng: p[1] });
-        var key = c.finished ? 'f' : Math.round(head / 10);
-        if (c._k !== key) { c._k = key; c.m.setIcon(icon(c, r.color, head)); }
+        var key = Math.round(head / 8);
+        if (c._k !== key) { c._k = key; c.m.setIcon(typeof rallyCarMapIcon === 'function' ? rallyCarMapIcon(c.car, (head + 360) % 360) : icon(c, r.color, head)); }   // same top-down rally car as the trackers
         if (c.finished && d >= g.len && !c.f) {
           c.f = new google.maps.Marker({ map: map, zIndex: 41, position: { lat: p[0], lng: p[1] }, icon: finIcon(c, r.color),
             title: '#' + c.car + ' ' + c.driver + ' finished ' + c.code + (c.dnf ? ' (DNF)' : ' in ' + fmtT(c.elapsed)) });
