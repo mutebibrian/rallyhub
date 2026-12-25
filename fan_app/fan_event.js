@@ -86,6 +86,19 @@
     '.bd-stage{background:var(--bd-card);border:1px solid var(--bd-line);border-radius:18px;padding:1.1rem;color:var(--bd-text);display:flex;gap:.9rem;align-items:center}' +
     '.bd-stage .bd-code{flex:0 0 58px;height:58px;border-radius:14px;display:grid;place-items:center;font:900 1.05rem Inter,sans-serif;color:#fff;background:#0f172a}' +
     '.bd-stage.lane-b .bd-code{background:#e10600}' +
+    '.bd-tick{background:var(--bd-card);border:1px solid var(--bd-line);border-radius:18px;padding:1rem 1.1rem;margin:1rem 0;color:var(--bd-text)}' +
+    '.bd-tick-h{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.5rem}.bd-tick-h b{font:800 .95rem Inter,sans-serif}.bd-tick-h b i{color:#e10600}' +
+    '.bd-tick-h span{display:flex;gap:.4rem;flex-wrap:wrap}' +
+    '.bd-tick-btn{border:1px solid var(--bd-line);background:transparent;color:var(--bd-text);border-radius:999px;padding:.35rem .75rem;font:700 .75rem Inter,sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;gap:.35rem;align-items:center}' +
+    '.bd-tick-btn.on{background:#e10600;border-color:#e10600;color:#fff}' +
+    '#bdTickList{list-style:none;margin:0;padding:0}#bdTickList li{display:flex;align-items:center;gap:.6rem;padding:.55rem 0;border-top:1px solid var(--bd-line)}' +
+    '#bdTickList .tm{font:700 .72rem ui-monospace,Menlo,monospace;color:var(--bd-mute);min-width:62px}#bdTickList .ic{font-size:1.1rem}' +
+    '#bdTickList b{display:block;font:700 .88rem Inter,sans-serif}#bdTickList small{color:var(--bd-mute);font-size:.78rem}#bdTickList li.finish b{color:#16a34a}#bdTickList li.dnf b{color:#d7263d}' +
+    '#bdToasts{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:2147482000;display:flex;flex-direction:column;gap:8px;width:min(92vw,420px);pointer-events:none}' +
+    '.bd-toast{pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:.7rem;background:#0f172a;color:#fff;border-radius:14px;padding:.75rem .95rem;box-shadow:0 10px 30px rgba(0,0,0,.35);border-left:5px solid #f59e0b;animation:bdIn .35s ease;transition:opacity .4s,transform .4s}' +
+    '.bd-toast.finish{border-left-color:#16a34a}.bd-toast.dnf{border-left-color:#d7263d}.bd-toast.out{opacity:0;transform:translateY(-10px)}' +
+    '.bd-toast .ic{font-size:1.4rem}.bd-toast b{display:block;font:800 .92rem Inter,sans-serif}.bd-toast small{color:#cbd5e1;font-size:.8rem}' +
+    '@keyframes bdIn{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}' +
     '.bd-loop{grid-column:1/-1;display:flex;align-items:center;gap:.6rem;margin:.4rem 0 -.3rem;font:900 .8rem Inter,sans-serif;letter-spacing:2px;color:var(--bd-mute)}' +
     '.bd-loop:after{content:"";flex:1;height:1px;background:var(--bd-line)}.bd-loop:first-child{margin-top:0}' +
     '.bd-stage h4{margin:0;font:800 1.1rem Inter,sans-serif}.bd-stage p{margin:.2rem 0 0;color:var(--bd-mute);font-size:.82rem}' +
@@ -272,6 +285,10 @@
         '<a class="bd-btn red" href="' + mapsDir + '" target="_blank" rel="noopener"><i class="fas fa-location-arrow"></i> Open in Google Maps</a></div></div>' +
 
       header('bd-results', 'fa-trophy', 'LIVE RESULTS') +
+      '<div id="bdTicker" class="bd-tick" hidden><div class="bd-tick-h"><b><i class="fas fa-bolt"></i> Latest on the stages</b>' +
+        '<span><button type="button" id="bdSound" class="bd-tick-btn" aria-pressed="false">\ud83d\udd14 Sound off</button>' +
+        '<a class="bd-tick-btn" href="' + EV.results + '&alerts=1"><i class="fas fa-mobile-screen"></i> Phone alerts</a></span></div>' +
+        '<ul id="bdTickList"></ul></div>' +
       '<div id="bdResBox"><div class="bd-soon"><i class="fas fa-stopwatch"></i><div><span class="bd-pill">Upcoming</span>' +
         '<b>Live results will appear here</b><p>Follow every stage time as it happens, from the first start at 11:00 on Saturday 26 December. Check back here to catch up on the action.</p></div></div></div>';
 
@@ -309,7 +326,8 @@
     ['bd-stages', 'bd-startlist', 'bdStartList'].forEach(function (id) { tag(document.getElementById(id), 'start'); });
     tag(wrapEl.querySelector('.bd-stages'), 'start'); tag(wrapEl.querySelector('.bd-note'), 'start');
     tag(document.getElementById('bd-directions'), 'map'); tag(wrapEl.querySelector('.bd-map'), 'map');
-    tag(document.getElementById('bd-results'), 'results'); tag(document.getElementById('bdResBox'), 'results');
+    tag(document.getElementById('bd-results'), 'results'); tag(document.getElementById('bdResBox'), 'results'); tag(document.getElementById('bdTicker'), 'results');
+    liveAlerts();
     var fk = document.getElementById('sec-fankit');                 // fan survival kit goes with the map
     for (var el = fk; el; el = el.nextElementSibling) { if (el.classList.contains('bd-past')) { tag(el, 'home'); break; } tag(el, 'map'); }
     tag(document.querySelector('footer'), 'home');
@@ -435,6 +453,59 @@
       if (statusBar.text.textContent !== label) statusBar.text.textContent = label;
       if (statusBar.clock) statusBar.clock.textContent = done || live ? '' : 'Sat 26 Dec 11:00';
     }
+  }
+
+  // ── Live alerts: a pop-up for every start and finish while the page is open, plus the "Latest on the stages" list ──
+  function liveAlerts() {
+    var feedUrl = base.replace(/fan_app\/$/, '') + 'api/fan_live_feed.php?event_id=' + EV.eventId;
+    var seen = {}, first = true, box = document.getElementById('bdTicker'), list = document.getElementById('bdTickList');
+    var snd = document.getElementById('bdSound'), soundOn = false;
+    try { soundOn = localStorage.getItem('rhFanSound') === '1'; } catch (e) {}
+    function paintSound() { if (snd) { snd.textContent = soundOn ? '\ud83d\udd14 Sound on' : '\ud83d\udd15 Sound off'; snd.setAttribute('aria-pressed', soundOn ? 'true' : 'false'); snd.className = 'bd-tick-btn' + (soundOn ? ' on' : ''); } }
+    paintSound();
+    if (snd) snd.addEventListener('click', function () { soundOn = !soundOn; try { localStorage.setItem('rhFanSound', soundOn ? '1' : '0'); } catch (e) {} paintSound(); if (soundOn) beep('start'); });
+    var actx = null;
+    function beep(kind) {
+      try {
+        actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+        var tones = kind === 'start' ? [660, 660, 990] : [990, 1320];          // start signal: two short, one long
+        tones.forEach(function (f, i) { var o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; o.connect(g); g.connect(actx.destination);
+          var t0 = actx.currentTime + i * 0.28, len = (kind === 'start' && i === 2) ? 0.45 : 0.16;
+          g.gain.setValueAtTime(0.18, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + len); o.start(t0); o.stop(t0 + len); });
+      } catch (e) {}
+    }
+    function fmt(t) { var m = Math.floor(t / 60), r = t - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(2); }
+    function text(it) {
+      var who = '#' + it.car + (it.driver ? ' ' + it.driver : ''), st = it.code + ' ' + it.stage;
+      return it.kind === 'start' ? {i: '\ud83d\udea6', h: who + ' is away', b: 'Started ' + st}
+           : it.kind === 'dnf' ? {i: '\u26a0\ufe0f', h: who + ' did not finish', b: st}
+           : {i: '\ud83c\udfc1', h: who + ' finished', b: st + (it.time != null ? ' \u2014 ' + fmt(it.time) : '')};
+    }
+    var stack = null;
+    function toast(it) {
+      if (!stack) { stack = document.createElement('div'); stack.id = 'bdToasts'; document.body.appendChild(stack); }
+      var t = text(it), el = document.createElement('div'); el.className = 'bd-toast ' + it.kind;
+      el.innerHTML = '<span class="ic">' + t.i + '</span><div><b>' + esc(t.h) + '</b><small>' + esc(t.b) + '</small></div>';
+      el.addEventListener('click', function () { location.hash = 'results'; el.remove(); });
+      stack.insertBefore(el, stack.firstChild);
+      while (stack.children.length > 3) stack.lastChild.remove();
+      setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 400); }, 7000);
+      if (soundOn) beep(it.kind === 'start' ? 'start' : 'finish');
+      try { if (navigator.vibrate) navigator.vibrate(it.kind === 'start' ? [80, 60, 80] : 150); } catch (e) {}
+    }
+    function poll() {
+      fetch(feedUrl, {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
+        var items = (d && d.items) || [];
+        if (box) box.hidden = !items.length;
+        if (list) list.innerHTML = items.slice(0, 10).map(function (it) { var t = text(it);
+          return '<li class="' + it.kind + '"><span class="tm">' + esc(String(it.at).substr(11, 8)) + '</span><span class="ic">' + t.i + '</span><div><b>' + esc(t.h) + '</b><small>' + esc(t.b) + '</small></div></li>'; }).join('');
+        var fresh = items.filter(function (it) { return !seen[it.id]; });
+        items.forEach(function (it) { seen[it.id] = 1; });
+        if (!first && !document.hidden) fresh.slice(0, 3).reverse().forEach(toast);   // nothing pops up for what happened before the page was opened
+        first = false;
+      }).catch(function () {}).finally(function () { setTimeout(poll, document.hidden ? 20000 : 5000); });
+    }
+    poll();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();

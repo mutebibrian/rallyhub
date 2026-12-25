@@ -372,6 +372,7 @@ if (isset($_GET['api'])) {
         require_once __DIR__ . '/results_push_lib.php';
         rh_reply_then(['ok'=>true,'car'=>$car,'car_2'=>$car2,'start_time'=>$now], function () use ($sid, $car, $car2) {
             try { rp_milestones(db(), (int)$sid, 'start', array_values(array_filter([$car, $car2], 'strlen'))); } catch (Throwable $e) { error_log('race updates: ' . $e->getMessage()); }
+            try { rp_car_started(db(), (int)$sid, array_values(array_filter([$car, $car2], 'strlen'))); } catch (Throwable $e) { error_log('start alerts: ' . $e->getMessage()); }
         });
     }
 

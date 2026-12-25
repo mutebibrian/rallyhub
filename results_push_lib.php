@@ -238,6 +238,24 @@ function rp_milestones(PDO $pdo, int $rhlSectionId, string $kind, array $startCa
 }
 
 /** After a marshal-app finish time (rhl_sections id): alert every phone following this car (or all cars). */
+/** "#4 is away on SS1 Lane A": to phones following that car (or all cars), when the start marshal starts it. */
+function rp_car_started(PDO $pdo, int $rhlSectionId, array $cars): int {
+    rp_schema($pdo);
+    $q = $pdo->prepare("SELECT rs.id AS sid, rs.event_id, rs.section_code, rs.section_name FROM rhl_sections s JOIN rally_sections rs ON rs.id = s.rally_section_id WHERE s.id = ?");
+    $q->execute([$rhlSectionId]);
+    $sec = $q->fetch(PDO::FETCH_ASSOC);
+    if (!$sec) return 0;
+    $eventId = (int)$sec['event_id']; $stage = trim($sec['section_code'] . ' ' . $sec['section_name']);
+    $entry = rh_entry_list($pdo); $sent = 0;
+    foreach ($cars as $car) {
+        $car = trim((string)$car); if ($car === '') continue;
+        $name = trim((string)($entry[$car]['driver_name'] ?? ''));
+        $sent += rp_send($pdo, $eventId, ['title' => "\u{1F6A6} #$car is away on $stage", 'body' => ($name !== '' ? "$name has started. " : '') . 'You will get the stage time when the car finishes.',
+            'url' => "results_public.php?event_id=$eventId&view=stage&section_id=" . (int)$sec['sid'], 'tag' => "rh-go-$eventId-{$sec['sid']}-$car"], 'cars', $car);
+    }
+    return $sent;
+}
+
 function rp_after_stage(PDO $pdo, int $rhlSectionId, string $car): int {
     rp_schema($pdo);
     $q = $pdo->prepare("SELECT s.rally_section_id, rs.event_id, rs.section_code, rs.section_name FROM rhl_sections s JOIN rally_sections rs ON rs.id = s.rally_section_id WHERE s.id = ?");
