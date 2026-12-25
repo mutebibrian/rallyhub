@@ -168,12 +168,7 @@ $data = ['routes' => array_map(fn($r) => ['label' => implode('/', $r['codes']) .
       var chip = rhChipSvg(sl.code, sl.name, (geo.len / 1000).toFixed(2) + ' km', '#e10600');
       L.marker(r.pts[0], {interactive: false, keyboard: false, zIndexOffset: 900,
         icon: L.divIcon({className: '', iconSize: [chip.w, chip.h], iconAnchor: [chip.w / 2, chip.h + 54 + si * (chip.h + 4)], html: chip.svg})}).addTo(base);
-      for (var dkm = 500; dkm < geo.len - 150; dkm += 500) {
-        var kb = rhKmSvg((dkm / 1000).toFixed(1) + ' km', '#e10600'), kp = geo.at(dkm);
-        if (geo.nearEnds(kp, 12, allEnds)) continue;
-        L.marker(kp, {interactive: false, keyboard: false, zIndexOffset: 500,
-          icon: L.divIcon({className: '', iconSize: [kb.w, kb.h], iconAnchor: [kb.w / 2, kb.h / 2], html: kb.svg})}).addTo(base);
-      }
+      // (no 0.5 km distance boards on the fan map: they cluttered it)
       bounds = bounds.concat(r.pts);
     });
     // The page's points (viewing points, service, START / FF) drawn with their own symbols
