@@ -3718,11 +3718,11 @@ function switchSpTab(tab) {
         '<text x="' + (w / 2) + '" y="17.5" font-family="Arial,sans-serif" font-weight="900" font-size="12" fill="#fff" text-anchor="middle">🏁 ' + txt + '</text></svg>';
       return { url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg), scaledSize: new google.maps.Size(w, h + 8), anchor: new google.maps.Point(w / 2, h + 8 + 34) };
     }
-    // Distance along the route: average sprint speed, slowing near the end so the car keeps moving until the finish is recorded
+    // Distance along the route: the car drives the whole mapped route at average sprint pace and ends at the
+    // flying finish (FF), where it waits until the finish marshal records its time
     function distFor(c, len, now) {
-      var t = Math.max(0, (now - c.start_ms) / 1000), exp = len / (AVG_KMH / 3.6), f = t / exp;
-      if (f > 0.85) f = 0.85 + 0.14 * (1 - Math.exp(-(t - 0.85 * exp) / exp));   // creeps on, never reaches the line by itself
-      return Math.min(f, 0.99) * len;
+      var t = Math.max(0, (now - c.start_ms) / 1000), exp = len / (AVG_KMH / 3.6);
+      return Math.min(1, t / exp) * len;
     }
     function frame() {
       if (typeof map === 'undefined' || !map) return;
