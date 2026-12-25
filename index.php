@@ -597,7 +597,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'ops_stages') {
     exit;
 }
 
-// Cars the marshals have started on a stage (and finishes of the last few minutes), for the moving cars on the map
+// Cars the marshals have started on a stage, and finished cars until the next car is started on that stage, for the moving cars on the map
 if (isset($_GET['ajax']) && $_GET['ajax'] === 'stage_cars') {
     header('Content-Type: application/json');
     header('Cache-Control: no-cache');
@@ -614,10 +614,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'stage_cars') {
             JOIN rally_sections rs ON rs.id = rhs.rally_section_id
             LEFT JOIN rhl_ff_times f ON f.section_id = st.section_id AND f.car_number = st.car_number
             WHERE rs.event_id = ? AND st.start_time > ?
-              AND (f.id IS NULL OR COALESCE(f.ff_time, f.created_at) > ?)
+              AND (f.id IS NULL OR NOT EXISTS (       -- a finished car stays at the finish with its time until the next car is started on that stage
+                    SELECT 1 FROM rhl_start_times nx WHERE nx.section_id = st.section_id AND nx.start_time > COALESCE(f.ff_time, f.created_at)))
             ORDER BY st.start_time");
         $now = new DateTime('now', $tz);   // start/finish times are stored in Kampala time
-        $q->execute([$eid, (clone $now)->modify('-2 hours')->format('Y-m-d H:i:s'), (clone $now)->modify('-5 minutes')->format('Y-m-d H:i:s')]);
+        $q->execute([$eid, (clone $now)->modify('-2 hours')->format('Y-m-d H:i:s')]);
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $fin = $r['ff_time'] !== null || $r['is_dnf'] !== null;
             $out['cars'][] = [
