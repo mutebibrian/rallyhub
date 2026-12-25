@@ -21,8 +21,10 @@
     organiser: 'Federation of Motorsport Clubs of Uganda',
     about: 'The traditional season-ending event on the motorsport calendar. As the final sprint of the year it brings drivers and co-drivers together for one last competitive outing, and fans together to celebrate another season of competition, skill and sportsmanship.',
     stages: [
-      {code: 'SS1', name: 'Lane A'},
-      {code: 'SS2', name: 'Lane B'}
+      {code: 'SS1', name: 'Lane A', loop: 1},
+      {code: 'SS2', name: 'Lane B', loop: 1},
+      {code: 'SS3', name: 'Lane A', loop: 2},
+      {code: 'SS4', name: 'Lane B', loop: 2}
     ],
     results: 'https://tracking.rally-hub.app/results_public.php?event_id=15',
     eventId: 15,
@@ -83,7 +85,9 @@
     '.bd-stages{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem}' +
     '.bd-stage{background:var(--bd-card);border:1px solid var(--bd-line);border-radius:18px;padding:1.1rem;color:var(--bd-text);display:flex;gap:.9rem;align-items:center}' +
     '.bd-stage .bd-code{flex:0 0 58px;height:58px;border-radius:14px;display:grid;place-items:center;font:900 1.05rem Inter,sans-serif;color:#fff;background:#0f172a}' +
-    '.bd-stage:nth-child(2) .bd-code{background:#e10600}' +
+    '.bd-stage.lane-b .bd-code{background:#e10600}' +
+    '.bd-loop{grid-column:1/-1;display:flex;align-items:center;gap:.6rem;margin:.4rem 0 -.3rem;font:900 .8rem Inter,sans-serif;letter-spacing:2px;color:var(--bd-mute)}' +
+    '.bd-loop:after{content:"";flex:1;height:1px;background:var(--bd-line)}.bd-loop:first-child{margin-top:0}' +
     '.bd-stage h4{margin:0;font:800 1.1rem Inter,sans-serif}.bd-stage p{margin:.2rem 0 0;color:var(--bd-mute);font-size:.82rem}' +
     '.bd-stage .bd-st{margin-left:auto;font:800 .62rem Inter,sans-serif;letter-spacing:1.5px;padding:.35rem .6rem;border-radius:999px;background:#fff5db;color:#b45309;white-space:nowrap}' +
     '.bd-stage .bd-st.live{background:#e10600;color:#fff}.bd-stage .bd-st.done{background:#dcfce7;color:#166534}' +
@@ -221,9 +225,11 @@
       if (sel && sel.value === EV.key) { e.stopImmediatePropagation(); location.href = location.pathname; }
     }, true);
 
+    var lastLoop = null;
     var stagesHtml = EV.stages.map(function (s) {
-      return '<div class="bd-stage"><div class="bd-code">' + esc(s.code) + '</div><div><h4>' + esc(s.name) + '</h4>' +
-        '<p><i class="fas fa-clock"></i> Start 11:00 &nbsp;·&nbsp; two cars per start</p></div><span class="bd-st" data-bd-st>UPCOMING</span></div>';
+      var head = s.loop !== lastLoop ? '<div class="bd-loop">LOOP ' + s.loop + '</div>' : ''; lastLoop = s.loop;
+      return head + '<div class="bd-stage' + (/B$/i.test(s.name) ? ' lane-b' : '') + '"><div class="bd-code">' + esc(s.code) + '</div><div><h4>' + esc(s.name) + '</h4>' +
+        '<p><i class="fas fa-clock"></i> ' + (s.loop === 1 ? 'Start 11:00' : 'After Loop 1') + ' &nbsp;·&nbsp; two cars per start</p></div><span class="bd-st" data-bd-st>UPCOMING</span></div>';
     }).join('');
 
     var wrap = document.createElement('div'); wrap.className = 'bd-wrap'; wrap.id = 'bdEvent';
@@ -237,7 +243,7 @@
           '<ul class="bd-facts">' +
             '<li><i class="far fa-calendar-alt"></i><div><b>' + esc(EV.dateText) + '</b><small>First start 11:00 · one-day sprint</small></div></li>' +
             '<li><i class="fas fa-location-dot"></i><div><b>' + esc(EV.venue) + '</b><small>Venue and spectator area</small></div></li>' +
-            '<li><i class="fas fa-trophy"></i><div><b>' + esc(EV.round) + '</b><small>2 stages: Lane A and Lane B</small></div></li>' +
+            '<li><i class="fas fa-trophy"></i><div><b>' + esc(EV.round) + '</b><small>4 stages: Lane A and Lane B, run twice (Loop 1 and Loop 2)</small></div></li>' +
           '</ul>' +
           '<div class="bd-org"><img src="' + base + 'fmu-logo.png" alt="FMU logo"><div><small>Organised under the</small><b>' + esc(EV.organiser) + '</b></div></div>' +
           '<div class="bd-btns"><a class="bd-btn red" href="' + mapsDir + '" target="_blank" rel="noopener"><i class="fas fa-diamond-turn-right"></i> Get directions</a>' +
@@ -255,7 +261,7 @@
 
       header('bd-stages', 'fa-flag-checkered', 'STAGES') +
       '<div class="bd-stages">' + stagesHtml + '</div>' +
-      '<p class="bd-note">Sprint format: two cars start simultaneously, one on each lane.</p>' +
+      '<p class="bd-note">Sprint format: two cars start simultaneously, one on each lane. Each crew drives Lane A and Lane B in Loop 1, then both lanes again in Loop 2.</p>' +
 
       header('bd-startlist', 'fa-list-ol', 'START LIST', 'Upcoming') +
       '<div id="bdStartList"><div class="bd-empty"><i class="fas fa-list-ol"></i>Loading the start list&hellip;</div></div>' +
