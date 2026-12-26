@@ -5,6 +5,7 @@
  *  - Wollule Ismael is Lule Ismail; he drives a VW Proto.
  *  - Kateete Ahmed and Kateete Shadia: Subaru Impreza. Kevin Lubambula: Subaru Impreza GC8.
  *    Isaac Mutyaba: Mitsubishi Evo 6.
+ *  - Car No. 4: driver Ponsiano Lwakataka, co-driver S Mugisha.
  *  Safe to run again: it only sets these names and cars.
  *
  *   php tools/entry_fixes_26dec_b.php            preview, nothing changed
@@ -26,6 +27,8 @@ $FIXES = [
     [['Kateete Shadia'],                  ['car_make' => 'Subaru', 'car_model' => 'Impreza']],
     [['Kevin Lubambula'],                 ['car_make' => 'Subaru', 'car_model' => 'Impreza GC8']],
     [['Isaac Mutyaba'],                   ['car_make' => 'Mitsubishi', 'car_model' => 'Evo 6']],
+    // Car No. 4: Ponsiano Lwakataka is the driver, S Mugisha the co-driver (undoes the earlier swap)
+    [['S Mugisha', 'Ponsiano Lwakataka'], ['driver_name' => 'Ponsiano Lwakataka', 'co_driver_name' => 'S Mugisha', 'team_name' => null]],
 ];
 echo $APPLY ? "=== APPLYING ===\n" : "=== PREVIEW: nothing is changed. Add --apply ===\n";
 $missing = 0;

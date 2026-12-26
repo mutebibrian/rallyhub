@@ -5,7 +5,7 @@
  *  2. Duncan Mubiru Kikankane becomes car No. 3, co-driver Hamza Lwanga. Peter Kalule (No. 3 now)
  *     is not racing: taken off the start list. Test times of car numbers 3 and Duncan's old number
  *     on this event are deleted.
- *  3. Car No. 4: driver S Mugisha (co-driver Paul Musaazi); Ponsiano Lwakataka is the team / entrant.
+ *  3. Car No. 4: driver Ponsiano Lwakataka, co-driver S Mugisha.
  *
  *   php tools/entry_fixes_26dec.php --event=15            preview, nothing changed
  *   php tools/entry_fixes_26dec.php --event=15 --apply    back up, then change
@@ -38,7 +38,7 @@ if ($duncan) {
     echo "2. #{$duncan['car_number']} {$duncan['driver_name']} / " . ($duncan['co_driver_name'] ?: '-') . "  ->  No. 3, co-driver Hamza Lwanga\n";
     foreach ($three as $r) echo "   #{$r['car_number']} {$r['driver_name']}: taken off the start list (not racing)\n";
 } else $problems[] = 'Duncan Mubiru is not on the entry list';
-if ($car4) echo "3. #{$car4['car_number']} driver {$car4['driver_name']}  ->  driver S Mugisha, co-driver " . ($car4['co_driver_name'] ?: '-') . ", team Ponsiano Lwakataka\n";
+if ($car4) echo "3. #{$car4['car_number']} {$car4['driver_name']} / " . ($car4['co_driver_name'] ?: '-') . "  ->  driver Ponsiano Lwakataka, co-driver S Mugisha\n";
 else $problems[] = 'Ponsiano Lwakataka (car No. 4) is not on the entry list';
 
 // test times of the car numbers that change hands
@@ -63,7 +63,7 @@ try {
     $pdo->prepare("UPDATE cars SET car_make='Ford', car_model='Fiesta Proto', class_category=NULL WHERE id=?")->execute([$moses['id']]);
     foreach ($three as $r) $pdo->prepare("UPDATE cars SET status='inactive', car_number=CONCAT('old', id) WHERE id=?")->execute([$r['id']]);
     $pdo->prepare("UPDATE cars SET car_number='3', co_driver_name='Hamza Lwanga' WHERE id=?")->execute([$duncan['id']]);
-    $pdo->prepare("UPDATE cars SET driver_name='S Mugisha', team_name='Ponsiano Lwakataka' WHERE id=?")->execute([$car4['id']]);
+    $pdo->prepare("UPDATE cars SET driver_name='Ponsiano Lwakataka', co_driver_name='S Mugisha', team_name=NULL WHERE id=?")->execute([$car4['id']]);
     $gone = 0;
     if ($rhl) foreach (['rhl_start_times', 'rhl_ff_times'] as $t) { $q = $pdo->prepare("DELETE FROM $t WHERE section_id IN ($inS) AND car_number IN ($inC)"); $q->execute($nums); $gone += $q->rowCount(); }
     $pdo->commit();
