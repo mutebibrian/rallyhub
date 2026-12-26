@@ -15,6 +15,14 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/../rh_db.php';
 date_default_timezone_set('Africa/Kampala');
 $pdo = rh_new_pdo([PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+
+/** marshal_id for rows typed in by the office: an admin marshal account (the marshals' recent-times board needs a real one) */
+function rh_office_marshal_id(PDO $pdo): int {
+    static $id = null; if ($id !== null) return $id;
+    try { $id = (int)($pdo->query("SELECT id FROM rhl_marshal_users ORDER BY (role = 'admin') DESC, (checkpoint_type = 'admin') DESC, id LIMIT 1")->fetchColumn() ?: 0); }
+    catch (Throwable $e) { $id = 0; }
+    return $id;
+}
 $o = getopt('', ['event:', 'stage:', 'car:', 'start:', 'finish:', 'first:', 'apply']);
 $eid = (int)($o['event'] ?? 0); $code = strtoupper(trim((string)($o['stage'] ?? '')));
 if (!$eid || $code === '') { fwrite(STDERR, "Give --event=15 --stage=SS1A, then --first=N or --car=N\n"); exit(1); }
@@ -80,10 +88,10 @@ if (@file_put_contents($file, json_encode(['section_id' => $sid, 'car' => $car, 
 $pdo->beginTransaction();
 try {
     if ($st) $pdo->prepare("UPDATE rhl_start_times SET start_time = ? WHERE id = ?")->execute([$newStart, $st['id']]);
-    else     $pdo->prepare("INSERT INTO rhl_start_times (section_id, car_number, start_time) VALUES (?,?,?)")->execute([$sid, $car, $newStart]);
+    else     $pdo->prepare("INSERT INTO rhl_start_times (section_id, car_number, marshal_id, start_time) VALUES (?,?,?,?)")->execute([$sid, $car, rh_office_marshal_id($pdo), $newStart]);
     if ($newFinish) {
         if ($ff) $pdo->prepare("UPDATE rhl_ff_times SET ff_time = ?, elapsed_seconds = ?, is_dnf = 0 WHERE id = ?")->execute([$newFinish, $elapsed, $ff['id']]);
-        else     $pdo->prepare("INSERT INTO rhl_ff_times (section_id, car_number, ff_time, elapsed_seconds, is_dnf, is_jump_start) VALUES (?,?,?,?,0,0)")->execute([$sid, $car, $newFinish, $elapsed]);
+        else     $pdo->prepare("INSERT INTO rhl_ff_times (section_id, car_number, marshal_id, ff_time, elapsed_seconds, is_dnf, is_jump_start) VALUES (?,?,?,?,?,0,0)")->execute([$sid, $car, rh_office_marshal_id($pdo), $newFinish, $elapsed]);
     }
     $pdo->commit();
 } catch (Throwable $ex) { $pdo->rollBack(); fwrite(STDERR, "Error, nothing changed: " . $ex->getMessage() . "\n"); exit(1); }

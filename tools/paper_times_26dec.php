@@ -22,6 +22,14 @@ $GAP = (float)($o['gap'] ?? 1.0);
 if (!$eid) { fwrite(STDERR, "Give the event: --event=15\n"); exit(1); }
 $DAY = '2026-12-26';
 
+/** marshal_id for rows typed in by the office: an admin marshal account (the marshals' recent-times board needs a real one) */
+function rh_office_marshal_id(PDO $pdo): int {
+    static $id = null; if ($id !== null) return $id;
+    try { $id = (int)($pdo->query("SELECT id FROM rhl_marshal_users ORDER BY (role = 'admin') DESC, (checkpoint_type = 'admin') DESC, id LIMIT 1")->fetchColumn() ?: 0); }
+    catch (Throwable $e) { $id = 0; }
+    return $id;
+}
+
 // car => [start HH:MM, finish HH:MM:SS.mmm or 'DNF']
 $PAPER = [
   'SS1A' => [   // paper Lane B
@@ -103,18 +111,20 @@ if (!$APPLY) { echo "Nothing changed. Run again with --apply.\n"; exit; }
 
 $file = '/root/rallyhub_paper_times_backup_' . date('Ymd_His') . '.json';
 if (@file_put_contents($file, json_encode($backup, JSON_PRETTY_PRINT)) === false) { fwrite(STDERR, "Could not write backup; nothing changed.\n"); exit(1); }
+$MID = rh_office_marshal_id($pdo);
 $pdo->beginTransaction();
 try {
     foreach ($plan as $p) {
+        $finAt = $p['newFin'] ?? $p['newStart'];   // DNF: the finish column cannot be empty, results ignore it for a DNF
         // one start and one finish row per car: drop duplicates typed as 05 / 5, keep the latest and set it
         foreach (array_slice($p['stRows'], 1) as $r) $pdo->prepare("DELETE FROM rhl_start_times WHERE id = ?")->execute([$r['id']]);
         foreach (array_slice($p['ffRows'], 1) as $r) $pdo->prepare("DELETE FROM rhl_ff_times WHERE id = ?")->execute([$r['id']]);
         if ($p['s0']) $pdo->prepare("UPDATE rhl_start_times SET start_time = ?, car_number = ? WHERE id = ?")->execute([$p['newStart'], $p['num'], $p['s0']['id']]);
-        else          $pdo->prepare("INSERT INTO rhl_start_times (section_id, car_number, start_time) VALUES (?,?,?)")->execute([$p['sid'], $p['num'], $p['newStart']]);
+        else          $pdo->prepare("INSERT INTO rhl_start_times (section_id, car_number, marshal_id, start_time) VALUES (?,?,?,?)")->execute([$p['sid'], $p['num'], $MID, $p['newStart']]);
         if ($p['f0']) $pdo->prepare("UPDATE rhl_ff_times SET ff_time = ?, elapsed_seconds = ?, is_dnf = ?, car_number = ? WHERE id = ?")
-                          ->execute([$p['newFin'], $p['papEl'], $p['dnf'] ? 1 : 0, $p['num'], $p['f0']['id']]);
-        else          $pdo->prepare("INSERT INTO rhl_ff_times (section_id, car_number, ff_time, elapsed_seconds, is_dnf, is_jump_start) VALUES (?,?,?,?,?,0)")
-                          ->execute([$p['sid'], $p['num'], $p['newFin'], $p['papEl'], $p['dnf'] ? 1 : 0]);
+                          ->execute([$finAt, $p['papEl'], $p['dnf'] ? 1 : 0, $p['num'], $p['f0']['id']]);
+        else          $pdo->prepare("INSERT INTO rhl_ff_times (section_id, car_number, marshal_id, ff_time, elapsed_seconds, is_dnf, is_jump_start) VALUES (?,?,?,?,?,?,0)")
+                          ->execute([$p['sid'], $p['num'], $MID, $finAt, $p['papEl'], $p['dnf'] ? 1 : 0]);
         $pdo->prepare("INSERT INTO rhl_time_edits (section_id, car_number, old_start, old_finish, old_elapsed, old_dnf, new_start, new_finish, new_elapsed, new_dnf, edited_by)
                        VALUES (?,?,?,?,?,?,?,?,?,?,?)")
             ->execute([$p['sid'], $p['num'], $p['s0']['start_time'] ?? null, $p['f0']['ff_time'] ?? null, $p['f0']['elapsed_seconds'] ?? null,

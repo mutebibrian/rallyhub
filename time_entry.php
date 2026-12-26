@@ -14,6 +14,14 @@ date_default_timezone_set('Africa/Kampala');
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(16));
 $CSRF = $_SESSION['csrf'];
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
+
+/** marshal_id for rows typed in by the office: an admin marshal account (the marshals' recent-times board needs a real one) */
+function rh_office_marshal_id(PDO $pdo): int {
+    static $id = null; if ($id !== null) return $id;
+    try { $id = (int)($pdo->query("SELECT id FROM rhl_marshal_users ORDER BY (role = 'admin') DESC, (checkpoint_type = 'admin') DESC, id LIMIT 1")->fetchColumn() ?: 0); }
+    catch (Throwable $e) { $id = 0; }
+    return $id;
+}
 $WHO = (string)($_SESSION['name'] ?? $_SESSION['username'] ?? $_SESSION['role'] ?? 'admin');
 
 $pdo->exec("CREATE TABLE IF NOT EXISTS rhl_time_edits (
@@ -65,15 +73,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($elapsed > 3 * 3600) $out(false, 'Time taken is over 3 hours: check the times.');
     }
     if ($dnf) $elapsed = null;
+    if ($dnf && !$newStart) $out(false, 'Give the start time too (a DNF needs the start).');
+    $finAt = $newFin ?? $newStart;   // DNF without a finish: the finish column cannot be empty, results ignore it for a DNF
+    $MID = rh_office_marshal_id($pdo);
     $pdo->beginTransaction();
     try {
         if ($newStart) {
             if ($st) $pdo->prepare("UPDATE rhl_start_times SET start_time = ? WHERE id = ?")->execute([$newStart, $st['id']]);
-            else     $pdo->prepare("INSERT INTO rhl_start_times (section_id, car_number, start_time) VALUES (?,?,?)")->execute([$sid, $car, $newStart]);
+            else     $pdo->prepare("INSERT INTO rhl_start_times (section_id, car_number, marshal_id, start_time) VALUES (?,?,?,?)")->execute([$sid, $car, $MID, $newStart]);
         } elseif ($st) $pdo->prepare("DELETE FROM rhl_start_times WHERE id = ?")->execute([$st['id']]);
         if ($newFin || $dnf) {
-            if ($ff) $pdo->prepare("UPDATE rhl_ff_times SET ff_time = ?, elapsed_seconds = ?, is_dnf = ? WHERE id = ?")->execute([$newFin, $elapsed, $dnf ? 1 : 0, $ff['id']]);
-            else     $pdo->prepare("INSERT INTO rhl_ff_times (section_id, car_number, ff_time, elapsed_seconds, is_dnf, is_jump_start) VALUES (?,?,?,?,?,0)")->execute([$sid, $car, $newFin, $elapsed, $dnf ? 1 : 0]);
+            if ($ff) $pdo->prepare("UPDATE rhl_ff_times SET ff_time = ?, elapsed_seconds = ?, is_dnf = ? WHERE id = ?")->execute([$finAt, $elapsed, $dnf ? 1 : 0, $ff['id']]);
+            else     $pdo->prepare("INSERT INTO rhl_ff_times (section_id, car_number, marshal_id, ff_time, elapsed_seconds, is_dnf, is_jump_start) VALUES (?,?,?,?,?,?,0)")->execute([$sid, $car, $MID, $finAt, $elapsed, $dnf ? 1 : 0]);
         } elseif ($ff) $pdo->prepare("DELETE FROM rhl_ff_times WHERE id = ?")->execute([$ff['id']]);
         $pdo->prepare("INSERT INTO rhl_time_edits (section_id, car_number, old_start, old_finish, old_elapsed, old_dnf, new_start, new_finish, new_elapsed, new_dnf, edited_by)
                        VALUES (?,?,?,?,?,?,?,?,?,?,?)")
@@ -167,7 +178,7 @@ Tick <b>DNF</b> if the car did not finish. <b>Clear</b> removes the car's times 
   <td class="drv"><?= h($r['driver']) ?><?php if ($r['co']): ?><small><?= h($r['co']) ?></small><?php endif; ?>
     <?php if (!empty($over[$r['car']])): ?><span class="warn">⚠ A GPS or older manual time exists for this car on this stage and is shown in results instead.</span><?php endif; ?></td>
   <td data-l="Start"><input class="t st" inputmode="decimal" placeholder="HH:MM:SS.mmm" value="<?= h($clk($r['start'])) ?>"></td>
-  <td data-l="Finish"><input class="t ff" inputmode="decimal" placeholder="HH:MM:SS.mmm" value="<?= h($clk($r['finish'])) ?>"></td>
+  <td data-l="Finish"><input class="t ff" inputmode="decimal" placeholder="HH:MM:SS.mmm" value="<?= $r['dnf'] ? '' : h($clk($r['finish'])) ?>"></td>
   <td data-l="DNF"><input type="checkbox" class="dnf" <?= $r['dnf'] ? 'checked' : '' ?>></td>
   <td class="el" data-l="Taken"><?= $r['dnf'] ? 'DNF' : h($fmtEl($r['el'])) ?></td>
   <td><button class="save" type="button">Save</button><button class="clr" type="button">Clear</button><span class="msg"></span></td>
