@@ -1935,6 +1935,7 @@ body.ops-light .page-wrap .dataTables_wrapper input,body.ops-light .page-wrap .d
             <a href="sections.php"><i class="fas fa-route"></i>Stages</a>
             <a href="events.php"><i class="fas fa-calendar"></i>Events</a>
             <a href="results_entry.php"><i class="fas fa-pen-to-square"></i>Results Entry</a>
+            <a href="time_entry.php"><i class="fas fa-clock"></i>Stage Times</a>
             <a href="results.php"><i class="fas fa-chart-line"></i>Results</a>
             <a href="time_controls.php"><i class="fas fa-clock"></i>Time Controls</a>
             <a href="compensation.php"><i class="fas fa-clock-rotate-left"></i>Compensation</a>

@@ -35,6 +35,7 @@ $groups = [
     ],
     'Timing & Results' => [
         ['results_entry.php', 'Results Entry',   'Enter stage times',                  'fa-stopwatch'],
+        ['time_entry.php',    'Stage Times',     'Type start & finish times (live)',   'fa-clock'],
         ['results.php',       'Results',         'Stage and overall results',          'fa-list-ol'],
         ['admin_results.php', 'Results Admin',   'Penalties and results export',       'fa-scale-balanced'],
         ['admin_results.php?' . ($activeEv ? 'event_id=' . $activeEv . '&' : '') . 'view=print&psheet=sprint', 'Sprint Results Sheet', 'Loop 1 / Loop 2 classification (sprints), print or PDF', 'fa-flag-checkered'],
