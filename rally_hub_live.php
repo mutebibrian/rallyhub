@@ -404,26 +404,32 @@ if (isset($_GET['api'])) {
     if ($act==='get_all_cars') {
         auth('marshal','admin');
         $sid = (int)($_GET['section_id']??0);
-        // Return all active driver pins; if section given, also mark who has already started
+        // Return all active driver pins; if section given, also mark who has already started and who has
+        // finished (ff_id / elapsed_seconds / is_dnf): a car finished on ANOTHER phone or the dashboard
+        // must leave "In transit" on every marshal phone, not only on the phone that finished it.
         // The official entry list (cars, active) in start order; the driver-PIN list only when there is no entry list
         $rows = [];
         try {
             $q = db()->prepare("
-                SELECT c.car_number, c.driver_name, c.co_driver_name, c.class_category AS car_class, st.start_time
+                SELECT c.car_number, c.driver_name, c.co_driver_name, c.class_category AS car_class, st.start_time,
+                       ff.id AS ff_id, ff.elapsed_seconds, ff.is_dnf
                 FROM cars c
                 LEFT JOIN rhl_start_times st ON st.car_number=c.car_number AND st.section_id=?
+                LEFT JOIN rhl_ff_times ff ON ff.id = (SELECT MAX(f2.id) FROM rhl_ff_times f2 WHERE f2.car_number=c.car_number AND f2.section_id=?)
                 WHERE c.status='active'
                 ORDER BY COALESCE(NULLIF(c.seeding_number,0),9999), c.car_number+0, c.car_number");
-            $q->execute([$sid ?: 0]); $rows = $q->fetchAll();
+            $q->execute([$sid ?: 0, $sid ?: 0]); $rows = $q->fetchAll();
         } catch (Throwable $e) {}
         if (!$rows) {
             $q = db()->prepare("
-                SELECT dp.car_number, dp.driver_name, dp.co_driver_name, dp.car_class, st.start_time
+                SELECT dp.car_number, dp.driver_name, dp.co_driver_name, dp.car_class, st.start_time,
+                       ff.id AS ff_id, ff.elapsed_seconds, ff.is_dnf
                 FROM rhl_driver_pins dp
                 LEFT JOIN rhl_start_times st ON st.car_number=dp.car_number AND st.section_id=?
+                LEFT JOIN rhl_ff_times ff ON ff.id = (SELECT MAX(f2.id) FROM rhl_ff_times f2 WHERE f2.car_number=dp.car_number AND f2.section_id=?)
                 WHERE dp.is_active=1
                 ORDER BY dp.car_number+0, dp.car_number");
-            $q->execute([$sid ?: 0]); $rows = $q->fetchAll();
+            $q->execute([$sid ?: 0, $sid ?: 0]); $rows = $q->fetchAll();
         }
         out(['cars'=>$rows,'section_id'=>$sid]);
     }
