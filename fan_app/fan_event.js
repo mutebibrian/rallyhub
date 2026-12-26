@@ -21,10 +21,10 @@
     organiser: 'Federation of Motorsport Clubs of Uganda',
     about: 'The traditional season-ending event on the motorsport calendar. As the final sprint of the year it brings drivers and co-drivers together for one last competitive outing, and fans together to celebrate another season of competition, skill and sportsmanship.',
     stages: [
-      {code: 'SS1A', name: 'Lane A', loop: 1},
-      {code: 'SS1B', name: 'Lane B', loop: 1},
-      {code: 'SS2A', name: 'Lane A', loop: 2},
-      {code: 'SS2B', name: 'Lane B', loop: 2}
+      {code: 'SS1A', name: 'Loop 1', loop: 1},
+      {code: 'SS1B', name: 'Loop 1', loop: 1},
+      {code: 'SS2A', name: 'Loop 2', loop: 2},
+      {code: 'SS2B', name: 'Loop 2', loop: 2}
     ],
     results: 'https://tracking.rally-hub.app/results_public.php?event_id=15',
     eventId: 15,
@@ -241,7 +241,7 @@
     var lastLoop = null;
     var stagesHtml = EV.stages.map(function (s) {
       var head = s.loop !== lastLoop ? '<div class="bd-loop">LOOP ' + s.loop + '</div>' : ''; lastLoop = s.loop;
-      return head + '<div class="bd-stage' + (/B$/i.test(s.name) ? ' lane-b' : '') + '"><div class="bd-code">' + esc(s.code) + '</div><div><h4>' + esc(s.name) + '</h4>' +
+      return head + '<div class="bd-stage' + (/B$/i.test(s.code) ? ' lane-b' : '') + '"><div class="bd-code">' + esc(s.code) + '</div><div><h4>' + esc(s.name) + '</h4>' +
         '<p><i class="fas fa-clock"></i> ' + (s.loop === 1 ? 'Start 11:00' : 'After Loop 1') + ' &nbsp;·&nbsp; two cars per start</p></div><span class="bd-st" data-bd-st>UPCOMING</span></div>';
     }).join('');
 
@@ -256,7 +256,7 @@
           '<ul class="bd-facts">' +
             '<li><i class="far fa-calendar-alt"></i><div><b>' + esc(EV.dateText) + '</b><small>First start 11:00 · one-day sprint</small></div></li>' +
             '<li><i class="fas fa-location-dot"></i><div><b>' + esc(EV.venue) + '</b><small>Venue and spectator area</small></div></li>' +
-            '<li><i class="fas fa-trophy"></i><div><b>' + esc(EV.round) + '</b><small>4 stages: Lane A and Lane B, run twice (Loop 1 and Loop 2)</small></div></li>' +
+            '<li><i class="fas fa-trophy"></i><div><b>' + esc(EV.round) + '</b><small>4 stages: SS1A and SS1B (Loop 1), SS2A and SS2B (Loop 2)</small></div></li>' +
           '</ul>' +
           '<div class="bd-org"><img src="' + base + 'fmu-logo.png" alt="FMU logo"><div><small>Organised under the</small><b>' + esc(EV.organiser) + '</b></div></div>' +
           '<div class="bd-btns"><a class="bd-btn red" href="' + mapsDir + '" target="_blank" rel="noopener"><i class="fas fa-diamond-turn-right"></i> Get directions</a>' +
@@ -274,7 +274,7 @@
 
       header('bd-stages', 'fa-flag-checkered', 'STAGES') +
       '<div class="bd-stages">' + stagesHtml + '</div>' +
-      '<p class="bd-note">Sprint format: two cars start simultaneously, one on each lane. Each crew drives Lane A and Lane B in Loop 1, then both lanes again in Loop 2.</p>' +
+      '<p class="bd-note">Sprint format: two cars start simultaneously, side by side. Each crew drives SS1A and SS1B in Loop 1, then SS2A and SS2B in Loop 2.</p>' +
 
       header('bd-startlist', 'fa-list-ol', 'START LIST', 'Upcoming') +
       '<div id="bdStartList"><div class="bd-empty"><i class="fas fa-list-ol"></i>Loading the start list&hellip;</div></div>' +
@@ -409,7 +409,7 @@
         return '<div class="bd-start"><div class="bd-start-h"><span>Start ' + g.g + '</span>' + (g.time ? '<b><i class="fas fa-clock"></i> ' + esc(g.time) + '</b>' : '') + '</div>' +
           g.crews.map(function (c) {
             var sub = [c.co_driver, c.vehicle, [c.class, c.division].filter(Boolean).join(' · ')].filter(function (x) { return x && x !== 'TBA'; });
-            return '<div class="bd-crew">' + (c.lane ? '<span class="bd-lane">LANE ' + esc(c.lane) + '</span>' : '<span></span>') +
+            return '<div class="bd-crew">' + (c.lane ? '<span class="bd-lane">SS1' + esc(c.lane) + '</span>' : '<span></span>') +
               '<span class="bd-no">#' + esc(c.car) + '</span><div><b>' + esc(c.driver) + '</b><small>' + sub.map(esc).join('<br>') + '</small></div></div>';
           }).join('') + '</div>';
       }).join('') + '</div><p class="bd-note">' + d.entries.length + ' crews · first start ' + esc(d.first_start) + '</p>';
@@ -476,7 +476,8 @@
     }
     function fmt(t) { var m = Math.floor(t / 60), r = t - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(2); }
     function text(it) {
-      var who = '#' + it.car + (it.driver ? ' ' + it.driver : ''), st = it.code + ' ' + it.stage;
+      var nm = String(it.stage || '').replace(/\blane\s*[A-Z]\b/ig, '').replace(/[()]/g, '').replace(/\s+/g, ' ').trim();   // no "Lane" on the fan site
+      var who = '#' + it.car + (it.driver ? ' ' + it.driver : ''), st = it.code + (nm ? ' ' + nm : '');
       return it.kind === 'start' ? {i: '\ud83d\udea6', h: who + ' is away', b: 'Started ' + st}
            : it.kind === 'dnf' ? {i: '\u26a0\ufe0f', h: who + ' did not finish', b: st}
            : {i: '\ud83c\udfc1', h: who + ' finished', b: st + (it.time != null ? ' \u2014 ' + fmt(it.time) : '')};
