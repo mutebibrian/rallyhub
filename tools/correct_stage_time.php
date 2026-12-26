@@ -9,6 +9,8 @@
  *        preview: the finish changes, the start stays, the time taken is worked out again
  *   php tools/correct_stage_time.php --event=15 --stage=SS1A --car=31 --start=14:23:00 --finish=14:26:32.500 --apply
  *        back up, then change
+ *   php tools/correct_stage_time.php --event=15 --stage=SS1A --car=3 --time=2:31.700 --apply
+ *        keep the start, set the time taken (the finish becomes start + time)
  * Times are clock times on the day of the stage (EAT), HH:MM:SS or HH:MM:SS.mmm.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -23,7 +25,7 @@ function rh_office_marshal_id(PDO $pdo): int {
     catch (Throwable $e) { $id = 0; }
     return $id;
 }
-$o = getopt('', ['event:', 'stage:', 'car:', 'start:', 'finish:', 'first:', 'apply']);
+$o = getopt('', ['event:', 'stage:', 'car:', 'start:', 'finish:', 'first:', 'time:', 'apply']);
 $eid = (int)($o['event'] ?? 0); $code = strtoupper(trim((string)($o['stage'] ?? '')));
 if (!$eid || $code === '') { fwrite(STDERR, "Give --event=15 --stage=SS1A, then --first=N or --car=N\n"); exit(1); }
 
@@ -58,7 +60,7 @@ if (isset($o['first'])) {
 }
 
 $car = trim((string)($o['car'] ?? ''));
-if ($car === '' || (!isset($o['start']) && !isset($o['finish']))) { fwrite(STDERR, "Give --car and --start and/or --finish\n"); exit(1); }
+if ($car === '' || (!isset($o['start']) && !isset($o['finish']) && !isset($o['time']))) { fwrite(STDERR, "Give --car and --start and/or --finish, or --time\n"); exit(1); }
 [$st, $ff] = $row($car);
 if (!$st && !$ff && ctype_digit($car)) { foreach ([sprintf('%02d', (int)$car), (string)(int)$car] as $alt) { [$st, $ff] = $row($alt); if ($st || $ff) { $car = $alt; break; } } }
 $day = substr((string)($st['start_time'] ?? $ff['ff_time'] ?? ''), 0, 10) ?: date('Y-m-d');
@@ -69,9 +71,18 @@ $parse = function ($t) use ($day) {
 $newStart  = isset($o['start'])  ? $parse($o['start'])  : ($st['start_time'] ?? null);
 $newFinish = isset($o['finish']) ? $parse($o['finish']) : ($ff['ff_time'] ?? null);
 if (!$newStart) { fwrite(STDERR, "Car $car has no start time on {$sec['section_code']}: give --start too.\n"); exit(1); }
+if (isset($o['time'])) {
+    if (isset($o['finish'])) { fwrite(STDERR, "Give --finish or --time, not both.\n"); exit(1); }
+    if (!preg_match('/^(?:(\d{1,2}):)?(\d{1,2})(?:[.,](\d{1,3}))?$/', trim($o['time']), $m)) { fwrite(STDERR, "Time taken '{$o['time']}' must be M:SS.mmm, e.g. 2:31.700\n"); exit(1); }
+    $secs = (int)$m[1] * 60 + (int)$m[2] + (int)str_pad($m[3] ?? '0', 3, '0') / 1000;
+    if ($secs <= 0 || $secs > 3 * 3600) { fwrite(STDERR, "Time taken must be more than 0 and under 3 hours.\n"); exit(1); }
+    $sd = DateTime::createFromFormat('Y-m-d H:i:s.v', substr(strlen($newStart) === 19 ? $newStart . '.000' : $newStart, 0, 23));
+    $ms = (int)round(((float)$sd->format('U.v') + $secs) * 1000);
+    $newFinish = date('Y-m-d H:i:s', intdiv($ms, 1000)) . sprintf('.%03d', $ms % 1000);
+}
 $elapsed = null;
 if ($newFinish) {
-    $toS = fn($d) => (float)DateTime::createFromFormat('Y-m-d H:i:s.v', substr($d, 0, 23))->format('U.v');
+    $toS = fn($d) => (float)DateTime::createFromFormat('Y-m-d H:i:s.v', substr(strlen($d) === 19 ? $d . '.000' : $d, 0, 23))->format('U.v');
     $elapsed = round($toS($newFinish) - $toS($newStart), 3);
     if ($elapsed <= 0) { fwrite(STDERR, "Finish is not after start ($elapsed s): check the times.\n"); exit(1); }
 }
