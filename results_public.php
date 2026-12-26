@@ -60,6 +60,8 @@ $selSec=null;foreach($sections as $s){if($s['id']==$selSection){$selSec=$s;break
 function fmtT($s){if(!$s)return "--:--:--";$s=round($s,2);$h=floor($s/3600);$m=floor(fmod($s,3600)/60);$sc=floor(fmod($s,60));$cs=round(fmod($s,1)*100);if($cs>=100){$cs-=100;$sc++;}if($sc>=60){$sc-=60;$m++;}if($m>=60){$m-=60;$h++;}return $h.":".str_pad($m,2,"0",STR_PAD_LEFT).":".str_pad($sc,2,"0",STR_PAD_LEFT).".".str_pad($cs,2,"0",STR_PAD_LEFT);}
 function fmtD($s){if(!$s||$s<=0)return "";return "+".number_format($s,1);}
 function srcBadge($src){ return ''; }   // time source is for officials only, not shown to fans
+/** Stage name for fans without "Lane A/B": "Lane A (Loop 1)" -> "Loop 1" */
+function pubStageName($n){$o=trim(preg_replace(['/\blane\s*[A-Z]\b/i','/[()]/','/\s+/'],['','',' '],(string)$n));return $o;}
 function carLogoHtml($model,$size=28){
     $m=strtolower(trim($model??""));
     if(!$m)return "";
@@ -656,7 +658,7 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 <span class="ll2"><?=$sprintNav?'Loop '.$dn:'Leg'.$dn?></span>
 <?php foreach($ds as $s):$done=!empty($results[$s["id"]]);?>
 <a href="<?=htmlspecialchars(qs(['view'=>'stage','section_id'=>$s["id"]]))?>" class="sb <?=$s["id"]==$selSection?"act":($done?"done":"")?>">
-<?=htmlspecialchars($s["section_code"]??"SS")?><?php if(!empty($s['_lane'])):?><small class="sbl"><?=htmlspecialchars($s['_lane'])?></small><?php endif;?>
+<?=htmlspecialchars($s["section_code"]??"SS")?>
 </a>
 <?php endforeach;?>
 </div>
@@ -671,7 +673,7 @@ table.rt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
 <?php if($view==="stage"):?>
 <div class="rg">
 <div class="rp">
-<div class="ph"><div class="pt">Results &mdash; <?=htmlspecialchars($selSec["section_code"]??"SS")?> <?=htmlspecialchars($selSec["section_name"]??"")?> &nbsp;(<?=number_format($selSec["distance_km"]??0,2)?>&thinsp;km)</div><?=provTag()?></div>
+<div class="ph"><div class="pt">Results &mdash; <?=htmlspecialchars($selSec["section_code"]??"SS")?> <?=htmlspecialchars(pubStageName($selSec["section_name"]??""))?> &nbsp;(<?=number_format($selSec["distance_km"]??0,2)?>&thinsp;km)</div><?=provTag()?></div>
 <?php // Stage summary: distance, started, finished, first car's start
 $_fin=count(array_filter($sRows,fn($r)=>$r["status"]==="classified"));
 $_stN=array_unique(array_merge(array_map(fn($r)=>(string)$r["car_number"],$sRows),array_map(fn($r)=>(string)$r["car_number"],$startedNotFinished)));
@@ -795,7 +797,7 @@ $_ct[]=['r'=>$r,'pos'=>$p,'time'=>$tot,'speed'=>$spd,'pen'=>$r["penalty_seconds"
 <tbody>
 <?php foreach($winRows as $w):$s=$w['sec'];$l=$w['leader'];?>
 <tr>
-<td><div class="sc"><?=htmlspecialchars($s['section_code'])?></div><div class="spd"><?=htmlspecialchars($s['section_name'])?> &middot; <?=number_format((float)$s['distance_km'],2)?>&thinsp;km</div></td>
+<td><div class="sc"><?=htmlspecialchars($s['section_code'])?></div><div class="spd"><?=htmlspecialchars(pubStageName($s['section_name']))?> &middot; <?=number_format((float)$s['distance_km'],2)?>&thinsp;km</div></td>
 <td><?php foreach($w['win'] as $i=>$r):?><?=$i?'<div class="jt">joint</div>':''?><?=crewCell($r)?><?php endforeach;?></td>
 <td><div class="tv b"><?=fmtT($w['time'])?></div><?php if($w['speed']):?><div class="spd"><?=$w['speed']?>&thinsp;km/h</div><?php endif;?></td>
 <td><?php if($l):?><?=crewCell($l)?><?php if($w['newLeader']):?><span class="nl">New leader</span><?php endif;?><?php else:?>&ndash;<?php endif;?></td>
