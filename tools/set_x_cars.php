@@ -7,7 +7,8 @@ require_once __DIR__ . '/../rh_db.php';
 $pdo = rh_new_pdo([PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 $APPLY = in_array('--apply', $argv, true);
 // driver => other spellings
-$CREWS = ['Ramathan Mubiru' => ['Ramadhan Mubiru', 'Ramathan Mubiru'], 'Moses Lumala' => ['Musa Lumala', 'Moses Lumala'], 'Baale Sky' => ['Baale Sky']];
+// (Moses Lumala drives a Ford Fiesta Proto: not a buggy)
+$CREWS = ['Ramathan Mubiru' => ['Ramadhan Mubiru', 'Ramathan Mubiru'], 'Baale Sky' => ['Baale Sky']];
 echo $APPLY ? "=== SETTING FIA X CARS ===\n" : "=== PREVIEW: nothing is changed. Add --apply ===\n";
 $find = $pdo->prepare("SELECT id, car_number, driver_name, car_make, car_model, class_category FROM cars WHERE status='active' AND LOWER(TRIM(driver_name)) = LOWER(?)");
 $set = $pdo->prepare("UPDATE cars SET class_category='FIA X Cars', car_make='Buggy', car_model=IF(COALESCE(car_model,'')='', NULL, car_model) WHERE id=?");
