@@ -189,9 +189,12 @@ function rh_penalty_rules(): array {
     ];
 }
 
-/** Public results categories, in the order shown: All, NRC, Prem, Div.1, Div.2, 2WD, CRC. */
-function rh_result_categories(): array { return ['All','NRC','Prem','Div.1','Div.2','2WD','CRC']; }
+/** Public results categories, in the order shown: All, NRC, Prem, Div.1, Div.2, 2WD, CRC, X Cars. */
+function rh_result_categories(): array { return ['All','NRC','Prem','Div.1','Div.2','2WD','CRC','X Cars']; }
+/** FIA X Cars (buggies): class "FIA X Cars". They are not NRC / CRC cars and are ranked on their own. */
+function rh_is_xcar($class): bool { return stripos((string)$class, 'X Car') !== false; }
 function rh_in_category(array $d, string $cat): bool {
+    if (rh_is_xcar($d['class'] ?? '')) return $cat === 'All' || $cat === 'X Cars';
     $crc = stripos(trim((string)($d['class'] ?? '')), 'CRC') === 0;
     $div = strtolower(preg_replace('/[^a-z0-9]/i', '', (string)($d['division'] ?? '')));   // "Div 1" / "Div.1" -> div1
     switch ($cat) {
@@ -202,6 +205,7 @@ function rh_in_category(array $d, string $cat): bool {
         case 'Div.2': return !$crc && $div === 'div2';
         case '2WD':   return !$crc && rh_penalty_category($d['class'] ?? '', $d['drivetrain'] ?? '') === '2WD';
         case 'CRC':   return $crc;
+        case 'X Cars': return false;
     }
     return true;
 }

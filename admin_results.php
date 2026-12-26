@@ -406,7 +406,7 @@ if ($view === 'print') {
     // A stand-alone sprint (event name contains "Sprint") is scored for the Sprint championships only (NCR Art. 7.2.1, 7.4, 7.5,
     // Table 2): overall Sprint (every crew, CRC and 2WD included), 2WD Sprint, CRC Sprint. Divisions are NRC-only (Art. 7.1).
     $IS_SPRINT = stripos((string)($event['event_name'] ?? ''), 'sprint') !== false;
-    if ($IS_SPRINT) $PROV = ['sprint' => ['All', 'FMU Sprint Championship'], '2wd' => ['2WD', 'FMU Sprint 2WD'], 'crc' => ['CRC', 'FMU CRC Sprint']];
+    if ($IS_SPRINT) $PROV = ['sprint' => ['All', 'FMU Sprint Championship'], '2wd' => ['2WD', 'FMU Sprint 2WD'], 'crc' => ['CRC', 'FMU CRC Sprint'], 'xcars' => ['X Cars', 'FIA X Cars']];
     else $PROV = ['nrc' => ['NRC', 'FMU NRC'], 'prem' => ['Prem', 'FMU NRC Premier'], 'div1' => ['Div.1', 'FMU NRC Div.1'], 'div2' => ['Div.2', 'FMU NRC Div.2'], '2wd' => ['2WD', 'FMU NRC 2WD'], 'crc' => ['CRC', 'FMU CRC']];
     $provSheet = function ($key) use ($results, $devices, $legs, $sections, $multiLeg, $PROV) {
         [$cat, $label] = $PROV[$key];

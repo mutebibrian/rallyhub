@@ -120,8 +120,8 @@ foreach($e as $r){$h.='<tr><td><span class="cn2">'.htmlspecialchars($r['car_numb
 $h.='</tbody></table></div>';
 // Phones: two lines per crew — No | Drivers | Class | Car/Team
 $c='<div class="ct ce"><table><colgroup><col class="e1"><col class="e2"><col class="e3"><col class="e4"></colgroup><thead><tr><th>No</th><th>Drivers</th><th>Class</th><th>Car/Team</th></tr></thead>';$i=0;
-foreach($e as $r){$i++;$cls=trim((string)$r['class']);$div=trim((string)$r['division']);$crc=stripos($cls,'CRC')===0;
-  $c1=$div!==''&&$div!=='—'?$div:($crc?'CRC':'NRC');$c2=$crc?'':trim(preg_replace('/^NRC\s*/i','',$cls));
+foreach($e as $r){$i++;$cls=trim((string)$r['class']);$div=trim((string)$r['division']);$crc=stripos($cls,'CRC')===0||rh_is_xcar($cls);
+  $c1=rh_is_xcar($cls)?'X Cars':($div!==''&&$div!=='—'?$div:($crc?'CRC':'NRC'));$c2=$crc?'':trim(preg_replace('/^NRC\s*/i','',$cls));
   $c.='<tbody'.($i%2?'':' class="z"').'><tr><td class="r">'.htmlspecialchars($r['car_number']).'</td><td class="nm">'.flagForDriver($r).htmlspecialchars($r['driver_name']).'</td><td>'.htmlspecialchars($c1).'</td><td class="car">'.carLogoHtml($r['car_model']).htmlspecialchars(strtoupper($r['car_model'])).'</td></tr>'
     .'<tr><td></td><td class="nm">'.($r['co_driver']!==''?flagForDriver(['nationality'=>($r['co_nationality']??'')?:$r['nationality'],'driver_name'=>$r['co_driver']]).htmlspecialchars($r['co_driver']):'').'</td><td>'.htmlspecialchars($c2).'</td><td>'.htmlspecialchars(strtoupper($r['team_name'])).'</td></tr></tbody>';}
 return $h.$c.'</table></div>';}
@@ -140,7 +140,7 @@ function ctTable($rows,$timeHead="Time/Speed"){
     if($ok&&$lead===null)$lead=$t;
     $d1=($ok&&$lead!==null&&$t>$lead)?ctT($t-$lead):"";$d2=($ok&&$prev!==null&&$t>$prev)?ctT($t-$prev):"";
     $cls=trim((string)($r['class']??''));$div=trim((string)($r['division']??''));
-    $c1=$div!==''&&$div!=='—'?$div:(stripos($cls,'CRC')===0?'CRC':'NRC');$c2=stripos($cls,'CRC')===0?'':trim(preg_replace('/^NRC\s*/i','',$cls));
+    $c1=rh_is_xcar($cls)?'X Cars':($div!==''&&$div!=='—'?$div:(stripos($cls,'CRC')===0?'CRC':'NRC'));$c2=(stripos($cls,'CRC')===0||rh_is_xcar($cls))?'':trim(preg_replace('/^NRC\s*/i','',$cls));
     $m=$r['car_model']??$r['vehicle_name']??'';
     $sub=[];if(!empty($x['speed']))$sub[]=htmlspecialchars($x['speed']).'km/h';if(!empty($x['pen'])&&empty($x['speed']))$sub[]='<span class="cp">'.fmtPen($x['pen']).'</span>';if(!empty($x['missing']))$sub[]='<span class="cp">No time '.htmlspecialchars(implode(',',$x['missing'])).'</span>';if(!empty($x['note']))$sub[]=$x['note'];
     $z=$i%2?'':' class="z"';
@@ -151,8 +151,8 @@ function ctTable($rows,$timeHead="Time/Speed"){
 // Phones: same two-line style for cars on stage / not finished and for retirements (last column given per row)
 function ctList($rows,$lastHead,callable $last){
   if(!$rows)return '';$h='<div class="ct cl"><table><colgroup><col class="l1"><col class="l2"><col class="l3"><col class="l4"><col class="l5"></colgroup><thead><tr><th>N</th><th>Drivers</th><th>Class</th><th>Car/Team</th><th class="r">'.$lastHead.'</th></tr></thead>';$i=0;
-  foreach($rows as $r){$i++;[$a,$b]=$last($r);$cls=trim((string)($r['class']??''));$div=trim((string)($r['division']??''));$crc=stripos($cls,'CRC')===0;
-    $c1=$div!==''&&$div!=='—'?$div:($crc?'CRC':'NRC');$c2=$crc?'':trim(preg_replace('/^NRC\s*/i','',$cls));$m=$r['car_model']??$r['vehicle_name']??'';
+  foreach($rows as $r){$i++;[$a,$b]=$last($r);$cls=trim((string)($r['class']??''));$div=trim((string)($r['division']??''));$crc=stripos($cls,'CRC')===0||rh_is_xcar($cls);
+    $c1=rh_is_xcar($cls)?'X Cars':($div!==''&&$div!=='—'?$div:($crc?'CRC':'NRC'));$c2=$crc?'':trim(preg_replace('/^NRC\s*/i','',$cls));$m=$r['car_model']??$r['vehicle_name']??'';
     $h.='<tbody'.($i%2?'':' class="z"').'><tr><td class="r">'.htmlspecialchars((string)$r['car_number']).'</td><td class="nm">'.flagForDriver($r).htmlspecialchars($r['driver_name']??'').'</td><td>'.htmlspecialchars($c1).'</td><td class="car">'.carLogoHtml($m).htmlspecialchars(strtoupper($m)).'</td><td class="r t">'.$a.'</td></tr>'
       .'<tr><td></td><td class="nm">'.(($r['co_driver']??'')!==''?flagForDriver(['nationality'=>($r['co_nationality']??'')?:($r['nationality']??''),'driver_name'=>$r['co_driver']]).htmlspecialchars($r['co_driver']):'').'</td><td>'.htmlspecialchars($c2).'</td><td>'.htmlspecialchars(strtoupper($r['team_name']??'')).'</td><td class="r">'.$b.'</td></tr></tbody>';}
   return $h.'</table></div>';}
@@ -160,7 +160,7 @@ function ctList($rows,$lastHead,callable $last){
 function mobInfo($r){$m=$r["car_model"]??$r["vehicle_name"]??"";return '<div class="em">'.clsBadge($r).'<span class="emc">'.carLogoHtml($m).htmlspecialchars($m).'</span></div>';}
 function penShort($items){$o=[];foreach($items??[] as $i)$o[]=!empty($i['tc'])?'TC '.$i['tc'].' '.($i['rule']==='tc_late'?'late':'early'):trim(($i['section_code']??'').' '.$i['label']);return $o?'<div class="spd">'.htmlspecialchars(implode(', ',$o)).'</div>':'';}
 function clsBadge($r){$c=$r["class"]??"";$d=trim((string)($r["division"]??""));return '<span class="cls cls-'.htmlspecialchars($c?:"NRC").'">'.htmlspecialchars(classLabel($c)).'</span>'.($d!==''&&$d!=='—'?'<span class="divb">'.htmlspecialchars($d).'</span>':'');}
-function classLabel($c){$map=["NRC"=>"NRC","NRC S Div2"=>"Div.2","NRC N Div2"=>"Div.2","NRC N Div1"=>"Div.1","NRC SPV Div2"=>"Div.2","NRC SPV Div1"=>"Div.1","NRC 2WD"=>"2WD","NRC 2WD Premium"=>"Prem","NRC RC2 Premium"=>"Prem","NRC N Premium"=>"Prem","NRC SPV Premium"=>"Prem","CRC 2WD"=>"CRC","CRC S"=>"CRC"];return $map[trim($c??"")] ?? ($c??"");}
+function classLabel($c){if(rh_is_xcar($c))return 'FIA X Cars';$map=["NRC"=>"NRC","NRC S Div2"=>"Div.2","NRC N Div2"=>"Div.2","NRC N Div1"=>"Div.1","NRC SPV Div2"=>"Div.2","NRC SPV Div1"=>"Div.1","NRC 2WD"=>"2WD","NRC 2WD Premium"=>"Prem","NRC RC2 Premium"=>"Prem","NRC N Premium"=>"Prem","NRC SPV Premium"=>"Prem","CRC 2WD"=>"CRC","CRC S"=>"CRC"];return $map[trim($c??"")] ?? ($c??"");}
 function driverCountry($name){$map=["walter kibande"=>"UG","kibande"=>"UG","walter"=>"UG","mubiru"=>"UG","alwi"=>"UG","kansiime"=>"UG","mutebi"=>"UG","ruparelia"=>"UG","mugisha"=>"UG","ssemanda"=>"UG","tumwine"=>"UG","kato"=>"UG","okello"=>"UG","opolot"=>"UG"];$k=strtolower(trim($name??""));foreach($map as $n=>$c){if(strpos($k,$n)!==false)return $c;}return "UG";}
 function flagForDriver($r){return flagE($r["nationality"]?:driverCountry($r["driver_name"]??''));}
 function stageRows($results,$sid,$cls){
