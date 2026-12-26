@@ -1,0 +1,29 @@
+<?php
+/**
+ * Changes the crew details of a car already on the start list (its times stay as they are).
+ *   php tools/set_crew.php --number=7 --driver="JB Musoke"              preview
+ *   php tools/set_crew.php --number=7 --driver="JB Musoke" --apply      change
+ * Optional: --co="Co-driver"  --make=Subaru  --model="Impreza N8"  --class="..."  --team="..."
+ * Give only what changes; anything not given stays as it is. --co="" clears the co-driver.
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once __DIR__ . '/../rh_db.php';
+$pdo = rh_new_pdo([PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$o = getopt('', ['number:', 'driver:', 'co:', 'make:', 'model:', 'class:', 'team:', 'apply']);
+$num = trim((string)($o['number'] ?? '')); $APPLY = isset($o['apply']);
+$map = ['driver' => 'driver_name', 'co' => 'co_driver_name', 'make' => 'car_make', 'model' => 'car_model', 'class' => 'class_category', 'team' => 'team_name'];
+$cols = $pdo->query("SHOW COLUMNS FROM cars")->fetchAll(PDO::FETCH_COLUMN);
+$set = [];
+foreach ($map as $k => $c) if (array_key_exists($k, $o) && in_array($c, $cols, true)) { $v = trim((string)$o[$k]); $set[$c] = $v === '' ? null : $v; }
+if ($num === '' || !$set) { fwrite(STDERR, "Give --number and at least one of --driver --co --make --model --class --team\n"); exit(1); }
+if (array_key_exists('driver_name', $set) && $set['driver_name'] === null) { fwrite(STDERR, "The driver name cannot be empty.\n"); exit(1); }
+$q = $pdo->prepare("SELECT * FROM cars WHERE status='active' AND (car_number = ? OR (car_number REGEXP '^[0-9]+$' AND ? REGEXP '^[0-9]+$' AND CAST(car_number AS UNSIGNED) = CAST(? AS UNSIGNED)))");
+$q->execute([$num, $num, $num]); $car = $q->fetch();
+if (!$car) { fwrite(STDERR, "No car #$num on the start list. Add it with tools/add_crew.php\n"); exit(1); }
+echo $APPLY ? "=== CHANGING ===\n" : "=== PREVIEW: nothing is changed. Add --apply ===\n";
+echo "  Car #{$car['car_number']}\n"; $changed = false;
+foreach ($set as $c => $v) { $old = $car[$c]; if ((string)$old === (string)$v) continue; $changed = true; printf("    %-15s %s -> %s\n", $c, $old ?? '-', $v ?? '-'); }
+if (!$changed) { echo "  Already like that. Nothing to do.\n"; exit; }
+if (!$APPLY) { echo "Nothing changed. Run again with --apply.\n"; exit; }
+$pdo->prepare("UPDATE cars SET " . implode(', ', array_map(fn($c) => "$c = ?", array_keys($set))) . " WHERE id = ?")->execute([...array_values($set), $car['id']]);
+echo "Done. Results and marshal apps show it on their next refresh.\n";
