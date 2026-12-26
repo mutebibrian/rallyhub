@@ -2,7 +2,10 @@
 /**
  * Entry list corrections, 26 Dec 2026 (second set). Changes names and cars only; no times are touched.
  *  - Lubega Ibrahim and Wantendwa Samuel drive a Toyota FX.
- *  - Wollule Ismael is Lule Ismail.
+ *  - Wollule Ismael is Lule Ismail; he drives a VW Proto.
+ *  - Kateete Ahmed and Kateete Shadia: Subaru Impreza. Kevin Lubambula: Subaru Impreza GC8.
+ *    Isaac Mutyaba: Mitsubishi Evo 6.
+ *  Safe to run again: it only sets these names and cars.
  *
  *   php tools/entry_fixes_26dec_b.php            preview, nothing changed
  *   php tools/entry_fixes_26dec_b.php --apply    change
@@ -18,7 +21,11 @@ $get = function (array $names) use ($find) { foreach ($names as $n) { $find->exe
 $FIXES = [
     [['Lubega Ibrahim'],                  ['car_make' => 'Toyota', 'car_model' => 'FX']],
     [['Wantendwa Samuel'],                ['car_make' => 'Toyota', 'car_model' => 'FX']],
-    [['Wollule Ismael', 'Lule Ismail'],   ['driver_name' => 'Lule Ismail']],
+    [['Wollule Ismael', 'Lule Ismail'],   ['driver_name' => 'Lule Ismail', 'car_make' => 'Volkswagen', 'car_model' => 'Polo Proto']],
+    [['Kateete Ahmed'],                   ['car_make' => 'Subaru', 'car_model' => 'Impreza']],
+    [['Kateete Shadia'],                  ['car_make' => 'Subaru', 'car_model' => 'Impreza']],
+    [['Kevin Lubambula'],                 ['car_make' => 'Subaru', 'car_model' => 'Impreza GC8']],
+    [['Isaac Mutyaba'],                   ['car_make' => 'Mitsubishi', 'car_model' => 'Evo 6']],
 ];
 echo $APPLY ? "=== APPLYING ===\n" : "=== PREVIEW: nothing is changed. Add --apply ===\n";
 $missing = 0;
