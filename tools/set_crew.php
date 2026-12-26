@@ -4,12 +4,15 @@
  *   php tools/set_crew.php --number=7 --driver="JB Musoke"              preview
  *   php tools/set_crew.php --number=7 --driver="JB Musoke" --apply      change
  * Optional: --co="Co-driver"  --make=Subaru  --model="Impreza N8"  --class="..."  --team="..."
- * Give only what changes; anything not given stays as it is. --co="" clears the co-driver.
+ * Give only what changes; anything not given stays as it is. --no-co clears the co-driver,
+ * --no-team clears the team (also on the car's tracker, where results can pick it up).
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/../rh_db.php';
 $pdo = rh_new_pdo([PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
-$o = getopt('', ['number:', 'driver:', 'co:', 'make:', 'model:', 'class:', 'team:', 'apply']);
+$o = getopt('', ['number:', 'driver:', 'co:', 'make:', 'model:', 'class:', 'team:', 'no-co', 'no-team', 'apply']);
+if (isset($o['no-co'])) $o['co'] = '';
+if (isset($o['no-team'])) $o['team'] = '';
 $num = trim((string)($o['number'] ?? '')); $APPLY = isset($o['apply']);
 $map = ['driver' => 'driver_name', 'co' => 'co_driver_name', 'make' => 'car_make', 'model' => 'car_model', 'class' => 'class_category', 'team' => 'team_name'];
 $cols = $pdo->query("SHOW COLUMNS FROM cars")->fetchAll(PDO::FETCH_COLUMN);
@@ -23,7 +26,16 @@ if (!$car) { fwrite(STDERR, "No car #$num on the start list. Add it with tools/a
 echo $APPLY ? "=== CHANGING ===\n" : "=== PREVIEW: nothing is changed. Add --apply ===\n";
 echo "  Car #{$car['car_number']}\n"; $changed = false;
 foreach ($set as $c => $v) { $old = $car[$c]; if ((string)$old === (string)$v) continue; $changed = true; printf("    %-15s %s -> %s\n", $c, $old ?? '-', $v ?? '-'); }
+$devTeam = [];
+if (array_key_exists('team', $o)) {
+    try {
+        $d = $pdo->prepare("SELECT id, team_name FROM devices WHERE car_number = ? AND COALESCE(team_name,'') <> ?");
+        $d->execute([$car['car_number'], (string)($set['team_name'] ?? '')]);
+        foreach ($d->fetchAll() as $r) { $devTeam[] = (int)$r['id']; $changed = true; printf("    %-15s %s -> %s\n", 'tracker team', $r['team_name'] ?: '-', $set['team_name'] ?? '-'); }
+    } catch (Throwable $e) { }
+}
 if (!$changed) { echo "  Already like that. Nothing to do.\n"; exit; }
 if (!$APPLY) { echo "Nothing changed. Run again with --apply.\n"; exit; }
 $pdo->prepare("UPDATE cars SET " . implode(', ', array_map(fn($c) => "$c = ?", array_keys($set))) . " WHERE id = ?")->execute([...array_values($set), $car['id']]);
+foreach ($devTeam as $id) $pdo->prepare("UPDATE devices SET team_name = ? WHERE id = ?")->execute([$set['team_name'] ?? null, $id]);
 echo "Done. Results and marshal apps show it on their next refresh.\n";
