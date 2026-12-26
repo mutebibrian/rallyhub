@@ -6,6 +6,8 @@
  *  - Kateete Ahmed and Kateete Shadia: Subaru Impreza. Kevin Lubambula: Subaru Impreza GC8.
  *    Isaac Mutyaba: Mitsubishi Evo 6.
  *  - Car No. 4: driver Ponsiano Lwakataka, co-driver S Mugisha.
+ *  - 2WD class: Lubega Sulaiman Mansour, Edward Mukiibi, Semambo Julius, Gilbert Balondemu,
+ *    Katabalwa Robert, Lubega Ibrahim, Wantendwa Samuel, Mubiru Sande, Ssesanga Nasib.
  *  Safe to run again: it only sets these names and cars.
  *
  *   php tools/entry_fixes_26dec_b.php            preview, nothing changed
@@ -20,8 +22,16 @@ $get = function (array $names) use ($find) { foreach ($names as $n) { $find->exe
 
 // [names to look for] => [column => new value]
 $FIXES = [
-    [['Lubega Ibrahim'],                  ['car_make' => 'Toyota', 'car_model' => 'FX']],
-    [['Wantendwa Samuel'],                ['car_make' => 'Toyota', 'car_model' => 'FX']],
+    [['Lubega Ibrahim'],                  ['car_make' => 'Toyota', 'car_model' => 'FX', 'class_category' => '2WD', 'drivetrain' => '2WD']],
+    [['Wantendwa Samuel'],                ['car_make' => 'Toyota', 'car_model' => 'FX', 'class_category' => '2WD', 'drivetrain' => '2WD']],
+    // 2WD class
+    [['Lubega Sulaiman Mansour'],         ['class_category' => '2WD', 'drivetrain' => '2WD']],
+    [['Edward Mukiibi'],                  ['class_category' => '2WD', 'drivetrain' => '2WD']],
+    [['Semambo Julius'],                  ['class_category' => '2WD', 'drivetrain' => '2WD']],
+    [['Gilbert Balondemu'],               ['class_category' => '2WD', 'drivetrain' => '2WD']],
+    [['Katabalwa Robert'],                ['class_category' => '2WD', 'drivetrain' => '2WD']],
+    [['Mubiru Sande'],                    ['class_category' => '2WD', 'drivetrain' => '2WD']],
+    [['Ssesanga Nasib'],                  ['class_category' => '2WD', 'drivetrain' => '2WD']],
     [['Wollule Ismael', 'Lule Ismail'],   ['driver_name' => 'Lule Ismail', 'car_make' => 'Volkswagen', 'car_model' => 'Polo Proto']],
     [['Kateete Ahmed'],                   ['car_make' => 'Subaru', 'car_model' => 'Impreza']],
     [['Kateete Shadia'],                  ['car_make' => 'Subaru', 'car_model' => 'Impreza']],
@@ -33,6 +43,8 @@ $FIXES = [
 echo $APPLY ? "=== APPLYING ===\n" : "=== PREVIEW: nothing is changed. Add --apply ===\n";
 $missing = 0;
 foreach ($FIXES as [$names, $set]) {
+    static $carCols = null; $carCols ??= $pdo->query("SHOW COLUMNS FROM cars")->fetchAll(PDO::FETCH_COLUMN);
+    $set = array_filter($set, fn($c) => in_array($c, $carCols, true), ARRAY_FILTER_USE_KEY);
     $r = $get($names);
     if (!$r) { echo "  NOT FOUND on the entry list: {$names[0]}\n"; $missing++; continue; }
     $from = []; $to = [];
