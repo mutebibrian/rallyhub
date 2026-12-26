@@ -21,10 +21,10 @@
     organiser: 'Federation of Motorsport Clubs of Uganda',
     about: 'The traditional season-ending event on the motorsport calendar. As the final sprint of the year it brings drivers and co-drivers together for one last competitive outing, and fans together to celebrate another season of competition, skill and sportsmanship.',
     stages: [
-      {code: 'SS1', name: 'Lane A', loop: 1},
-      {code: 'SS2', name: 'Lane B', loop: 1},
-      {code: 'SS3', name: 'Lane A', loop: 2},
-      {code: 'SS4', name: 'Lane B', loop: 2}
+      {code: 'SS1A', name: 'Lane A', loop: 1},
+      {code: 'SS1B', name: 'Lane B', loop: 1},
+      {code: 'SS2A', name: 'Lane A', loop: 2},
+      {code: 'SS2B', name: 'Lane B', loop: 2}
     ],
     results: 'https://tracking.rally-hub.app/results_public.php?event_id=15',
     eventId: 15,
@@ -84,7 +84,7 @@
     '.bd-live{font:900 1.6rem Inter,sans-serif;letter-spacing:1px}' +
     '.bd-stages{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem}' +
     '.bd-stage{background:var(--bd-card);border:1px solid var(--bd-line);border-radius:18px;padding:1.1rem;color:var(--bd-text);display:flex;gap:.9rem;align-items:center}' +
-    '.bd-stage .bd-code{flex:0 0 58px;height:58px;border-radius:14px;display:grid;place-items:center;font:900 1.05rem Inter,sans-serif;color:#fff;background:#0f172a}' +
+    '.bd-stage .bd-code{flex:0 0 58px;height:58px;border-radius:14px;display:grid;place-items:center;font:900 .95rem Inter,sans-serif;color:#fff;background:#0f172a}' +
     '.bd-stage.lane-b .bd-code{background:#e10600}' +
     '.bd-tick{background:var(--bd-card);border:1px solid var(--bd-line);border-radius:18px;padding:1rem 1.1rem;margin:1rem 0;color:var(--bd-text)}' +
     '.bd-tick-h{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.5rem}.bd-tick-h b{font:800 .95rem Inter,sans-serif}.bd-tick-h b i{color:#e10600}' +

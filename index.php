@@ -3696,6 +3696,10 @@ function switchSpTab(tab) {
       if (!hit && c.start_pt) {                                       // the route that starts nearest this stage's start
         var best = 1e9; rs.forEach(function (r) { var p = r.path[0], d = Math.abs(p.lat - c.start_pt.lat) + Math.abs(p.lng - c.start_pt.lng); if (d < best && d < 0.002) { best = d; hit = r; } });
       }
+      if (!hit) {                                                     // lane letter ("Lane B", or SS1B): Lane A = 1st route, Lane B = 2nd
+        var lm = String(c.name || '').match(/\blane\s*([A-Z])\b/i) || String(c.code).match(/\d([A-Z])$/i);
+        if (lm) hit = rs[(lm[1].toUpperCase().charCodeAt(0) - 65) % rs.length];
+      }
       if (!hit) { var n = parseInt(String(c.code).replace(/\D/g, ''), 10); if (n) hit = rs[(n - 1) % rs.length]; }   // Loop 2 runs the Loop 1 lanes
       if (!hit) return null;
       if (!hit._geo) { hit._geo = rhRouteGeo(hit.path.map(function (p) { return [p.lat, p.lng]; })); }
