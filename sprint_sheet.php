@@ -6,6 +6,8 @@
 // Included from admin_results.php (view=print&psheet=sprint), which has already
 // checked the login and loaded $pdo, $event, $eventId, $sections, $results, $devices, $legs.
 //   &final=1      Final Classification / OFFICIAL RESULTS (default: Provisional / UNOFFICIAL)
+//   &confirm=1    with final=1: the Clerk of the Course issues Final although some crews have no time
+//                 on every stage (e.g. the rest of the event red-flagged / cancelled)
 //   &coc=Name     Clerk of the Course name under the signature line
 // ============================================================
 if (!isset($pdo, $eventId)) { http_response_code(404); exit; }
@@ -15,8 +17,16 @@ $SP = sprint_build($pdo, (int)$eventId, $sections, $results, $devices, $legs);
 ['rows' => $rows, 'best' => $best, 'loop2Done' => $loop2Done] = $SP;
 $lastLoop = 'Loop ' . max(1, (int)$SP['loops']);
 
-$FINAL = !empty($_GET['final']) && $loop2Done;
-$finalRefused = !empty($_GET['final']) && !$loop2Done;
+// Crews still running without a time on every stage counted (they keep Final locked unless the Clerk confirms)
+$need = max(1, (int)($SP['runsNeeded'] ?? 0));
+$incomplete = array_values(array_filter($rows, fn($r) => empty($r['out']) && (int)($r['runs'] ?? 0) < $need));
+$CONFIRM = !empty($_GET['confirm']);
+$FINAL = !empty($_GET['final']) && ($loop2Done || $CONFIRM);
+$finalRefused = !empty($_GET['final']) && !$FINAL;
+// Stages of this event that were cancelled (red flag): named on the sheet
+$cancelled = [];
+try { $q = $pdo->prepare("SELECT section_code FROM rally_sections WHERE event_id = ? AND status = 'cancelled' ORDER BY sort_order, id"); $q->execute([$eventId]); $cancelled = array_values(array_unique($q->fetchAll(PDO::FETCH_COLUMN))); } catch (Throwable $e) {}
+$cancelNote = $cancelled ? implode(' · ', $cancelled) . ' cancelled' : '';
 $after = $SP['after'];
 $title = sp_name($event['event_name'] ?? 'Sprint');
 $now = new DateTime('now', new DateTimeZone('Africa/Kampala'));
@@ -34,7 +44,7 @@ $when = !empty($event['event_date']) ? date('j F Y', strtotime($event['event_dat
 $self = 'admin_results.php?event_id=' . (int)$eventId . '&view=print&psheet=sprint';
 $keep = http_build_query(array_filter(['coc' => $prm('coc'), 'stw' => $stw, 'doc' => $docNo, 'round' => $round], fn($v) => $v !== ''));
 // FMU NCR Art. 64.2: Unofficial during the event, Provisional at its end, Final once the Stewards approve
-$docTitle = $FINAL ? 'Final Classification' : ($loop2Done ? 'Provisional Classification' : 'Unofficial Classification after ' . $after);
+$docTitle = $FINAL ? 'Final Classification' . ($cancelled ? ' after ' . $lastLoop : '') : ($loop2Done ? 'Provisional Classification' : 'Unofficial Classification after ' . $after);
 ?><!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= h($title) ?> – <?= h($docTitle) ?></title>
@@ -90,16 +100,21 @@ tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: e
 .sig b { display: block; font-size: 10.5pt; min-height: 4mm; } .sig span { font-size: 9.5pt; color: #333; }
 .sig .tm { font-size: 8.5pt; color: #555; margin-top: 1mm; }
 .empty { padding: 10mm; text-align: center; color: #555; border: .2mm solid #9e9e9e; }
-@media print { body { background: #fff; } .bar { display: none; } .page { width: auto; margin: 0; padding: 0; box-shadow: none; } }
+@media print { body { background: #fff; } .bar, .note { display: none; } .page { width: auto; margin: 0; padding: 0; box-shadow: none; } }
 @media (max-width: 900px) { .page { width: auto; margin: 8px; padding: 12px; overflow-x: auto; } .lh { grid-template-columns: 1fr; text-align: center; } .lh .logos, .doc { justify-self: center; } .cls { flex-wrap: wrap; } table { min-width: 900px; } }
 </style></head><body>
 <div class="bar">
   <a href="admin_results.php?event_id=<?= (int)$eventId ?>&view=print">← Back</a>
   <a href="<?= h($self . ($keep ? '&' . $keep : '')) ?>" class="<?= $FINAL ? '' : 'on' ?>"><?= $loop2Done ? 'Provisional' : 'Unofficial' ?></a>
   <?php if ($loop2Done): ?><a href="<?= h($self . '&final=1' . ($keep ? '&' . $keep : '')) ?>" class="<?= $FINAL ? 'on' : '' ?>">Final / Official</a>
-  <?php else: ?><a style="opacity:.5;cursor:not-allowed" title="Available once every crew still running has a time on every stage">Final / Official (after <?= h($lastLoop) ?>)</a><?php endif; ?>
+  <?php else:
+    $missTxt = implode("\n", array_map(fn($r) => '#' . $r['car_number'] . ' ' . trim((string)($r['driver_name'] ?? '')) . ' — ' . (int)($r['runs'] ?? 0) . ' of ' . $need . ' stages', array_slice($incomplete, 0, 25)));
+    $ask = 'Issue the FINAL / OFFICIAL classification after ' . $lastLoop . '?' . ($cancelNote ? "\n(" . $cancelNote . ')' : '')
+         . ($incomplete ? "\n\nThese crews do not have a time on every stage and will be classified on the stages they completed:\n" . $missTxt . (count($incomplete) > 25 ? "\n…" : '') : '')
+         . "\n\nOnly do this on the Clerk of the Course's / Stewards' decision."; ?>
+  <a href="<?= h($self . '&final=1&confirm=1' . ($keep ? '&' . $keep : '')) ?>" class="<?= $FINAL ? 'on' : '' ?>" onclick="return confirm(<?= h(json_encode($ask)) ?>)" title="<?= $incomplete ? h(count($incomplete) . ' crew(s) without a time on every stage') : 'Every crew has a time on every stage' ?>">Final / Official (after <?= h($lastLoop) ?>)</a><?php endif; ?>
   <button class="p" onclick="window.print()">Print / Save as PDF</button>
-  <form method="get" id="setf"><input type="hidden" name="event_id" value="<?= (int)$eventId ?>"><input type="hidden" name="view" value="print"><input type="hidden" name="psheet" value="sprint"><?php if ($FINAL): ?><input type="hidden" name="final" value="1"><?php endif; ?>
+  <form method="get" id="setf"><input type="hidden" name="event_id" value="<?= (int)$eventId ?>"><input type="hidden" name="view" value="print"><input type="hidden" name="psheet" value="sprint"><?php if ($FINAL): ?><input type="hidden" name="final" value="1"><?php if ($CONFIRM): ?><input type="hidden" name="confirm" value="1"><?php endif; ?><?php endif; ?>
     <input class="s" name="doc" value="<?= h($docNo) ?>" placeholder="Doc no." title="Document number">
     <input class="s" name="round" value="<?= h($round) ?>" placeholder="Round" title="Championship round">
     <input name="coc" value="<?= h($prm('coc')) ?>" placeholder="Clerk of the Course" title="Clerk of the Course">
@@ -118,6 +133,7 @@ tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: e
   } catch (e) {}
 })();
 </script>
+<?php if ($FINAL && $incomplete): ?><div class="note">Final issued with <?= count($incomplete) ?> crew(s) not having a time on every stage: <?= h(implode(', ', array_map(fn($r) => '#' . $r['car_number'], $incomplete))) ?>. They are classified on the stages they completed. (This note does not print.)</div><?php endif; ?>
 <?php if ($finalRefused): ?><div class="note">Official results can only be published after <?= h($lastLoop) ?>, once every crew still running has a time on every stage. This sheet is shown as provisional.</div><?php endif; ?>
 <div class="wm"><img src="<?= h($RH_LOGO) ?>" alt=""></div>
 <div class="page">
@@ -138,7 +154,7 @@ tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: e
   </div>
   <div class="flag"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="cls">
-    <div><h2><?= h($docTitle) ?></h2><div class="sub">Each loop = Lane A + Lane B · Total = <?= h(implode(' + ', array_map(fn($n) => 'Loop ' . $n, range(1, max(1, (int)$SP['loops']))))) ?>, penalties included<?= $loop2Done ? '' : ' · crews with fewer stages done are ranked after those with more' ?></div></div>
+    <div><h2><?= h($docTitle) ?></h2><div class="sub">Each loop = Lane A + Lane B · Total = <?= h(implode(' + ', array_map(fn($n) => 'Loop ' . $n, range(1, max(1, (int)$SP['loops']))))) ?>, penalties included<?= $loop2Done ? '' : ' · crews with fewer stages done are ranked after those with more' ?><?= $cancelNote !== '' ? ' · ' . h($cancelNote) : '' ?></div></div>
     <div class="status<?= $FINAL ? ' off' : '' ?>"><?= $FINAL ? 'OFFICIAL RESULTS' : 'UNOFFICIAL RESULTS' ?></div>
   </div>
   <?php if (!$rows): ?>
@@ -147,7 +163,7 @@ tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: e
   <?= sprint_table($rows, $best, $SP) ?>
   <?php endif; ?>
   <div class="foot"><?= $FINAL
-      ? 'Final classification, approved by the Stewards of the Meeting.'
+      ? 'Final classification' . ($cancelled ? ' after ' . $lastLoop . ' (' . $cancelNote . ')' : '') . ', approved by the Stewards of the Meeting.'
       : ($loop2Done ? 'Provisional classification, published subject to any protests and appeals and to the approval of the Stewards of the Meeting.'
                     : 'Unofficial classification, published during the event for information. Times may change.') ?>
       MAX = maximum time, fastest time on that lane + 5 min (SSR Art. 12.6).
