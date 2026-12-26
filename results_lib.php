@@ -103,7 +103,9 @@ function rh_results_load(PDO $pdo, int $eventId): array {
         foreach($rhlRes->fetchAll() as $r){
             $sid=$r['section_id'];
             $did=$r['device_id'] ?? ('car_'.$r['car_number_raw']);
-            $carKey=$sid.'_'.($r['device_id']??$r['car_number_raw']);
+            // one finish per car and stage (the newest row comes first); keyed by the car number only:
+            // a tracker id and another car's number must never be taken for the same car
+            $carKey=$sid.'_car_'.trim((string)$r['car_number_raw']);
             if(isset($rhlSeen[$carKey])) continue;
             $rhlSeen[$carKey]=true;
             if(!$r['device_id']){
