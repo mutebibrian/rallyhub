@@ -29,7 +29,7 @@ if ($eventId) {
         FROM section_times st
         JOIN devices d ON st.device_id = d.id
         JOIN rally_sections s ON st.section_id = s.id
-        WHERE (s.event_id=? OR st.event_id=?) AND st.status IN ('completed','notional')
+        WHERE (s.event_id=? OR st.event_id=?) AND st.status IN ('completed','notional') AND COALESCE(s.status,'') <> 'cancelled'
         GROUP BY d.id
         ORDER BY total_seconds ASC
     ");
@@ -43,7 +43,7 @@ if ($eventId) {
     $sStmt = $pdo->prepare("
         SELECT s.id, s.section_name, s.section_code, s.distance_km, s.surface, s.difficulty
         FROM rally_sections s
-        WHERE s.event_id = ?
+        WHERE s.event_id = ? AND COALESCE(s.status,'') <> 'cancelled'
         ORDER BY s.section_name
     ");
     $sStmt->execute([$eventId]);
