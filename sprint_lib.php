@@ -174,7 +174,7 @@ function sp_status($r, int $runsNeeded = 0) {
 }
 
 /** The classification table, exactly the sheet's columns */
-function sprint_table(array $rows, array $best, array $SP = []): string {
+function sprint_table(array $rows, array $best, array $SP = [], bool $srStatus = true): string {   // $srStatus false: no SR and Status columns
     $loops = max(1, (int)($SP['loops'] ?? 2)); $lanes = $SP['lanes'] ?? ['A', 'B']; $need = (int)($SP['runsNeeded'] ?? 0);
     $codes = [];   // [loop][lane] => 'SS1'
     foreach ($SP['plan'] ?? [] as $p) $codes[$p['loop']][$p['lane']] = $p['code'];
@@ -183,7 +183,7 @@ function sprint_table(array $rows, array $best, array $SP = []): string {
     <thead>
       <tr><th rowspan="2">Pos</th><th rowspan="2">No.</th><th rowspan="2">Crew</th><th rowspan="2">Vehicle</th><th rowspan="2">Class</th>
         <?php for ($L = 1; $L <= $loops; $L++): ?><th colspan="<?= count($lanes) + 1 ?>" class="lp">Loop <?= $L ?></th><?php endfor; ?>
-        <th rowspan="2">Total<br>Time</th><th rowspan="2">SR</th><th rowspan="2">Diff<br>Leader</th><th rowspan="2">Diff<br>Previous</th><th rowspan="2">Status</th></tr>
+        <th rowspan="2">Total<br>Time</th><?php if ($srStatus): ?><th rowspan="2">SR</th><?php endif; ?><th rowspan="2">Diff<br>Leader</th><th rowspan="2">Diff<br>Previous</th><?php if ($srStatus): ?><th rowspan="2">Status</th><?php endif; ?></tr>
       <tr><?php for ($L = 1; $L <= $loops; $L++): foreach ($lanes as $ln): ?><th class="ln">Lane <?= h($ln) ?><?php if (!empty($codes[$L][$ln])): ?><small><?= h($codes[$L][$ln]) ?></small><?php endif; ?></th><?php endforeach; ?><th class="lt">Loop <?= $L ?><br>Time</th><?php endfor; ?></tr>
     </thead>
     <tbody>
@@ -201,10 +201,10 @@ function sprint_table(array $rows, array $best, array $SP = []): string {
           <td class="t lt<?= $win ? ' b' : '' ?>"><?= $lp['total'] !== null ? h(sp_t($lp['total'])) . ($win ? '<span class="w">FASTEST</span>' : '') : '' ?></td>
         <?php endfor; ?>
         <td class="t tot"><?= $r['ok'] ? h(sp_t($r['grand_total'])) : '' ?></td>
-        <td><?= $r['sr'] ? 'SR' : '' ?></td>
+        <?php if ($srStatus): ?><td><?= $r['sr'] ? 'SR' : '' ?></td><?php endif; ?>
         <td class="t"><?= $r['ok'] ? h(sp_d($r['dfl'])) : '' ?></td>
         <td class="t"><?= $r['ok'] ? h(sp_d($r['dpv'])) : '' ?></td>
-        <td><?= h(sp_status($r, $need)) ?></td>
+        <?php if ($srStatus): ?><td><?= h(sp_status($r, $need)) ?></td><?php endif; ?>
       </tr>
     <?php endforeach; ?>
     </tbody>
