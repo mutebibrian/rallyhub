@@ -59,8 +59,8 @@ $entryOf = function ($r) use ($ENTRY) {
 };
 $normNo = fn($r) => ltrim(trim((string)$r['car_number']), '0') ?: trim((string)$r['car_number']);
 $classSecs = [];
-$crcRows = $crcNos ? array_filter($rows, fn($r) => in_array($normNo($r), $crcNos, true))
-                   : (function_exists('rh_in_category') ? array_filter($rows, fn($r) => rh_in_category($entryOf($r), 'CRC')) : []);
+// CRC: crews with Cup = CRC (or class CRC) on the Entry List, plus any car numbers typed on the sheet
+$crcRows = array_filter($rows, fn($r) => in_array($normNo($r), $crcNos, true) || (function_exists('rh_in_category') && rh_in_category($entryOf($r), 'CRC')));
 $classSecs[] = ['CRC', 'Class Winners', $crcRows];
 if (function_exists('rh_in_category')) {
     $classSecs[] = ['Buggies', 'FIA X Cars', array_filter($rows, fn($r) => rh_in_category($entryOf($r), 'X Cars'))];
@@ -183,7 +183,7 @@ tr.p1 td.pc { box-shadow: inset 1.6mm 0 0 #d4a017; } tr.p2 td.pc { box-shadow: i
 })();
 </script>
 <?php if ($FINAL && $incomplete): ?><div class="note">Final issued with <?= count($incomplete) ?> crew(s) not having a time on every stage: <?= h(implode(', ', array_map(fn($r) => '#' . $r['car_number'], $incomplete))) ?>. They are classified on the stages they completed. (This note does not print.)</div><?php endif; ?>
-<?php if ($rows): ?><div class="note" style="background:#e8f1fb;color:#123">Class pages: <?php foreach ($classSecs as [$cN, , $cR]): ?><b><?= h($cN) ?></b> <?= h(implode(', ', array_map(fn($r) => '#' . trim((string)$r['car_number']), array_filter($cR, fn($r) => $r['ok'])))) ?> &nbsp; <?php endforeach; ?><?= $crcNos ? '' : '<b>CRC</b>: none set, type the CRC car numbers in the box above and press Set.' ?> Classes come from the Entry List (Drive / Class).</div><?php endif; ?>
+<?php if ($rows): ?><div class="note" style="background:#e8f1fb;color:#123">Class pages: <?php foreach ($classSecs as [$cN, , $cR]): ?><b><?= h($cN) ?></b> <?= h(implode(', ', array_map(fn($r) => '#' . trim((string)$r['car_number']), array_filter($cR, fn($r) => $r['ok'])))) ?> &nbsp; <?php endforeach; ?>Change a crew's Drive, Class or Cup (CRC) on the <a href="entry_list.php?event_id=<?= (int)$eventId ?>">Entry List</a> and reload this page.</div><?php endif; ?>
 <?php if ($finalRefused): ?><div class="note">Official results can only be published after <?= h($lastLoop) ?>, once every crew still running has a time on every stage. This sheet is shown as provisional.</div><?php endif; ?>
 <div class="wm"><img src="<?= h($RH_LOGO) ?>" alt=""></div>
 <div class="page">

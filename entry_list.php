@@ -22,17 +22,19 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS rh_entry_edits (
     edited_by VARCHAR(100) NULL, edited_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY (car_id), KEY (edited_at))");
 
 // Editable fields => [label, max length]
+// Cup: a crew can also race in a cup such as the CRC, whatever its class or drive
+try { if (!$pdo->query("SHOW COLUMNS FROM cars LIKE 'cup'")->fetch()) $pdo->exec("ALTER TABLE cars ADD COLUMN cup VARCHAR(30) NOT NULL DEFAULT ''"); } catch (Throwable $e) {}
 $FIELDS = [
     'driver_name' => ['Driver', 100], 'co_driver_name' => ['Co-driver', 100], 'team_name' => ['Team', 100],
     'car_make' => ['Make', 50], 'car_model' => ['Model', 50], 'class_category' => ['Class', 30],
-    'division' => ['Division', 20], 'drivetrain' => ['Drive', 10], 'nationality' => ['Nat.', 10],
+    'division' => ['Division', 20], 'drivetrain' => ['Drive', 10], 'cup' => ['Cup', 30], 'nationality' => ['Nat.', 10],
     'co_driver_nationality' => ['Co nat.', 3], 'seeding_number' => ['Seed', 6], 'whatsapp' => ['WhatsApp', 20],
 ];
 $colInfo = $pdo->query("SHOW COLUMNS FROM cars")->fetchAll();
 $COLS = []; foreach ($colInfo as $c) $COLS[$c['Field']] = strtoupper((string)$c['Null']) === 'NO';   // field => NOT NULL
 $FIELDS = array_filter($FIELDS, fn($k) => isset($COLS[$k]), ARRAY_FILTER_USE_KEY);
 $DRIVES = ['', '4WD', '2WD', 'CRC'];
-$WCLS = ['driver_name' => 'w-l', 'co_driver_name' => 'w-l', 'team_name' => 'w-l', 'car_make' => 'w-mk', 'car_model' => 'w-m', 'class_category' => 'w-s', 'division' => 'w-s', 'drivetrain' => 'w-d', 'nationality' => 'w-xs', 'co_driver_nationality' => 'w-xs', 'seeding_number' => 'w-xs', 'whatsapp' => 'w-s'];
+$WCLS = ['driver_name' => 'w-l', 'co_driver_name' => 'w-l', 'team_name' => 'w-l', 'car_make' => 'w-mk', 'car_model' => 'w-m', 'class_category' => 'w-s', 'division' => 'w-s', 'drivetrain' => 'w-d', 'cup' => 'w-s', 'nationality' => 'w-xs', 'co_driver_nationality' => 'w-xs', 'seeding_number' => 'w-xs', 'whatsapp' => 'w-s'];
 
 // Events (for moving times when a number changes): default the live event, else the latest
 $events = [];
@@ -234,14 +236,14 @@ tr.add td { background:#eef4ff; }
 <?php if (!$showOut): ?>
 <tr class="add" data-id="0">
   <td class="num" data-l="No."><input name="car_number" placeholder="No."></td>
-  <?php foreach ($FIELDS as $k => [$l, $max]): ?><td class="<?= $WCLS[$k] ?? '' ?>" data-l="<?= h($l) ?>"><?php if ($k === 'drivetrain'): ?><select name="drivetrain"><?php foreach ($DRIVES as $d): ?><option value="<?= $d ?>"><?= $d === '' ? '–' : $d ?></option><?php endforeach; ?></select><?php else: ?><input name="<?= $k ?>" maxlength="<?= $max ?>" placeholder="<?= $k === 'driver_name' ? 'New crew: driver' : '' ?>"<?= in_array($k, ['class_category', 'division', 'car_make', 'team_name'], true) ? ' list="dl_' . $k . '"' : '' ?>><?php endif; ?></td><?php endforeach; ?>
+  <?php foreach ($FIELDS as $k => [$l, $max]): ?><td class="<?= $WCLS[$k] ?? '' ?>" data-l="<?= h($l) ?>"><?php if ($k === 'drivetrain'): ?><select name="drivetrain"><?php foreach ($DRIVES as $d): ?><option value="<?= $d ?>"><?= $d === '' ? '–' : $d ?></option><?php endforeach; ?></select><?php else: ?><input name="<?= $k ?>" maxlength="<?= $max ?>" placeholder="<?= $k === 'driver_name' ? 'New crew: driver' : '' ?>"<?= in_array($k, ['class_category', 'division', 'car_make', 'team_name', 'cup'], true) ? ' list="dl_' . $k . '"' : '' ?>><?php endif; ?></td><?php endforeach; ?>
   <td class="acts"><button type="button" class="btn p" data-act="add">Add crew</button> <span class="msg"></span></td>
 </tr>
 <?php endif; ?>
 <?php foreach ($cars as $c): ?>
 <tr data-id="<?= (int)$c['id'] ?>">
   <td class="num" data-l="No."><input name="car_number" value="<?= h($c['car_number']) ?>"<?= $showOut ? ' readonly' : '' ?>></td>
-  <?php foreach ($FIELDS as $k => [$l, $max]): $v = (string)($c[$k] ?? ''); ?><td class="<?= $WCLS[$k] ?? '' ?>" data-l="<?= h($l) ?>"><?php if ($k === 'drivetrain'): ?><select name="drivetrain"><?php foreach (array_unique(array_merge($DRIVES, [$v])) as $d): ?><option value="<?= h($d) ?>"<?= $d === strtoupper($v) || $d === $v ? ' selected' : '' ?>><?= $d === '' ? '–' : h($d) ?></option><?php endforeach; ?></select><?php else: ?><input name="<?= $k ?>" value="<?= h($v) ?>" maxlength="<?= $max ?>"<?= in_array($k, ['class_category', 'division', 'car_make', 'team_name'], true) ? ' list="dl_' . $k . '"' : '' ?>><?php endif; ?></td><?php endforeach; ?>
+  <?php foreach ($FIELDS as $k => [$l, $max]): $v = (string)($c[$k] ?? ''); ?><td class="<?= $WCLS[$k] ?? '' ?>" data-l="<?= h($l) ?>"><?php if ($k === 'drivetrain'): ?><select name="drivetrain"><?php foreach (array_unique(array_merge($DRIVES, [$v])) as $d): ?><option value="<?= h($d) ?>"<?= $d === strtoupper($v) || $d === $v ? ' selected' : '' ?>><?= $d === '' ? '–' : h($d) ?></option><?php endforeach; ?></select><?php else: ?><input name="<?= $k ?>" value="<?= h($v) ?>" maxlength="<?= $max ?>"<?= in_array($k, ['class_category', 'division', 'car_make', 'team_name', 'cup'], true) ? ' list="dl_' . $k . '"' : '' ?>><?php endif; ?></td><?php endforeach; ?>
   <td class="acts"><button type="button" class="btn s" data-act="save" disabled>Save</button>
     <?php if ($showOut): ?><button type="button" class="btn" data-act="restore">Restore</button><?php else: ?><button type="button" class="btn" data-act="withdraw" title="Take off the entry list (can be restored)">Withdraw</button><?php endif; ?>
     <span class="msg"></span></td>
@@ -250,7 +252,7 @@ tr.add td { background:#eef4ff; }
 <?php if (!$cars): ?><tr><td colspan="<?= count($FIELDS) + 2 ?>" style="padding:20px;text-align:center;color:#888"><?= $showOut ? 'No withdrawn crews.' : 'No crews yet: add one in the blue row.' ?></td></tr><?php endif; ?>
 </tbody></table>
 </div>
-<?php foreach (['class_category' => $classes, 'division' => $divs, 'car_make' => $makes, 'team_name' => $teams] as $k => $opts): ?>
+<?php foreach (['class_category' => $classes, 'division' => $divs, 'car_make' => $makes, 'team_name' => $teams, 'cup' => $sugg('cup', ['CRC'])] as $k => $opts): ?>
 <datalist id="dl_<?= $k ?>"><?php foreach ($opts as $o): ?><option value="<?= h($o) ?>"><?php endforeach; ?></datalist>
 <?php endforeach; ?>
 <div class="log"><h2>Recent changes</h2>

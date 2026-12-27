@@ -157,12 +157,13 @@ function rh_entry_list(PDO $pdo): array {
         $div = in_array('division', $cols, true) ? 'division' : "''";
         $conat = in_array('co_driver_nationality', $cols, true) ? 'co_driver_nationality' : "''";
         $drv = in_array('drivetrain', $cols, true) ? 'drivetrain' : "''";
-        foreach ($pdo->query("SELECT car_number, driver_name, co_driver_name, team_name, car_make, car_model, class_category, nationality, seeding_number, $div AS division, $conat AS co_nationality, $drv AS drivetrain FROM cars WHERE status = 'active'")->fetchAll(PDO::FETCH_ASSOC) as $c) {
+        $cup = in_array('cup', $cols, true) ? 'cup' : "''";
+        foreach ($pdo->query("SELECT car_number, driver_name, co_driver_name, team_name, car_make, car_model, class_category, nationality, seeding_number, $div AS division, $conat AS co_nationality, $drv AS drivetrain, $cup AS cup FROM cars WHERE status = 'active'")->fetchAll(PDO::FETCH_ASSOC) as $c) {
             $n = trim((string)$c['car_number']); if ($n === '') continue;
             $cache[$n] = ['car_number' => $n, 'driver_name' => trim((string)$c['driver_name']), 'co_driver' => trim((string)$c['co_driver_name']),
                 'team_name' => trim((string)$c['team_name']), 'car_model' => trim($c['car_make'] . ' ' . $c['car_model']),
                 'class' => trim((string)$c['class_category']), 'nationality' => trim((string)$c['nationality']),
-                'division' => trim((string)$c['division']), 'co_nationality' => strtoupper(trim((string)$c['co_nationality'])), 'seeding' => (int)$c['seeding_number'], 'drivetrain' => strtoupper(trim((string)$c['drivetrain']))];
+                'division' => trim((string)$c['division']), 'co_nationality' => strtoupper(trim((string)$c['co_nationality'])), 'seeding' => (int)$c['seeding_number'], 'drivetrain' => strtoupper(trim((string)$c['drivetrain'])), 'cup' => trim((string)$c['cup'])];
         }
     } catch (Throwable $e) {}
     return $cache;
@@ -195,6 +196,8 @@ function rh_penalty_rules(): array {
 function rh_result_categories(): array { return ['All','NRC','Prem','Div.1','Div.2','2WD','CRC','X Cars']; }
 /** FIA X Cars (buggies): class "FIA X Cars". They are not NRC / CRC cars and are ranked on their own. */
 function rh_is_xcar($class): bool { return stripos((string)$class, 'X Car') !== false; }
+/** In a cup (Entry List "Cup" column, e.g. CRC): "CRC", "CRC, Ladies" */
+function rh_in_cup(array $d, string $cup): bool { return in_array(strtoupper($cup), array_map('strtoupper', array_map('trim', preg_split('/[,;\/]+/', (string)($d['cup'] ?? '')))), true); }
 function rh_in_category(array $d, string $cat): bool {
     if (rh_is_xcar($d['class'] ?? '')) return $cat === 'All' || $cat === 'X Cars';
     $crc = stripos(trim((string)($d['class'] ?? '')), 'CRC') === 0;
@@ -206,7 +209,7 @@ function rh_in_category(array $d, string $cat): bool {
         case 'Div.1': return !$crc && $div === 'div1';
         case 'Div.2': return !$crc && $div === 'div2';
         case '2WD':   return !$crc && rh_penalty_category($d['class'] ?? '', $d['drivetrain'] ?? '') === '2WD';
-        case 'CRC':   return $crc;
+        case 'CRC':   return $crc || rh_in_cup($d, 'CRC');   // CRC class, or CRC cup on top of its class
         case 'X Cars': return false;
     }
     return true;
