@@ -149,7 +149,7 @@ tr.p1 td.pc { box-shadow: inset 1.6mm 0 0 #d4a017; } tr.p2 td.pc { box-shadow: i
 .csec h3 small { font-size: 9pt; color: #555; text-transform: none; font-weight: normal; margin-left: 2mm; }
 .empty { padding: 10mm; text-align: center; color: #555; border: .2mm solid #9e9e9e; }
 @media print { body { background: #fff; } .bar, .note { display: none; } .page { width: auto; margin: 0; padding: 0; box-shadow: none; } }
-@media (max-width: 900px) { .page { width: auto; margin: 8px; padding: 12px; overflow-x: auto; } .lh { grid-template-columns: 1fr; text-align: center; } .lh .logos, .doc { justify-self: center; } .cls { flex-wrap: wrap; } table { min-width: 900px; } }
+@media screen and (max-width: 900px) { .page { width: auto; margin: 8px; padding: 12px; overflow-x: auto; } .lh { grid-template-columns: 1fr; text-align: center; } .lh .logos, .doc { justify-self: center; } .cls { flex-wrap: wrap; } table { min-width: 900px; } }
 </style></head><body>
 <div class="bar">
   <a href="admin_results.php?event_id=<?= (int)$eventId ?>&view=print">← Back</a>
