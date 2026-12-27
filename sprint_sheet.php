@@ -219,18 +219,18 @@ foreach (['stw' => 'Chairman of the Stewards', 'obs' => 'Observer', 'cst' => 'Cl
       <h1><?= h($title) ?></h1>
       <div class="meta"><?= h(implode(' · ', array_filter([$venue, $when]))) ?></div>
     </div>
-    <div class="doc">
+    <?php if ($FINAL): ?><div></div><?php else: ?><div class="doc">
       <div><span>Document</span><b><?= $docNo !== '' ? h($docNo) : '&nbsp;' ?></b></div>
       <div><span>Date</span><b><?= h($now->format('j M Y')) ?></b></div>
       <div><span>Time</span><b><?= h($now->format('H:i')) ?></b></div>
       <div><span>From</span><b>Clerk of the Course</b></div>
       <div><span>To</span><b>All competitors</b></div>
-    </div>
+    </div><?php endif; ?>
   </div>
   <div class="flag"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="cls">
     <div><h2><?= h($docTitle) ?></h2></div>
-    <div class="status<?= $FINAL ? ' off' : '' ?>"><?= $FINAL ? 'OFFICIAL RESULTS' : 'UNOFFICIAL RESULTS' ?></div>
+    <?php if (!$FINAL): ?><div class="status">UNOFFICIAL RESULTS</div><?php endif; ?>
   </div>
   <?php if (!$rows): ?>
     <div class="empty">No times have been captured for this event yet.</div>
@@ -258,7 +258,7 @@ foreach (['stw' => 'Chairman of the Stewards', 'obs' => 'Observer', 'cst' => 'Cl
       <h1><?= h($title) ?></h1>
       <div class="meta"><?= h(implode(' · ', array_filter([$venue, $when]))) ?></div>
     </div>
-    <div class="status<?= $FINAL ? ' off' : '' ?>" style="justify-self:end"><?= $FINAL ? 'OFFICIAL RESULTS' : 'UNOFFICIAL RESULTS' ?></div>
+    <?php if ($FINAL): ?><div></div><?php else: ?><div class="status" style="justify-self:end">UNOFFICIAL RESULTS</div><?php endif; ?>
   </div>
   <div class="flag"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="cls"><div><h2>Class Results · <?= h(implode(' · ', array_map(fn($c) => $c[0], $classSecs))) ?></h2></div></div>
