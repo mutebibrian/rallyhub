@@ -176,7 +176,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     } elseif ($_POST['action'] === 'sheet_signature') {
         // Signature image of an official for the printed results sheet (stored per event)
         $role = (string)($_POST['role'] ?? '');
-        $ROLES = ['stw' => 'Chairman of the Stewards', 'obs' => 'Observer', 'cst' => 'Club Steward'];
+        $ROLES = ['stw' => 'Chairman of the Stewards', 'obs' => 'Observer', 'cst' => 'Steward'];
         $pdo->exec("CREATE TABLE IF NOT EXISTS rh_sheet_settings (event_id INT NOT NULL, k VARCHAR(40) NOT NULL, v VARCHAR(255) NOT NULL DEFAULT '', PRIMARY KEY (event_id, k))");
         $q = $pdo->prepare("SELECT v FROM rh_sheet_settings WHERE event_id = ? AND k = ?");
         if (!isset($ROLES[$role])) { $msg = 'Unknown signature.'; $msgOk = false; }

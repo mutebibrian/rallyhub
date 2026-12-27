@@ -34,7 +34,7 @@ $prm = fn($k, $max = 60) => trim(mb_substr((string)($_GET[$k] ?? ''), 0, $max));
 $coc   = $prm('coc') ?: (defined('CLERK_OF_COURSE') ? CLERK_OF_COURSE : '');
 $stw   = $prm('stw');                  // Chairman of the Stewards
 $obs   = $prm('obs');                  // Observer
-$cst   = $prm('cst');                  // Club Steward
+$cst   = $prm('cst');                  // Steward
 // Uploaded signature images (per event), shown above the signature lines
 $SIG = [];
 try { $q = $pdo->prepare("SELECT k, v FROM rh_sheet_settings WHERE event_id = ? AND k LIKE 'sig\\_%'"); $q->execute([(int)$eventId]);
@@ -178,7 +178,7 @@ tr.p1 td.pc { box-shadow: inset 1.6mm 0 0 #d4a017; } tr.p2 td.pc { box-shadow: i
     <input class="s" name="round" value="<?= h($round) ?>" placeholder="Round" title="Championship round">
     <input name="stw" value="<?= h($stw) ?>" placeholder="Chairman of Stewards" title="Chairman of the Stewards">
     <input name="obs" value="<?= h($obs) ?>" placeholder="Observer" title="Observer">
-    <input name="cst" value="<?= h($cst) ?>" placeholder="Club Steward" title="Club Steward">
+    <input name="cst" value="<?= h($cst) ?>" placeholder="Steward" title="Steward">
     <input name="crc" value="<?= h($crcList) ?>" placeholder="CRC cars e.g. 38,24,15" title="Car numbers in the CRC, comma separated">
     <button type="submit">Set</button></form>
 </div>
@@ -197,7 +197,7 @@ tr.p1 td.pc { box-shadow: inset 1.6mm 0 0 #d4a017; } tr.p2 td.pc { box-shadow: i
 <?php if ($FINAL && $incomplete): ?><div class="note">Final issued with <?= count($incomplete) ?> crew(s) not having a time on every stage: <?= h(implode(', ', array_map(fn($r) => '#' . $r['car_number'], $incomplete))) ?>. They are classified on the stages they completed. (This note does not print.)</div><?php endif; ?>
 <div class="sigp"><b>Signatures</b>
 <?php $bq = 'event_id=' . (int)$eventId . '&view=print&psheet=sprint' . (!empty($_GET['final']) ? '&final=1' : '') . (!empty($_GET['confirm']) ? '&confirm=1' : '') . '&' . http_build_query(array_filter(['stw' => $stw, 'obs' => $obs, 'cst' => $cst, 'doc' => $docNo, 'round' => $round], fn($v) => $v !== ''), '', '&', PHP_QUERY_RFC3986);
-foreach (['stw' => 'Chairman of the Stewards', 'obs' => 'Observer', 'cst' => 'Club Steward'] as $rk => $rl): ?>
+foreach (['stw' => 'Chairman of the Stewards', 'obs' => 'Observer', 'cst' => 'Steward'] as $rk => $rl): ?>
   <form method="post" action="admin_results.php" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="<?= h($CSRF ?? '') ?>"><input type="hidden" name="action" value="sheet_signature">
     <input type="hidden" name="event_id" value="<?= (int)$eventId ?>"><input type="hidden" name="role" value="<?= $rk ?>"><input type="hidden" name="back" value="<?= h($bq) ?>">
@@ -246,7 +246,7 @@ foreach (['stw' => 'Chairman of the Stewards', 'obs' => 'Observer', 'cst' => 'Cl
   <div class="sigs">
     <div class="sig"><?= $sigImg('stw') ?><div class="line"><b><?= h($stw) ?></b><span>Chairman of the Stewards</span></div><div class="tm">Time of publication: <?= h($now->format('H:i')) ?></div></div>
     <div class="sig"><?= $sigImg('obs') ?><div class="line"><b><?= h($obs) ?></b><span>Observer</span></div></div>
-    <div class="sig"><?= $sigImg('cst') ?><div class="line"><b><?= h($cst) ?></b><span>Club Steward</span></div></div>
+    <div class="sig"><?= $sigImg('cst') ?><div class="line"><b><?= h($cst) ?></b><span>Steward</span></div></div>
   </div>
 </div>
 <?php if ($rows && $classSecs): ?>
@@ -272,7 +272,7 @@ foreach (['stw' => 'Chairman of the Stewards', 'obs' => 'Observer', 'cst' => 'Cl
   <div class="sigs">
     <div class="sig"><?= $sigImg('stw') ?><div class="line"><b><?= h($stw) ?></b><span>Chairman of the Stewards</span></div><div class="tm">Time of publication: <?= h($now->format('H:i')) ?></div></div>
     <div class="sig"><?= $sigImg('obs') ?><div class="line"><b><?= h($obs) ?></b><span>Observer</span></div></div>
-    <div class="sig"><?= $sigImg('cst') ?><div class="line"><b><?= h($cst) ?></b><span>Club Steward</span></div></div>
+    <div class="sig"><?= $sigImg('cst') ?><div class="line"><b><?= h($cst) ?></b><span>Steward</span></div></div>
   </div>
 </div>
 <?php endif; ?>
