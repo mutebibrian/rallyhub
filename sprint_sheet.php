@@ -37,7 +37,18 @@ $docNo = $prm('doc', 12);              // document number on the notice board, e
 $round = $prm('round', 6);             // championship round
 // Class sections after the overall: CRC (car numbers typed on the sheet, since CRC is a cup entered
 // separately from the car's class), Buggies (FIA X Cars) and 2WD (from the entry list)
+// The CRC list is saved on the server for this event, so every print and link shows it
 $crcList = $prm('crc', 200);
+try {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS rh_sheet_settings (event_id INT NOT NULL, k VARCHAR(40) NOT NULL, v VARCHAR(255) NOT NULL DEFAULT '', PRIMARY KEY (event_id, k))");
+    if (array_key_exists('crc', $_GET)) {
+        $crcList = preg_replace('/[^0-9A-Za-z,; ]/', '', $crcList);
+        $pdo->prepare("REPLACE INTO rh_sheet_settings (event_id, k, v) VALUES (?, 'crc', ?)")->execute([(int)$eventId, $crcList]);
+    } else {
+        $q = $pdo->prepare("SELECT v FROM rh_sheet_settings WHERE event_id = ? AND k = 'crc'"); $q->execute([(int)$eventId]);
+        $crcList = (string)($q->fetchColumn() ?: '');
+    }
+} catch (Throwable $e) {}
 $crcNos = array_values(array_filter(array_map(fn($x) => ltrim(trim($x), '0') ?: trim($x), preg_split('/[\s,;]+/', $crcList)), fn($x) => $x !== ''));
 $ENTRY = function_exists('rh_entry_list') ? rh_entry_list($pdo) : [];
 $entryOf = function ($r) use ($ENTRY) {
@@ -162,7 +173,7 @@ tr.p1 td.pc { box-shadow: inset 1.6mm 0 0 #d4a017; } tr.p2 td.pc { box-shadow: i
 <script>
 // Remember the document details on this computer, so they are filled in next time
 (function () {
-  var K = 'rh_sprint_sheet_<?= (int)$eventId ?>', f = document.getElementById('setf'), names = ['doc', 'round', 'coc', 'stw', 'crc'];
+  var K = 'rh_sprint_sheet_<?= (int)$eventId ?>', f = document.getElementById('setf'), names = ['doc', 'round', 'coc', 'stw'];
   try {
     var u = new URLSearchParams(location.search), saved = JSON.parse(localStorage.getItem(K) || '{}'), add = false;
     if (names.every(function (n) { return !u.get(n); })) names.forEach(function (n) { if (saved[n]) { u.set(n, saved[n]); add = true; } });
@@ -172,6 +183,7 @@ tr.p1 td.pc { box-shadow: inset 1.6mm 0 0 #d4a017; } tr.p2 td.pc { box-shadow: i
 })();
 </script>
 <?php if ($FINAL && $incomplete): ?><div class="note">Final issued with <?= count($incomplete) ?> crew(s) not having a time on every stage: <?= h(implode(', ', array_map(fn($r) => '#' . $r['car_number'], $incomplete))) ?>. They are classified on the stages they completed. (This note does not print.)</div><?php endif; ?>
+<?php if ($rows): ?><div class="note" style="background:#e8f1fb;color:#123">Class pages: <?php foreach ($classSecs as [$cN, , $cR]): ?><b><?= h($cN) ?></b> <?= h(implode(', ', array_map(fn($r) => '#' . trim((string)$r['car_number']), array_filter($cR, fn($r) => $r['ok'])))) ?> &nbsp; <?php endforeach; ?><?= $crcNos ? '' : '<b>CRC</b>: none set, type the CRC car numbers in the box above and press Set.' ?> Classes come from the Entry List (Drive / Class).</div><?php endif; ?>
 <?php if ($finalRefused): ?><div class="note">Official results can only be published after <?= h($lastLoop) ?>, once every crew still running has a time on every stage. This sheet is shown as provisional.</div><?php endif; ?>
 <div class="wm"><img src="<?= h($RH_LOGO) ?>" alt=""></div>
 <div class="page">
