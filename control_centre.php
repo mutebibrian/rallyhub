@@ -35,6 +35,7 @@ $groups = [
     ],
     'Timing & Results' => [
         ['results_entry.php', 'Results Entry',   'Enter stage times',                  'fa-stopwatch'],
+        ['entry_list.php',    'Edit Entry List', 'Change numbers, crews, cars & classes', 'fa-pen-to-square'],
         ['time_entry.php',    'Stage Times',     'Type start & finish times (live)',   'fa-clock'],
         ['results.php',       'Results',         'Stage and overall results',          'fa-list-ol'],
         ['admin_results.php', 'Results Admin',   'Penalties and results export',       'fa-scale-balanced'],
