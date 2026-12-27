@@ -35,13 +35,18 @@ function sprint_plan(array $sections): array {
 function sprint_times(array $results, array $plan, int $extra = 300): array {
     $fast = [];
     foreach ($results as $sid => $rs) foreach ($rs as $x)
-        if (($x['status'] ?? '') === 'classified' && $x['time_seconds'] !== null && (!isset($fast[$sid]) || (float)$x['time_seconds'] < $fast[$sid])) $fast[$sid] = (float)$x['time_seconds'];
+        if (($x['status'] ?? '') === 'classified' && $x['time_seconds'] !== null && empty($x['restart']) && (!isset($fast[$sid]) || (float)$x['time_seconds'] < $fast[$sid])) $fast[$sid] = (float)$x['time_seconds'];
     $runOf = []; $maxOf = [];
     foreach ($results as $sid => $rs) foreach ($rs as $x) {
         $c = trim((string)($x['car_number'] ?? '')); $sid = (int)$sid; $st = (string)($x['status'] ?? '');
         if ($c === '' || !isset($plan[$sid])) continue;
         $pen = (float)($x['penalty_seconds'] ?? 0); $max = isset($fast[$sid]) ? $fast[$sid] + $extra : null;
-        if ($st === 'classified' && $x['time_seconds'] !== null) {
+        if (!empty($x['restart']) && $max !== null) {
+            // restarted after failing this lane: Art. 12.6 maximum (fastest time on the lane + 5 min)
+            // in place of the general restart rule; other penalties still count
+            $rs = 0.0; foreach ($x['penalty_items'] ?? [] as $it) if (in_array($it['rule'] ?? '', ['restart_ss', 'restart_sss'], true)) $rs += (float)($it['seconds'] ?? 0);
+            $t = $max + max(0.0, $pen - $rs); $capped = true;
+        } elseif ($st === 'classified' && $x['time_seconds'] !== null) {
             $raw = (float)$x['time_seconds']; $capped = $max !== null && $raw > $max + 0.0005;
             $t = ($capped ? $max : $raw) + $pen;
         } elseif ($st === 'dnf' && $max !== null) { $t = $max + $pen; $capped = true; }   // lane not completed
@@ -51,6 +56,17 @@ function sprint_times(array $results, array $plan, int $extra = 300): array {
         if (!array_key_exists($sid, $runOf[$c] ?? []) || ($t !== null && ($runOf[$c][$sid] === null || $t < $runOf[$c][$sid]))) {
             $runOf[$c][$sid] = $t; $maxOf[$c][$sid] = $capped;
         }
+    }
+    // A lane with no record at all, before a lane the crew did run in the same loop: it did not
+    // complete that lane, so it gets the maximum too (Art. 12.6). Lanes after its last one are not
+    // filled, so a crew still waiting to run a lane during the event is not given a maximum.
+    $order = array_keys($plan);
+    foreach ($runOf as $c => $got) foreach ($order as $i => $sid) {
+        if (array_key_exists($sid, $got) || !isset($fast[$sid])) continue;
+        foreach (array_slice($order, $i + 1) as $later)
+            if ($plan[$later]['loop'] === $plan[$sid]['loop'] && array_key_exists($later, $got)) {
+                $runOf[$c][$sid] = $fast[$sid] + $extra; $maxOf[$c][$sid] = true; break;
+            }
     }
     return [$runOf, $maxOf];
 }
