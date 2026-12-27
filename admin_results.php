@@ -173,6 +173,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $pdo->prepare("UPDATE rally_penalties SET voided_at = NOW(), voided_by = ? WHERE id = ? AND event_id = ? AND voided_at IS NULL")
             ->execute([(string)($_SESSION['username'] ?? 'admin'), (int)$_POST['id'], $eventId]);
         $msg = 'Penalty removed.';
+    } elseif ($_POST['action'] === 'sheet_signature') {
+        // Signature image of an official for the printed results sheet (stored per event)
+        $role = (string)($_POST['role'] ?? '');
+        $ROLES = ['stw' => 'Chairman of the Stewards', 'obs' => 'Observer', 'cst' => 'Club Steward'];
+        $pdo->exec("CREATE TABLE IF NOT EXISTS rh_sheet_settings (event_id INT NOT NULL, k VARCHAR(40) NOT NULL, v VARCHAR(255) NOT NULL DEFAULT '', PRIMARY KEY (event_id, k))");
+        $q = $pdo->prepare("SELECT v FROM rh_sheet_settings WHERE event_id = ? AND k = ?");
+        if (!isset($ROLES[$role])) { $msg = 'Unknown signature.'; $msgOk = false; }
+        elseif (!empty($_POST['remove'])) {
+            $q->execute([$eventId, 'sig_' . $role]); $old = (string)$q->fetchColumn();
+            $pdo->prepare("DELETE FROM rh_sheet_settings WHERE event_id = ? AND k = ?")->execute([$eventId, 'sig_' . $role]);
+            if ($old !== '' && preg_match('#^uploads/signatures/[a-z0-9_]+\.(png|jpg|webp)$#', $old)) @unlink(__DIR__ . '/' . $old);
+            $msg = $ROLES[$role] . ': signature removed.';
+        } else {
+            $f = $_FILES['sig'] ?? null;
+            $info = ($f && ($f['error'] ?? 1) === UPLOAD_ERR_OK && $f['size'] <= 2 * 1024 * 1024) ? @getimagesize($f['tmp_name']) : false;
+            $ext = $info ? ([IMAGETYPE_PNG => 'png', IMAGETYPE_JPEG => 'jpg', IMAGETYPE_WEBP => 'webp'][$info[2]] ?? null) : null;
+            if (!$ext) { $msg = 'Signature not saved: upload a PNG, JPG or WEBP picture under 2 MB.'; $msgOk = false; }
+            else {
+                $dir = __DIR__ . '/uploads/signatures'; if (!is_dir($dir)) @mkdir($dir, 0755, true);
+                $name = 'uploads/signatures/ev' . $eventId . '_' . $role . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+                if (!@move_uploaded_file($f['tmp_name'], __DIR__ . '/' . $name)) { $msg = 'Signature not saved: the server could not store the file.'; $msgOk = false; }
+                else {
+                    $q->execute([$eventId, 'sig_' . $role]); $old = (string)$q->fetchColumn();
+                    $pdo->prepare("REPLACE INTO rh_sheet_settings (event_id, k, v) VALUES (?, ?, ?)")->execute([$eventId, 'sig_' . $role, $name]);
+                    if ($old !== '' && preg_match('#^uploads/signatures/[a-z0-9_]+\.(png|jpg|webp)$#', $old)) @unlink(__DIR__ . '/' . $old);
+                    $msg = $ROLES[$role] . ': signature saved.';
+                }
+            }
+        }
     }
     // Back to the same view (a page refresh does not post again)
     $_SESSION['ar_msg'] = [$msg, $msgOk];

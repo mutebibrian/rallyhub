@@ -35,6 +35,11 @@ $coc   = $prm('coc') ?: (defined('CLERK_OF_COURSE') ? CLERK_OF_COURSE : '');
 $stw   = $prm('stw');                  // Chairman of the Stewards
 $obs   = $prm('obs');                  // Observer
 $cst   = $prm('cst');                  // Club Steward
+// Uploaded signature images (per event), shown above the signature lines
+$SIG = [];
+try { $q = $pdo->prepare("SELECT k, v FROM rh_sheet_settings WHERE event_id = ? AND k LIKE 'sig\\_%'"); $q->execute([(int)$eventId]);
+      foreach ($q->fetchAll() as $x) if (is_file(__DIR__ . '/' . $x['v'])) $SIG[substr($x['k'], 4)] = $x['v']; } catch (Throwable $e) {}
+$sigImg = fn($k) => isset($SIG[$k]) ? '<img class="sigimg" src="' . h($SIG[$k]) . '?v=' . substr(md5($SIG[$k]), 0, 6) . '" alt="">' : '';
 $docNo = $prm('doc', 12);              // document number on the notice board, e.g. 5.2
 $round = $prm('round', 6);             // championship round
 // Class sections after the overall: CRC (car numbers typed on the sheet, since CRC is a cup entered
@@ -130,7 +135,11 @@ tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: e
 .nc td { color: #444; }
 .foot { margin-top: 4mm; font-size: 8.5pt; color: #333; }
 .sigs { display: flex; justify-content: space-between; gap: 20mm; margin-top: 12mm; page-break-inside: avoid; }
-.sig { flex: 0 0 70mm; } .sig .line { border-top: .3mm solid #000; margin-top: 14mm; padding-top: 1.2mm; }
+.sig { flex: 0 0 70mm; position: relative; } .sig .line { border-top: .3mm solid #000; margin-top: 14mm; padding-top: 1.2mm; }
+.sigimg { position: absolute; left: 2mm; bottom: calc(100% - 15.5mm); max-height: 16mm; max-width: 60mm; object-fit: contain; }
+.sigp { background: #fff; margin: 0; padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 13px; border-bottom: 1px solid #ddd; }
+.sigp form { display: flex; gap: 6px; align-items: center; margin: 0; } .sigp img { height: 28px; border: 1px solid #ddd; background: #fff; }
+.sigp button { border: 0; border-radius: 5px; padding: 5px 9px; cursor: pointer; } .sigp .x { background: #eee; }
 .sig b { display: block; font-size: 10.5pt; min-height: 4mm; } .sig span { font-size: 9.5pt; color: #333; }
 .sig .tm { font-size: 8.5pt; color: #555; margin-top: 1mm; }
 /* Top three: gold, silver, bronze */
@@ -150,7 +159,7 @@ tr.p1 td.pc { box-shadow: inset 1.6mm 0 0 #d4a017; } tr.p2 td.pc { box-shadow: i
 .csec h3 { margin: 0 0 2mm; font-size: 13pt; text-transform: uppercase; border-left: 2mm solid #c8102e; padding-left: 2.5mm; }
 .csec h3 small { font-size: 9pt; color: #555; text-transform: none; font-weight: normal; margin-left: 2mm; }
 .empty { padding: 10mm; text-align: center; color: #555; border: .2mm solid #9e9e9e; }
-@media print { body { background: #fff; } .bar, .note { display: none; } .page { width: auto; margin: 0; padding: 0; box-shadow: none; } }
+@media print { body { background: #fff; } .bar, .note, .sigp { display: none; } .page { width: auto; margin: 0; padding: 0; box-shadow: none; } }
 @media screen and (max-width: 900px) { .page { width: auto; margin: 8px; padding: 12px; overflow-x: auto; } .lh { grid-template-columns: 1fr; text-align: center; } .lh .logos, .doc { justify-self: center; } .cls { flex-wrap: wrap; } table { min-width: 900px; } }
 </style></head><body>
 <div class="bar">
@@ -186,6 +195,19 @@ tr.p1 td.pc { box-shadow: inset 1.6mm 0 0 #d4a017; } tr.p2 td.pc { box-shadow: i
 })();
 </script>
 <?php if ($FINAL && $incomplete): ?><div class="note">Final issued with <?= count($incomplete) ?> crew(s) not having a time on every stage: <?= h(implode(', ', array_map(fn($r) => '#' . $r['car_number'], $incomplete))) ?>. They are classified on the stages they completed. (This note does not print.)</div><?php endif; ?>
+<div class="sigp"><b>Signatures</b>
+<?php $bq = 'event_id=' . (int)$eventId . '&view=print&psheet=sprint' . (!empty($_GET['final']) ? '&final=1' : '') . (!empty($_GET['confirm']) ? '&confirm=1' : '') . '&' . http_build_query(array_filter(['stw' => $stw, 'obs' => $obs, 'cst' => $cst, 'doc' => $docNo, 'round' => $round], fn($v) => $v !== ''), '', '&', PHP_QUERY_RFC3986);
+foreach (['stw' => 'Chairman of the Stewards', 'obs' => 'Observer', 'cst' => 'Club Steward'] as $rk => $rl): ?>
+  <form method="post" action="admin_results.php" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="<?= h($CSRF ?? '') ?>"><input type="hidden" name="action" value="sheet_signature">
+    <input type="hidden" name="event_id" value="<?= (int)$eventId ?>"><input type="hidden" name="role" value="<?= $rk ?>"><input type="hidden" name="back" value="<?= h($bq) ?>">
+    <span><?= h($rl) ?>:</span>
+    <?php if (isset($SIG[$rk])): ?><img src="<?= h($SIG[$rk]) ?>" alt=""><button class="x" name="remove" value="1" onclick="return confirm('Remove this signature?')">Remove</button><?php endif; ?>
+    <input type="file" name="sig" accept="image/png,image/jpeg,image/webp" onchange="this.form.submit()" title="Upload a signature picture (PNG with a transparent background looks best)">
+  </form>
+<?php endforeach; ?>
+</div>
+<?php if (!empty($msg)): ?><div class="note" style="background:<?= !empty($msgOk) ? '#e8f7ee;color:#0a5' : '#fde8e8;color:#900' ?>"><?= h($msg) ?></div><?php endif; ?>
 <?php if ($rows): ?><div class="note" style="background:#e8f1fb;color:#123">Class pages: <?php foreach ($classSecs as [$cN, , $cR]): ?><b><?= h($cN) ?></b> <?= h(implode(', ', array_map(fn($r) => '#' . trim((string)$r['car_number']), array_filter($cR, fn($r) => $r['ok'])))) ?> &nbsp; <?php endforeach; ?>Change a crew's Drive, Class or Cup (CRC) on the <a href="entry_list.php?event_id=<?= (int)$eventId ?>">Entry List</a> and reload this page.</div><?php endif; ?>
 <?php if ($finalRefused): ?><div class="note">Official results can only be published after <?= h($lastLoop) ?>, once every crew still running has a time on every stage. This sheet is shown as provisional.</div><?php endif; ?>
 <div class="wm"><img src="<?= h($RH_LOGO) ?>" alt=""></div>
@@ -222,9 +244,9 @@ tr.p1 td.pc { box-shadow: inset 1.6mm 0 0 #d4a017; } tr.p2 td.pc { box-shadow: i
                     : 'Unofficial classification, published during the event for information. Times may change.') ?>
       MAX = maximum time, fastest time on that lane + 5 min (SSR Art. 12.6).</div>
   <div class="sigs">
-    <div class="sig"><div class="line"><b><?= h($stw) ?></b><span>Chairman of the Stewards</span></div><div class="tm">Time of publication: <?= h($now->format('H:i')) ?></div></div>
-    <div class="sig"><div class="line"><b><?= h($obs) ?></b><span>Observer</span></div></div>
-    <div class="sig"><div class="line"><b><?= h($cst) ?></b><span>Club Steward</span></div></div>
+    <div class="sig"><?= $sigImg('stw') ?><div class="line"><b><?= h($stw) ?></b><span>Chairman of the Stewards</span></div><div class="tm">Time of publication: <?= h($now->format('H:i')) ?></div></div>
+    <div class="sig"><?= $sigImg('obs') ?><div class="line"><b><?= h($obs) ?></b><span>Observer</span></div></div>
+    <div class="sig"><?= $sigImg('cst') ?><div class="line"><b><?= h($cst) ?></b><span>Club Steward</span></div></div>
   </div>
 </div>
 <?php if ($rows && $classSecs): ?>
@@ -248,9 +270,9 @@ tr.p1 td.pc { box-shadow: inset 1.6mm 0 0 #d4a017; } tr.p2 td.pc { box-shadow: i
   </div>
   <?php endforeach; ?>
   <div class="sigs">
-    <div class="sig"><div class="line"><b><?= h($stw) ?></b><span>Chairman of the Stewards</span></div><div class="tm">Time of publication: <?= h($now->format('H:i')) ?></div></div>
-    <div class="sig"><div class="line"><b><?= h($obs) ?></b><span>Observer</span></div></div>
-    <div class="sig"><div class="line"><b><?= h($cst) ?></b><span>Club Steward</span></div></div>
+    <div class="sig"><?= $sigImg('stw') ?><div class="line"><b><?= h($stw) ?></b><span>Chairman of the Stewards</span></div><div class="tm">Time of publication: <?= h($now->format('H:i')) ?></div></div>
+    <div class="sig"><?= $sigImg('obs') ?><div class="line"><b><?= h($obs) ?></b><span>Observer</span></div></div>
+    <div class="sig"><?= $sigImg('cst') ?><div class="line"><b><?= h($cst) ?></b><span>Club Steward</span></div></div>
   </div>
 </div>
 <?php endif; ?>
