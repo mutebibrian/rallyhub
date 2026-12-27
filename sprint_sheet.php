@@ -78,7 +78,7 @@ $when = !empty($event['event_date']) ? date('j F Y', strtotime($event['event_dat
 $self = 'admin_results.php?event_id=' . (int)$eventId . '&view=print&psheet=sprint';
 $keep = http_build_query(array_filter(['coc' => $prm('coc'), 'stw' => $stw, 'obs' => $obs, 'cst' => $cst, 'doc' => $docNo, 'round' => $round, 'crc' => $crcList], fn($v) => $v !== ''));
 // FMU NCR Art. 64.2: Unofficial during the event, Provisional at its end, Final once the Stewards approve
-$docTitle = $FINAL ? 'Final Classification' . ($cancelled ? ' after ' . $lastLoop : '') : ($loop2Done ? 'Provisional Classification' : 'Unofficial Classification after ' . $after);
+$docTitle = $FINAL ? 'Final Classification' : ($loop2Done ? 'Provisional Classification' : 'Unofficial Classification after ' . $after);
 ?><!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= h($title) ?> – <?= h($docTitle) ?></title>
