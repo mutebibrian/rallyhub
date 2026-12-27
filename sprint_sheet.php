@@ -35,6 +35,27 @@ $coc   = $prm('coc') ?: (defined('CLERK_OF_COURSE') ? CLERK_OF_COURSE : '');
 $stw   = $prm('stw');                  // Chairman of the Stewards
 $docNo = $prm('doc', 12);              // document number on the notice board, e.g. 5.2
 $round = $prm('round', 6);             // championship round
+// Class sections after the overall: CRC (car numbers typed on the sheet, since CRC is a cup entered
+// separately from the car's class), Buggies (FIA X Cars) and 2WD (from the entry list)
+$crcList = $prm('crc', 200);
+$crcNos = array_values(array_filter(array_map(fn($x) => ltrim(trim($x), '0') ?: trim($x), preg_split('/[\s,;]+/', $crcList)), fn($x) => $x !== ''));
+$ENTRY = function_exists('rh_entry_list') ? rh_entry_list($pdo) : [];
+$entryOf = function ($r) use ($ENTRY) {
+    $n = trim((string)$r['car_number']);
+    if (isset($ENTRY[$n])) return $ENTRY[$n];
+    foreach ($ENTRY as $k => $d) if (ctype_digit((string)$k) && ctype_digit($n) && (int)$k === (int)$n) return $d;
+    return ['class' => $r['class'] ?? '', 'drivetrain' => '', 'division' => ''];
+};
+$normNo = fn($r) => ltrim(trim((string)$r['car_number']), '0') ?: trim((string)$r['car_number']);
+$classSecs = [];
+$crcRows = $crcNos ? array_filter($rows, fn($r) => in_array($normNo($r), $crcNos, true))
+                   : (function_exists('rh_in_category') ? array_filter($rows, fn($r) => rh_in_category($entryOf($r), 'CRC')) : []);
+$classSecs[] = ['CRC', 'Class Winners', $crcRows];
+if (function_exists('rh_in_category')) {
+    $classSecs[] = ['Buggies', 'FIA X Cars', array_filter($rows, fn($r) => rh_in_category($entryOf($r), 'X Cars'))];
+    $classSecs[] = ['2WD', 'Two-wheel drive', array_filter($rows, fn($r) => rh_in_category($entryOf($r), '2WD'))];
+}
+$classSecs = array_values(array_filter($classSecs, fn($c) => count(array_filter($c[2], fn($r) => $r['ok'])) > 0));
 $logo = $champLogo ?? LOGO_FMU;
 $RH_LOGO = 'uploads/rallyhublogo.png';
 $venue = '';
@@ -42,7 +63,7 @@ try { $q = $pdo->prepare("SELECT location FROM rally_events WHERE id = ?"); $q->
 if ($venue === '') $venue = trim((string)($branding['venue'] ?? ''));
 $when = !empty($event['event_date']) ? date('j F Y', strtotime($event['event_date'])) : '';
 $self = 'admin_results.php?event_id=' . (int)$eventId . '&view=print&psheet=sprint';
-$keep = http_build_query(array_filter(['coc' => $prm('coc'), 'stw' => $stw, 'doc' => $docNo, 'round' => $round], fn($v) => $v !== ''));
+$keep = http_build_query(array_filter(['coc' => $prm('coc'), 'stw' => $stw, 'doc' => $docNo, 'round' => $round, 'crc' => $crcList], fn($v) => $v !== ''));
 // FMU NCR Art. 64.2: Unofficial during the event, Provisional at its end, Final once the Stewards approve
 $docTitle = $FINAL ? 'Final Classification' . ($cancelled ? ' after ' . $lastLoop : '') : ($loop2Done ? 'Provisional Classification' : 'Unofficial Classification after ' . $after);
 ?><!DOCTYPE html>
@@ -99,6 +120,22 @@ tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: e
 .sig { flex: 0 0 80mm; } .sig .line { border-top: .3mm solid #000; margin-top: 14mm; padding-top: 1.2mm; }
 .sig b { display: block; font-size: 10.5pt; min-height: 4mm; } .sig span { font-size: 9.5pt; color: #333; }
 .sig .tm { font-size: 8.5pt; color: #555; margin-top: 1mm; }
+/* Top three: gold, silver, bronze */
+tr.pod td { -webkit-print-color-adjust: exact; print-color-adjust: exact; font-weight: bold; }
+tbody tr.p1 td, tbody tr.p1 td.lt { background: #fff1c1 !important; } tbody tr.p2 td, tbody tr.p2 td.lt { background: #e7ecf1 !important; } tbody tr.p3 td, tbody tr.p3 td.lt { background: #f6e2d0 !important; }
+tr.p1 td.pc { box-shadow: inset 1.6mm 0 0 #d4a017; } tr.p2 td.pc { box-shadow: inset 1.6mm 0 0 #8f9aa5; } tr.p3 td.pc { box-shadow: inset 1.6mm 0 0 #b06a2c; }
+.md { display: inline-block; width: 5.4mm; height: 5.4mm; line-height: 5.4mm; border-radius: 50%; color: #fff; text-align: center; font-weight: bold; font-size: 8.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.md1 { background: #d4a017; } .md2 { background: #8f9aa5; } .md3 { background: #b06a2c; }
+.pods { display: flex; gap: 4mm; margin: 0 0 3mm; }
+.podb { flex: 1; display: flex; align-items: center; gap: 3mm; border: .5mm solid; border-radius: 2.5mm; padding: 2mm 3mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.podb.p1 { border-color: #d4a017; background: #fff8dc; } .podb.p2 { border-color: #8f9aa5; background: #f1f4f7; } .podb.p3 { border-color: #b06a2c; background: #fbeee2; }
+.podb .md { width: 8mm; height: 8mm; line-height: 8mm; font-size: 12pt; flex: none; }
+.podb .pn { flex: 1; min-width: 0; } .podb .pn b { display: block; font-size: 10pt; } .podb .pn span { font-size: 8.5pt; color: #444; }
+.podb .pt { font-family: "DejaVu Sans Mono", Consolas, monospace; font-weight: bold; font-size: 11pt; }
+.clsp { page-break-before: always; }
+.csec { page-break-inside: avoid; margin-top: 5mm; }
+.csec h3 { margin: 0 0 2mm; font-size: 13pt; text-transform: uppercase; border-left: 2mm solid #c8102e; padding-left: 2.5mm; }
+.csec h3 small { font-size: 9pt; color: #555; text-transform: none; font-weight: normal; margin-left: 2mm; }
 .empty { padding: 10mm; text-align: center; color: #555; border: .2mm solid #9e9e9e; }
 @media print { body { background: #fff; } .bar, .note { display: none; } .page { width: auto; margin: 0; padding: 0; box-shadow: none; } }
 @media (max-width: 900px) { .page { width: auto; margin: 8px; padding: 12px; overflow-x: auto; } .lh { grid-template-columns: 1fr; text-align: center; } .lh .logos, .doc { justify-self: center; } .cls { flex-wrap: wrap; } table { min-width: 900px; } }
@@ -119,12 +156,13 @@ tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: e
     <input class="s" name="round" value="<?= h($round) ?>" placeholder="Round" title="Championship round">
     <input name="coc" value="<?= h($prm('coc')) ?>" placeholder="Clerk of the Course" title="Clerk of the Course">
     <input name="stw" value="<?= h($stw) ?>" placeholder="Chairman of Stewards" title="Chairman of the Stewards">
+    <input name="crc" value="<?= h($crcList) ?>" placeholder="CRC cars e.g. 38,24,15" title="Car numbers in the CRC, comma separated">
     <button type="submit">Set</button></form>
 </div>
 <script>
 // Remember the document details on this computer, so they are filled in next time
 (function () {
-  var K = 'rh_sprint_sheet_<?= (int)$eventId ?>', f = document.getElementById('setf'), names = ['doc', 'round', 'coc', 'stw'];
+  var K = 'rh_sprint_sheet_<?= (int)$eventId ?>', f = document.getElementById('setf'), names = ['doc', 'round', 'coc', 'stw', 'crc'];
   try {
     var u = new URLSearchParams(location.search), saved = JSON.parse(localStorage.getItem(K) || '{}'), add = false;
     if (names.every(function (n) { return !u.get(n); })) names.forEach(function (n) { if (saved[n]) { u.set(n, saved[n]); add = true; } });
@@ -160,6 +198,7 @@ tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: e
   <?php if (!$rows): ?>
     <div class="empty">No times have been captured for this event yet.</div>
   <?php else: ?>
+  <?= sprint_podium($rows) ?>
   <?= sprint_table($rows, $best, $SP) ?>
   <?php endif; ?>
   <div class="foot"><?= $FINAL
@@ -173,5 +212,31 @@ tbody tr:nth-child(even) td { background: #fafafa; -webkit-print-color-adjust: e
     <?php if ($FINAL || $stw !== ''): ?><div class="sig"><div class="line"><b><?= h($stw) ?></b><span>Chairman of the Stewards</span></div></div><?php endif; ?>
   </div>
 </div>
+<?php if ($rows && $classSecs): ?>
+<div class="page clsp">
+  <div class="lh">
+    <div class="logos"><img src="<?= h($logo) ?>" alt="FMU"><?php if (!empty($clubLogo)): ?><img src="<?= h($clubLogo) ?>" alt="Organising club"><?php endif; ?></div>
+    <div class="mid">
+      <div class="champ">FMU Sprint Championship<?= $round !== '' ? ' · Round ' . h($round) : '' ?></div>
+      <h1><?= h($title) ?></h1>
+      <div class="meta"><?= h(implode(' · ', array_filter([$venue, $when]))) ?></div>
+    </div>
+    <div class="status<?= $FINAL ? ' off' : '' ?>" style="justify-self:end"><?= $FINAL ? 'OFFICIAL RESULTS' : 'UNOFFICIAL RESULTS' ?></div>
+  </div>
+  <div class="flag"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="cls"><div><h2>Class Results · <?= h(implode(' · ', array_map(fn($c) => $c[0], $classSecs))) ?></h2><div class="sub"><?= h($docTitle) ?> · each class ranked on its own<?= $cancelNote !== '' ? ' · ' . h($cancelNote) : '' ?></div></div></div>
+  <?php foreach ($classSecs as [$cName, $cSub, $cRows]): $cRows = sprint_rerank(array_values($cRows)); ?>
+  <div class="csec">
+    <h3><?= h($cName) ?><small><?= h($cSub) ?></small></h3>
+    <?= sprint_podium($cRows) ?>
+    <?= sprint_table($cRows, $best, $SP) ?>
+  </div>
+  <?php endforeach; ?>
+  <div class="sigs">
+    <div class="sig"><div class="line"><b><?= $coc !== '' ? h($coc) : '' ?></b><span>Clerk of the Course</span></div><div class="tm">Time of publication: <?= h($now->format('H:i')) ?></div></div>
+    <?php if ($FINAL || $stw !== ''): ?><div class="sig"><div class="line"><b><?= h($stw) ?></b><span>Chairman of the Stewards</span></div></div><?php endif; ?>
+  </div>
+</div>
+<?php endif; ?>
 </body></html>
 <?php exit;

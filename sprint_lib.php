@@ -131,6 +131,31 @@ function sprint_build(PDO $pdo, int $eventId, array $sections, array $results, a
             'loops' => $loops, 'lanes' => $lanes, 'after' => $after, 'plan' => $plan, 'runsNeeded' => $runsNeeded];
 }
 
+/** Rows of one class only, ranked again within that class (positions and gaps) */
+function sprint_rerank(array $rows): array {
+    $pos = 0; $lead = []; $prev = [];
+    foreach ($rows as &$r) {
+        if (!$r['ok']) { $r['pos'] = ''; continue; }
+        $r['pos'] = ++$pos; $k = $r['runs'];
+        $r['dfl'] = isset($lead[$k]) ? round($r['grand_total'] - $lead[$k], 3) : null;
+        $r['dpv'] = isset($prev[$k]) ? round($r['grand_total'] - $prev[$k], 3) : null;
+        $lead[$k] ??= $r['grand_total']; $prev[$k] = $r['grand_total'];
+    }
+    unset($r);
+    return $rows;
+}
+/** Gold / silver / bronze boxes for the first three ranked crews */
+function sprint_podium(array $rows): string {
+    $top = array_slice(array_values(array_filter($rows, fn($r) => $r['ok'])), 0, 3);
+    if (!$top) return '';
+    $o = '<div class="pods">';
+    foreach ($top as $i => $r) {
+        $n = $i + 1; $no = trim((string)$r['car_number']);
+        $o .= '<div class="podb p' . $n . '"><span class="md md' . $n . '">' . $n . '</span><div class="pn"><b>#' . h($no) . ' ' . h(sp_name($r['driver_name'] ?? '')) . '</b><span>' . h(sp_name($r['co_driver'] ?? '')) . '&nbsp;</span></div><div class="pt">' . h(sp_t($r['grand_total'])) . '</div></div>';
+    }
+    return $o . '</div>';
+}
+
 // --- Formatting
 function sp_t($sec) {   // 2:43.000 / 1:02:43.000
     if ($sec === null) return '';
@@ -166,8 +191,8 @@ function sprint_table(array $rows, array $best, array $SP = []): string {
         $no = trim((string)$r['car_number']); $no = '#' . (ctype_digit($no) ? str_pad($no, 2, '0', STR_PAD_LEFT) : $no);
         $crew = implode(' / ', array_filter([sp_name($r['driver_name'] ?? ''), sp_name($r['co_driver'] ?? '')], fn($x) => $x !== ''));
         $veh = sp_name(trim((string)($r['car_model'] ?? '') ?: (string)($r['vehicle_name'] ?? ''))); ?>
-      <tr class="<?= $r['ok'] ? '' : 'nc' ?>">
-        <td><?= h($r['pos']) ?></td><td><?= h($no) ?></td><td><?= h($crew) ?></td><td><?= h($veh) ?></td><td><?= h(trim((string)($r['class'] ?? ''))) ?></td>
+      <tr class="<?= $r['ok'] ? ((int)$r['pos'] >= 1 && (int)$r['pos'] <= 3 ? 'pod p' . (int)$r['pos'] : '') : 'nc' ?>">
+        <td class="pc"><?= $r['ok'] && (int)$r['pos'] <= 3 ? '<span class="md md' . (int)$r['pos'] . '">' . (int)$r['pos'] . '</span>' : h($r['pos']) ?></td><td><?= h($no) ?></td><td><?= h($crew) ?></td><td><?= h($veh) ?></td><td><?= h(trim((string)($r['class'] ?? ''))) ?></td>
         <?php for ($L = 1; $L <= $loops; $L++): $lp = $r['loops'][$L] ?? ['lanes' => [], 'total' => null];
             foreach ($lanes as $ln): $x = $lp['lanes'][$ln] ?? null; ?>
           <td class="t"><?= $x ? ($x['out'] ? 'DSQ' : h(sp_t($x['time'])) . (!empty($x['max']) ? '<span class="w">MAX</span>' : '')) : '' ?></td>
