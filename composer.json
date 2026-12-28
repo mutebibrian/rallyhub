@@ -2,13 +2,6 @@
     "name": "walts/rallyhub",
     "description": "Rally Hub Organiser",
     "require": {
-        "mpdf/mpdf": "^8.3",
-        "anthropic-ai/sdk": "^1.25",
-        "guzzlehttp/guzzle": "^8.9"
-    },
-    "config": {
-        "allow-plugins": {
-            "php-http/discovery": false
-        }
+        "mpdf/mpdf": "^8.3"
     }
 }

@@ -32,9 +32,6 @@ return [
     // 'at_username' => '',
     // 'at_api_key'  => '',
     // 'at_sender'   => '',
-    // Website chat assistant (site_chat.php, Claude API). Set with: bash tools/set_chat_key.sh
-    // 'anthropic_api_key' => 'sk-ant-...',
-    // 'chat_daily_limit'  => 1000,    // replies per day for the whole website (cost cap)
     // Contact shown on privacy.php (public page)
     // 'privacy_email' => '',
     // 'privacy_phone' => '',
