@@ -40,7 +40,8 @@ function sprint_times(array $results, array $plan, int $extra = 300): array {
     foreach ($results as $sid => $rs) foreach ($rs as $x) {
         $c = trim((string)($x['car_number'] ?? '')); $sid = (int)$sid; $st = (string)($x['status'] ?? '');
         if ($c === '' || !isset($plan[$sid])) continue;
-        $pen = (float)($x['penalty_seconds'] ?? 0); $max = isset($fast[$sid]) ? $fast[$sid] + $extra : null;
+        $pen = (float)($x['penalty_seconds'] ?? 0) + (float)($x['road_penalty_seconds'] ?? 0);   // stage + road-section penalties
+        $max = isset($fast[$sid]) ? $fast[$sid] + $extra : null;
         if (!empty($x['restart']) && $max !== null) {
             // restarted after failing this lane: Art. 12.6 maximum (fastest time on the lane + 5 min)
             // in place of the general restart rule; other penalties still count
