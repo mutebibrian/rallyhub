@@ -18,8 +18,8 @@ import html, json, re, datetime, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent / 'website'
 SITE = 'https://rally-hub.app'
 EMAIL = 'info@rally-hub.app'
-WHATSAPP = ''          # international format, digits only, e.g. '2567XXXXXXXX'
-PHONE = ''             # as shown, e.g. '+256 7XX XXX XXX'
+WHATSAPP = '256754665613'   # international format, digits only
+PHONE = '+256 754 665613'
 SOCIAL = []            # e.g. ['https://www.facebook.com/...', 'https://www.instagram.com/...']
 RESULTS = 'https://tracking.rally-hub.app/results_public.php'
 FAN = 'https://fan.rally-hub.app/'
@@ -67,12 +67,6 @@ def site_footer():
     f = footer   # the home page footer, with its links to sections of the home page made absolute
     f = re.sub(r'href="#', 'href="/#', f)   # any link left to a section of the home page
     f = f.replace('src="android-chrome', 'src="/android-chrome').replace('src="assets/', 'src="/assets/')
-    if PHONE:
-        f = f.replace(f'<li><a href="mailto:{EMAIL}">{EMAIL}</a></li>',
-                      f'<li><a href="mailto:{EMAIL}">{EMAIL}</a></li><li><a href="tel:{re.sub(r"[^+0-9]", "", PHONE)}">{e(PHONE)}</a></li>')
-    if WHATSAPP:
-        f = f.replace('<li><a href="/contact/">Get a Quote</a></li>',
-                      f'<li><a href="https://wa.me/{WHATSAPP}" rel="noopener">WhatsApp us</a></li><li><a href="/contact/">Get a Quote</a></li>')
     return f
 
 ORG = {'@type': 'Organization', '@id': SITE + '/#org', 'name': 'Rally Hub', 'url': SITE + '/',
