@@ -14,7 +14,7 @@ for a in "$@"; do case "$a" in --apply) APPLY=1;; --root=*) ROOT="${a#--root=}";
 
 if [ -z "$ROOT" ]; then
   # the DocumentRoot of the Apache site whose ServerName (or alias) is rally-hub.app
-  for f in $(grep -l -i -E "^\s*Server(Name|Alias)\s.*(^|[ \t])(www\.)?rally-hub\.app(\s|$)" /etc/apache2/sites-enabled/*.conf 2>/dev/null); do
+  for f in $(grep -l -i -E "^[[:space:]]*Server(Name|Alias)[[:space:]](.*[[:space:]])?(www\.)?rally-hub\.app([[:space:]]|$)" /etc/apache2/sites-enabled/*.conf 2>/dev/null); do
     r=$(grep -i -m1 -E "^\s*DocumentRoot" "$f" | awk '{print $2}' | tr -d '"')
     [ -n "$r" ] && { ROOT="$r"; CONF="$f"; break; }
   done
