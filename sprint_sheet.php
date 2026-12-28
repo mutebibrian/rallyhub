@@ -159,7 +159,10 @@ tr.p1 td.pc { box-shadow: inset 1.6mm 0 0 #d4a017; } tr.p2 td.pc { box-shadow: i
 .csec h3 { margin: 0 0 2mm; font-size: 13pt; text-transform: uppercase; border-left: 2mm solid #c8102e; padding-left: 2.5mm; }
 .csec h3 small { font-size: 9pt; color: #555; text-transform: none; font-weight: normal; margin-left: 2mm; }
 .empty { padding: 10mm; text-align: center; color: #555; border: .2mm solid #9e9e9e; }
-@media print { body { background: #fff; } .bar, .note, .sigp { display: none; } .page { width: auto; margin: 0; padding: 0; box-shadow: none; } }
+@media print { body { background: #fff; } .bar, .note, .sigp { display: none; } .page { width: 277mm; margin: 0 auto; padding: 0; box-shadow: none; break-inside: avoid; } .page + .page { break-before: page; } }
+/* While printing, each page is shrunk to fit one A4 landscape sheet (see the script at the end) */
+.fitting .page { width: 277mm !important; padding: 0 !important; margin: 0 !important; }
+.page.tight th, .page.tight td { padding: .7mm 1.2mm; } .page.tight .csec { margin-top: 3mm; } .page.tight .sigs { margin-top: 7mm; }
 @media screen and (max-width: 900px) { .page { width: auto; margin: 8px; padding: 12px; overflow-x: auto; } .lh { grid-template-columns: 1fr; text-align: center; } .lh .logos, .doc { justify-self: center; } .cls { flex-wrap: wrap; } table { min-width: 900px; } }
 </style></head><body>
 <div class="bar">
@@ -276,5 +279,33 @@ foreach (['stw' => 'Chairman of the Stewards', 'obs' => 'Observer', 'cst' => 'St
   </div>
 </div>
 <?php endif; ?>
+<script>
+/* Fit every page onto one printed sheet: A4 landscape minus the @page margins = 277 x 189 mm. */
+(function () {
+  var MM = 96 / 25.4, H = 186 * MM;   // a little under 189 mm so rounding never spills onto a new sheet
+  function fit() {
+    document.documentElement.classList.add('fitting');
+    document.querySelectorAll('.page').forEach(function (p) {
+      p.style.zoom = ''; p.classList.remove('tight');
+      var h = p.getBoundingClientRect().height, z = 1;
+      if (h <= H) return;
+      p.classList.add('tight');                // first close up the row spacing, then shrink only what is still needed
+      h = p.getBoundingClientRect().height;
+      if (h <= H) return;
+      z = Math.floor(H / h * 1000) / 1000;
+      for (var i = 0; i < 25; i++) {          // re-measure: text wrapping can change once shrunk
+        p.style.zoom = String(z);
+        if (p.getBoundingClientRect().height <= H) break;
+        z = Math.floor(z * 970) / 1000;
+      }
+    });
+    document.documentElement.classList.remove('fitting');
+  }
+  function unfit() { document.querySelectorAll('.page').forEach(function (p) { p.style.zoom = ''; p.classList.remove('tight'); }); }
+  window.addEventListener('beforeprint', fit);
+  window.addEventListener('afterprint', unfit);
+  if (window.matchMedia) { var m = window.matchMedia('print'); var cb = function (e) { if (e.matches) fit(); }; m.addEventListener ? m.addEventListener('change', cb) : m.addListener(cb); }
+})();
+</script>
 </body></html>
 <?php exit;
