@@ -5,6 +5,7 @@
  *   php tools/sms_final_results.php --event=15 --cars=3            preview: the SMS car 3 would get, and to which number
  *   php tools/sms_final_results.php --event=15 --cars=3 --apply    send it
  *   php tools/sms_final_results.php --event=15 --all [--apply]     every classified crew with a phone number
+ *   add --short: one SMS without the web link (use when a network such as Airtel refuses the long text)
  * A crew that was already sent the same text is skipped (add --again to send anyway). Each send is logged in rhl_wa_log.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -45,7 +46,8 @@ function classRows(array $results, array $secs, array $devices, array $legs, str
 }
 }
 
-$o = getopt('', ['event:', 'cars:', 'all', 'apply', 'again']);
+$o = getopt('', ['event:', 'cars:', 'all', 'apply', 'again', 'short']);
+$short = isset($o['short']);   // one SMS (160 characters) and no web link: some networks (Airtel) drop longer texts or texts with links
 $eid = (int)($o['event'] ?? 0);
 if (!$eid || (!isset($o['cars']) && !isset($o['all']))) { fwrite(STDERR, "Usage: php tools/sms_final_results.php --event=ID (--cars=3[,5,...] | --all) [--apply]\n"); exit(1); }
 $apply = isset($o['apply']);
@@ -102,6 +104,14 @@ foreach ($rows as $r) {
              . " Full results: $link";
     } else {
         $txt = "Rally Hub: $ename FINAL RESULTS. #$car $driver: not classified. Winner: $winName " . $fmt($win['grand_total']) . ". Full results: $link";
+    }
+    if ($short) {   // one SMS, no link
+        $ev = trim(preg_replace('/\bChampions\b\s*/i', '', $ename));
+        $res = $r['ok'] ? "P{$r['pos']}/$total, " . $fmt($r['grand_total']) . (isset($clsPos[$car]) ? ', ' . implode(', ', $clsPos[$car]) : '') : 'not classified';
+        $tail = $r['ok'] && $r['pos'] == 1 ? ' Congratulations!' : " Winner $winName " . $fmt($win['grand_total']) . '.';
+        $txt = "Rally Hub: $ev FINAL. #$car $driver $res.$tail";
+        if (strlen($txt) > 160) $txt = "Rally Hub: $ev FINAL. #$car $driver $res.";
+        if (strlen($txt) > 160) $txt = substr($txt, 0, 160);
     }
     $phone = rh_wa_normalize((string)($cr['whatsapp'] ?? ''));
     printf("#%-4s %-24s %s\n      %s\n      (%d characters, %d SMS)\n", $car, $driver, $phone !== '' ? '+' . $phone : 'NO PHONE NUMBER', $txt, strlen($txt), (int)ceil(strlen($txt) / 153));
