@@ -4,7 +4,7 @@
  *   - copies fan_app/fan_seo.php into the fan site as rh_seo.php (title, description, share
  *     previews for WhatsApp / Facebook / X, structured data for Google)
  *   - index.php: loads rh_seo.php first (backup kept, checked with php -l, put back if wrong)
- *   - robots.txt and sitemap.xml
+ *   - robots.txt and sitemap.xml (the front page and every rally page, ?rally=<key>)
  *
  * Usage (on the server, from /var/www/html):
  *   php tools/fan_seo_install.php            # shows what it would do
@@ -51,12 +51,21 @@ else {
 // 3. robots.txt and sitemap.xml
 $robots = "User-agent: *\nAllow: /\n\nSitemap: https://fan.rally-hub.app/sitemap.xml\n";
 $today = date('Y-m-d');
+// Every rally page: read the event picker on the live front page (?rally=<key> for each option)
+$keys = [];
+$ctx = stream_context_create(['http' => ['timeout' => 20, 'header' => "User-Agent: RallyHub-sitemap\r\n"]]);
+$home = @file_get_contents('https://fan.rally-hub.app/', false, $ctx);
+if ($home && preg_match_all('~<option[^>]*value=["\']([a-z0-9_\-]+)["\']~i', $home, $mm)) $keys = array_values(array_unique($mm[1]));
+echo $keys ? "  sitemap: front page + " . count($keys) . " rally pages\n" : "  sitemap: could not read the rally list from the live site, front page only\n";
 $sitemap = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
   . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' . "\n"
-  . "  <url>\n    <loc>https://fan.rally-hub.app/</loc>\n    <lastmod>$today</lastmod>\n    <changefreq>hourly</changefreq>\n    <priority>1.0</priority>\n"
-  . "    <image:image><image:loc>https://tracking.rally-hub.app/fan_app/boxing-day-2026-share.jpg</image:loc></image:image>\n  </url>\n"
-  . "  <url>\n    <loc>https://tracking.rally-hub.app/results_public.php?event_id=15</loc>\n    <lastmod>$today</lastmod>\n    <changefreq>hourly</changefreq>\n    <priority>0.8</priority>\n  </url>\n"
-  . "</urlset>\n";
+  . "  <url>\n    <loc>https://fan.rally-hub.app/</loc>\n    <lastmod>$today</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n"
+  . "    <image:image><image:loc>https://tracking.rally-hub.app/fan_app/boxing-day-2026-share.jpg</image:loc></image:image>\n  </url>\n";
+foreach ($keys as $k) {
+    if ($k === 'boxing_day_2026') continue;   // same page as the front page
+    $sitemap .= "  <url>\n    <loc>https://fan.rally-hub.app/?rally=" . htmlspecialchars(rawurlencode($k), ENT_XML1) . "</loc>\n    <lastmod>$today</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n";
+}
+$sitemap .= "</urlset>\n";
 foreach (['robots.txt' => $robots, 'sitemap.xml' => $sitemap] as $f => $body) {
     $p = "$root/$f"; $old = is_file($p) ? file_get_contents($p) : null;
     if ($old === $body) { echo "= $f\n"; continue; }
