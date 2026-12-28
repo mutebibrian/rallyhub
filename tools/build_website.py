@@ -138,6 +138,7 @@ def page(slug, title, desc, h1, lead, body, ld=None, crumbs=None, image='/assets
 <script>
 {nav_js.strip()}
 </script>
+<script src="/assets/js/chat.js" defer></script>
 </body>
 </html>
 '''

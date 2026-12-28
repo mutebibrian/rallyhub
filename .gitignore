@@ -11,6 +11,7 @@ config/database.php
 config/database.php.bak*
 config/mail.php
 config/secrets.php
+config/secrets.php.*
 config/users.php
 config/vapid.php
 website/rallyhub-website.zip
