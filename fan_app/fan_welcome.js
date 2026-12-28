@@ -104,7 +104,7 @@
     '#rhW .wh-evt{flex:1 1 180px;min-width:0}#rhW .wh-evt b{display:block;font-size:15.5px}#rhW .wh-evt small{color:rgba(255,255,255,.75);font-size:13px}' +
     '#rhW .wh-cd{display:flex;gap:6px}#rhW .wh-cd span{min-width:50px;text-align:center;background:rgba(0,0,0,.28);border-radius:10px;padding:6px 4px}' +
     '#rhW .wh-cd b{display:block;font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1}#rhW .wh-cd small{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:rgba(255,255,255,.7)}' +
-    '#rhW .wh-live{background:#e10600;border-radius:999px;padding:6px 12px;font-weight:900;font-size:13px;letter-spacing:1px}' +
+    '#rhW .wh-live{background:#e10600;border-radius:999px;padding:6px 12px;font-weight:900;font-size:13px;letter-spacing:1px}#rhW .wh-live.done{background:#16a34a}' +
     '#rhW .wf{display:grid;grid-template-columns:1fr;gap:10px;margin:0 0 20px}' +
     '@media (min-width:560px){#rhW .wf{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (min-width:900px){#rhW .wf{grid-template-columns:repeat(3,minmax(0,1fr))}}' +
     '#rhW .wf-c{display:flex;align-items:flex-start;gap:12px;background:#fff;border:1px solid #e8edf3;border-radius:16px;padding:14px;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:transform .15s,box-shadow .15s}' +
@@ -170,6 +170,7 @@
 
   // 1. Welcome
   var EVENT_START = '2026-12-26T11:00:00+03:00';
+  var EVENT_END = '2026-12-26T18:00:00+03:00';   // after this the card says FINISHED, not LIVE NOW
   var ICONS = {"clock": "<circle cx=\"12\" cy=\"13\" r=\"8\"/><path d=\"M12 9v4l2.5 2.5M9 2h6M12 2v3\"/>", "list": "<path d=\"M9 6h11M9 12h11M9 18h11\"/><circle cx=\"4.5\" cy=\"6\" r=\"1.3\"/><circle cx=\"4.5\" cy=\"12\" r=\"1.3\"/><circle cx=\"4.5\" cy=\"18\" r=\"1.3\"/>", "trophy": "<path d=\"M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9.5 17h5\"/>", "route": "<circle cx=\"6\" cy=\"19\" r=\"2.2\"/><circle cx=\"18\" cy=\"5\" r=\"2.2\"/><path d=\"M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16\"/>", "eye": "<path d=\"M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "flag": "<path d=\"M5 21V4M5 4h13l-2.5 4L18 12H5\"/>"};
   function icon(n) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[n] + '</svg>'; }
   function welcome() {
@@ -196,6 +197,7 @@
     (function tick() {
       if (!root || !root.contains(cd)) return;
       var d = t0 - Date.now();
+      if (Date.now() >= new Date(EVENT_END).getTime()) { cd.innerHTML = '<span class="wh-live done">FINISHED &middot; RESULTS</span>'; return; }
       if (d <= 0) { cd.innerHTML = '<span class="wh-live">LIVE NOW</span>'; return; }
       var D = Math.floor(d / 864e5), H = Math.floor(d / 36e5) % 24, M = Math.floor(d / 6e4) % 60;
       cd.innerHTML = [[D, 'days'], [H, 'hrs'], [M, 'min']].map(function (x) { return '<span><b>' + (x[0] < 10 ? '0' : '') + x[0] + '</b><small>' + x[1] + '</small></span>'; }).join('');

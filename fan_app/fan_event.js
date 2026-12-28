@@ -23,12 +23,13 @@
     stages: [
       {code: 'SS1A', name: 'Loop 1', loop: 1},
       {code: 'SS1B', name: 'Loop 1', loop: 1},
-      {code: 'SS2A', name: 'Loop 2', loop: 2},
-      {code: 'SS2B', name: 'Loop 2', loop: 2}
+      {code: 'SS2A', name: 'Loop 2', loop: 2, cancelled: true},
+      {code: 'SS2B', name: 'Loop 2', loop: 2, cancelled: true}
     ],
+    notice: 'Loop 2 (SS2A and SS2B) was red-flagged and cancelled. The final classification is after Loop 1.',
     results: 'https://tracking.rally-hub.app/results_public.php?event_id=15',
     eventId: 15,
-    startListConfirmed: false,   // crews not yet confirmed: the start list shows 'Upcoming' only. Set to true once the entry list is final.
+    startListConfirmed: true,    // false: the start list shows 'Upcoming' only. true once the entry list is final.
     mapQuery: 'Festino City, Mukono, Uganda',
     // event sponsors (logos in fan_app/sponsors/), shown sliding along the bottom of the app
     sponsors: [
@@ -103,7 +104,7 @@
     '.bd-loop:after{content:"";flex:1;height:1px;background:var(--bd-line)}.bd-loop:first-child{margin-top:0}' +
     '.bd-stage h4{margin:0;font:800 1.1rem Inter,sans-serif}.bd-stage p{margin:.2rem 0 0;color:var(--bd-mute);font-size:.82rem}' +
     '.bd-stage .bd-st{margin-left:auto;font:800 .62rem Inter,sans-serif;letter-spacing:1.5px;padding:.35rem .6rem;border-radius:999px;background:#fff5db;color:#b45309;white-space:nowrap}' +
-    '.bd-stage .bd-st.live{background:#e10600;color:#fff}.bd-stage .bd-st.done{background:#dcfce7;color:#166534}' +
+    '.bd-stage .bd-st.live{background:#e10600;color:#fff}.bd-stage .bd-st.done{background:#dcfce7;color:#166534}.bd-stage .bd-st.cancel{background:#fee2e2;color:#b91c1c}' +
     '.bd-note{margin:.8rem 0 0;font-size:.82rem;color:var(--bd-mute);text-align:center}' +
     '.bd-sl{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:.8rem}' +
     '.bd-start{background:var(--bd-card);border:1px solid var(--bd-line);border-radius:16px;overflow:hidden;color:var(--bd-text)}' +
@@ -242,7 +243,8 @@
     var stagesHtml = EV.stages.map(function (s) {
       var head = s.loop !== lastLoop ? '<div class="bd-loop">LOOP ' + s.loop + '</div>' : ''; lastLoop = s.loop;
       return head + '<div class="bd-stage' + (/B$/i.test(s.code) ? ' lane-b' : '') + '"><div class="bd-code">' + esc(s.code) + '</div><div><h4>' + esc(s.name) + '</h4>' +
-        '<p><i class="fas fa-clock"></i> ' + (s.loop === 1 ? 'Start 11:00' : 'After Loop 1') + ' &nbsp;·&nbsp; two cars per start</p></div><span class="bd-st" data-bd-st>UPCOMING</span></div>';
+        '<p><i class="fas fa-clock"></i> ' + (s.loop === 1 ? 'Start 11:00' : 'After Loop 1') + ' &nbsp;·&nbsp; two cars per start</p></div>' +
+        (s.cancelled ? '<span class="bd-st cancel">CANCELLED</span>' : '<span class="bd-st" data-bd-st>UPCOMING</span>') + '</div>';
     }).join('');
 
     var wrap = document.createElement('div'); wrap.className = 'bd-wrap'; wrap.id = 'bdEvent';
@@ -274,7 +276,8 @@
 
       header('bd-stages', 'fa-flag-checkered', 'STAGES') +
       '<div class="bd-stages">' + stagesHtml + '</div>' +
-      '<p class="bd-note">Sprint format: two cars start simultaneously, side by side. Each crew drives SS1A and SS1B in Loop 1, then SS2A and SS2B in Loop 2.</p>' +
+      '<p class="bd-note">Sprint format: two cars start simultaneously, side by side. Each crew drives SS1A and SS1B in Loop 1, then SS2A and SS2B in Loop 2.' +
+        (EV.notice ? ' <b>' + esc(EV.notice) + '</b>' : '') + '</p>' +
 
       header('bd-startlist', 'fa-list-ol', 'START LIST', 'Upcoming') +
       '<div id="bdStartList"><div class="bd-empty"><i class="fas fa-list-ol"></i>Loading the start list&hellip;</div></div>' +
@@ -313,10 +316,13 @@
 
     // Phones: each tab is its own screen (Home, Start list, Results, Map), not one long page
     var wrapEl = document.getElementById('bdEvent');
+    var over = new Date() >= EV.endOfDay;   // the event has finished
     var tiles = document.createElement('div'); tiles.className = 'bd-tiles';
     tiles.innerHTML =
-      '<a href="#start"><i class="fas fa-list-ol"></i><b>Start list</b><small>Who is racing</small></a>' +
-      '<a href="#results"><i class="fas fa-trophy"></i><b>Live results</b><small>Stage times</small></a>' +
+      (over ? '<a href="#start"><i class="fas fa-list-ol"></i><b>Entry list</b><small>Crews and stages</small></a>' +
+              '<a href="#results"><i class="fas fa-trophy"></i><b>Results</b><small>Final times</small></a>'
+            : '<a href="#start"><i class="fas fa-list-ol"></i><b>Start list</b><small>Who is racing</small></a>' +
+              '<a href="#results"><i class="fas fa-trophy"></i><b>Live results</b><small>Stage times</small></a>') +
       '<a href="#map"><i class="fas fa-location-dot"></i><b>Directions</b><small>Get to Festino City</small></a>' +
       '<a href="' + EV.results + '&alerts=1"><i class="fas fa-bell"></i><b>Alerts</b><small>Stage starts, finishes, leaders</small></a>';
     var countEl = wrapEl.querySelector('.bd-count'); countEl.parentNode.insertBefore(tiles, countEl.nextSibling);
@@ -335,7 +341,7 @@
     var tabs = document.createElement('nav'); tabs.id = 'bdTabs'; tabs.setAttribute('aria-label', 'Sections');
     tabs.innerHTML =
       '<a href="#home" data-t="home"><i class="fas fa-house"></i>Home</a>' +
-      '<a href="#start" data-t="start"><i class="fas fa-list-ol"></i>Start list</a>' +
+      '<a href="#start" data-t="start"><i class="fas fa-list-ol"></i>' + (over ? 'Entry list' : 'Start list') + '</a>' +
       '<a href="#results" data-t="results"><i class="fas fa-trophy"></i>Results</a>' +
       '<a href="#map" data-t="map"><i class="fas fa-map-location-dot"></i>Map</a>' +
       '<a href="' + EV.results + '&alerts=1" data-t="alerts"><i class="fas fa-bell"></i>Alerts</a>';
@@ -388,7 +394,7 @@
   function showResults(done) {
     var box = document.getElementById('bdResBox'); if (!box || box.getAttribute('data-on')) return;
     box.setAttribute('data-on', '1');
-    box.innerHTML = '<div class="bd-res-bar"><span id="bdResNote">' + (done ? 'Final times as captured. The official classification is published by the Clerk of the Course.' : 'Live: times appear as soon as the marshals record them.') + '</span>' +
+    box.innerHTML = '<div class="bd-res-bar"><span id="bdResNote">' + (done ? 'Final results after Loop 1. Open the full results page for every stage and class.' : 'Live: times appear as soon as the marshals record them.') + '</span>' +
       '<a class="bd-btn ghost" href="' + EV.results + '" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square"></i> Full results page</a></div>' +
       '<div class="bd-res"><iframe id="bdResults" title="Live results" src="' + EV.results + '&embed=1"></iframe></div>';
   }
@@ -441,8 +447,13 @@
         : '<div class="bd-live"><i class="fas fa-broadcast-tower"></i> LIVE NOW</div><a class="bd-btn ghost" style="margin-top:.8rem" href="#bd-results">Live results</a>';
       document.querySelectorAll('[data-bd-st]').forEach(function (el) { el.textContent = done ? 'FINISHED' : 'LIVE'; el.className = 'bd-st ' + (done ? 'done' : 'live'); });
       var tag = document.querySelector('.bd-tag'); if (tag) tag.lastChild.textContent = done ? 'Finished' : 'Live now';
+      if (done) {
+        [['bd-countdown', 'EVENT STATUS'], ['bd-results', 'RESULTS'], ['bd-startlist', 'ENTRY LIST']].forEach(function (h) {
+          var el = document.querySelector('#' + h[0] + ' > span'); if (el) el.textContent = h[1]; });
+        document.querySelectorAll('.bd-btns a[href="#bd-results"]').forEach(function (a) { a.innerHTML = '<i class="fas fa-trophy"></i> Results'; });
+      }
       showResults(done);
-      var note = document.getElementById('bdResNote'); if (note) note.textContent = done ? 'Final times as captured. The official classification is published by the Clerk of the Course.' : 'Live: times appear as soon as the marshals record them.';
+      var note = document.getElementById('bdResNote'); if (note) note.textContent = done ? 'Final results after Loop 1. Open the full results page for every stage and class.' : 'Live: times appear as soon as the marshals record them.';
       document.querySelectorAll('[data-bd-pill]').forEach(function (el) { el.textContent = done ? 'Finished' : 'Live'; el.className = 'bd-pill ' + (done ? 'done' : 'live'); });
     }
     if (statusBar && statusBar.text) {
