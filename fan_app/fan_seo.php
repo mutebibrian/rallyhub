@@ -145,7 +145,7 @@ ob_start(function ($html) use ($RH_SEO) {
               . '<p style="margin:0 0 10px">' . $e($desc) . ($featured ? ' <a href="' . $e($RH_SEO['results']) . '">Official results</a>.' : '') . '</p>'
               . '<h2 style="font-size:13px;margin:12px 0 4px;color:inherit">Rallies on Rally Hub</h2>'
               . '<ul style="margin:0;padding-left:18px;columns:2;column-gap:24px">' . implode('', $links) . '</ul>'
-              . '<p style="margin:10px 0 0">Rally Hub: live rally tracking, timing and results for motorsport in Uganda.</p></footer>';
+              . '<p style="margin:10px 0 0">Rally Hub: follow every car, every stage and every result live, at rallies and sprints across Africa and beyond.</p></footer>';
         $html = preg_replace('~</body>~i', $foot . '</body>', $html, 1);
     }
 
