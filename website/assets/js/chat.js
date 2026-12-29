@@ -35,7 +35,7 @@
     {id: 'events', k: ['event', 'events', 'experience', 'previous', 'past', 'portfolio', 'worked', 'jinja', 'hoima', 'nrc', 'rallies', 'done before'],
      a: "Events we have run include the KCB NRC 7 Bunyoro Region Rally in Hoima, the KCB NRC 8 MOSAC IUEA Rally Jinja (25 crews, eight stages, Time Controls and live results) and the Boxing Day Champions Sprint 2026 in Mukono (33 crews). See rally-hub.app/events/"},
     {id: 'fmu', k: ['fmu', 'federation', 'sanction', 'sanctioned', 'approved', 'fia', 'certified', 'regulations', 'rules'],
-     a: "Rally Hub is an FMU-sanctioned rally technology provider. Penalties follow the national rules and are approved by the Clerk of the Course, and our tracking follows the FIA rally safety tracking guidance, with logs for the stewards."},
+     a: "Our timing and penalties follow the national rules, and every penalty is approved by the Clerk of the Course, and our tracking follows the FIA rally safety tracking guidance, with logs for the stewards."},
     {id: 'recce', k: ['recce', 'route', 'routes', 'road book', 'roadbook', 'kml', 'mapping', 'map the', 'circuit', 'stage map'],
      a: "Before the event our crew drives every stage with Rally Hub Recorder, records the GPS route, exports KML files and produces the road book, marking hazards and spectator points. We map sprint circuits too."},
     {id: 'fans', k: ['fan', 'fans', 'spectator', 'spectators', 'watch', 'follow', 'viewing', 'where to watch'],
