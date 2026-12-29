@@ -305,9 +305,13 @@ def case(id, tag, name, meta, stats, sections, figure, podium=None, link=None):
     return (f'<article class="case" id="{id}"><div class="case-head"><span class="case-tag">{tag}</span><h2>{name}</h2><p class="case-meta">{meta}</p></div>'
             f'<div class="case-stats">{st}</div><div class="case-body"><div>{se}{po}{link or ""}</div><div>{figure}</div></div></article>')
 
-events = [  # name, date, place, championship (only events whose date is known)
-    ('Boxing Day Champions Sprint 2026', '2026-12-26', 'Festino City, Mukono', 'Round 4, FMU Sprint Championship'),
-    ('KCB NRC 8 MOSAC IUEA Rally Jinja 2026', '2026-12-11', 'Jinja', 'National Rally Championship Uganda'),
+events = [  # name, start, end, place, championship, page anchor, image, performers (only events whose date is known)
+    ('Boxing Day Champions Sprint 2026', '2026-12-26T11:00:00+03:00', '2026-12-26T18:00:00+03:00', 'Festino City, Mukono', 'Round 4, FMU Sprint Championship',
+     'boxing-day-2026', '/assets/img/boxing-day-champions-sprint-2026.webp',
+     [{'@type': 'Person', 'name': n} for n in ('Isaac Mutyaba', 'Jaffar Lukenge', 'Peter Kalule', 'Urban Murindwa', 'Ramathan Mubiru')]),
+    ('KCB NRC 8 MOSAC IUEA Rally Jinja 2026', '2026-12-11', '2026-12-12', 'Jinja', 'National Rally Championship Uganda',
+     'jinja-2026', '/assets/img/rally-car-stage-uganda.webp',
+     {'@type': 'PerformingGroup', 'name': '25 crews of the National Rally Championship Uganda'}),
 ]
 body = ('<section class="page-sec"><div class="wrap">'
     + case('boxing-day-2026', 'Sprint · Round 4, FMU Sprint Championship', 'Boxing Day Champions Sprint 2026',
@@ -333,10 +337,13 @@ body = ('<section class="page-sec"><div class="wrap">'
             ('What we did', 'All six stages were timed across both legs with no timing disputes and no lost data. Recce routes recorded with Rally Hub Recorder were used in the fan app, so spectators could find the viewing points safely.')],
            shot('/assets/img/stage-satellite-tracking.webp', 'Stage map with live tracking', 1440, 900, 'Stage tracking'))
     + '</div></section>')
-ld_events = [{'@type': 'SportsEvent', 'name': n, 'startDate': d, 'sport': 'Motorsport', 'eventStatus': 'https://schema.org/EventScheduled',
+FMU_ORG = {'@type': 'SportsOrganization', 'name': 'Federation of Motorsport Clubs of Uganda', 'alternateName': 'FMU', 'url': 'https://motorsportuganda.com/'}
+ld_events = [{'@type': 'SportsEvent', 'name': n, 'startDate': d, 'endDate': e, 'sport': 'Motorsport', 'eventStatus': 'https://schema.org/EventScheduled',
+              'eventAttendanceMode': 'https://schema.org/OfflineEventAttendanceMode',
+              'url': f'{SITE}/events/#{anchor}', 'image': [SITE + img],
               'location': {'@type': 'Place', 'name': p, 'address': {'@type': 'PostalAddress', 'addressLocality': p.split(', ')[-1], 'addressCountry': 'UG'}},
-              'organizer': {'@type': 'Organization', 'name': 'Federation of Motorsport Clubs of Uganda'},
-              'description': f'{n}: {c}. Timing, tracking and results by Rally Hub.'} for n, d, p, c in events]
+              'organizer': FMU_ORG, 'performer': perf,
+              'description': f'{n}: {c}. Timing, tracking and results by Rally Hub.'} for n, d, e, p, c, anchor, img, perf in events]
 page('events', 'Rally Events & Case Studies: Timing and Results by Rally Hub',
      'Rallies and sprints timed by Rally Hub in Uganda: Boxing Day Champions Sprint 2026, KCB NRC 8 Jinja 2026 and KCB NRC 7 Hoima 2026. What we did, the numbers and the results.',
      'Events we have<br><span class="accent">powered.</span>',
