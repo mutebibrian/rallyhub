@@ -161,7 +161,7 @@ def cta_section():
     <h2 class="cta-title">Let's power<br>your next rally.</h2>
     <p class="cta-sub">Tell us your event date, location and number of stages, and we'll send a package and a quote. Club sprints, autocross, hill climbs and full championship rallies across Uganda and East Africa.</p>
     <div class="cta-actions">{cta_buttons()}</div>
-    <p style="margin-top:1.8rem;font-size:.83rem;color:var(--fg3)"><img src="/assets/img/fmu-logo.png" width="160" height="118" alt="FMU logo" class="fmu-inline">Sanctioned by the <strong style="color:var(--fg2)">Federation of Motorsport Clubs of Uganda (FMU)</strong> &nbsp;·&nbsp; Kampala, Uganda</p>
+    <p style="margin-top:1.8rem;font-size:.83rem;color:var(--fg3)">Sanctioned by the <strong style="color:var(--fg2)">Federation of Motorsport Clubs of Uganda (FMU)</strong> &nbsp;·&nbsp; Kampala, Uganda</p>
   </div>
 </section>'''
 
