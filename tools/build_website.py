@@ -48,7 +48,7 @@ PAGES = [  # path, nav label, short text (used in menus, related links and the s
 ]
 
 def nav(active):
-    items = [('/#services', 'Services', None)] + [(f'/{p}/', l, p) for p, l, _ in PAGES] + \
+    items = [('/about/', 'About Us', 'about'), ('/#services', 'Services', None)] + [(f'/{p}/', l, p) for p, l, _ in PAGES] + \
             [('/events/', 'Events', 'events'), ('/#packages', 'Packages', None)]
     li = ''.join(f'<li><a href="{h}"{" aria-current=\"page\" style=\"color:var(--red)\"" if k == active else ""}>{l}</a></li>' for h, l, k in items)
     return f'''<nav aria-label="Main">
