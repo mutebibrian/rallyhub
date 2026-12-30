@@ -54,7 +54,7 @@ STAMP=$(date +%Y%m%d_%H%M%S); BK="/root/rallyhub_website_backup_$STAMP.tar.gz"
 tar -czf "$BK" -C "$ROOT" . && echo "Backup: $BK" || { echo "!! backup failed, nothing changed"; exit 1; }
 cp -a "$SRC"/. "$ROOT"/ || { echo "!! copy failed. Put the old site back with: tar -xzf $BK -C $ROOT"; exit 1; }
 # Files taken off the website on purpose (screenshots with real rally data)
-for f in coverage-report driver-tracking-report provisional-classification rally-control-centre rally-control-dashboard-dark rally-control-dashboard; do
+for f in results-on-phone live-rally-results coverage-report driver-tracking-report provisional-classification rally-control-centre rally-control-dashboard-dark rally-control-dashboard; do
   [ -f "$ROOT/assets/img/$f.webp" ] && rm -f "$ROOT/assets/img/$f.webp" && echo "Removed assets/img/$f.webp"
 done
 if [ $HTN -eq 1 ]; then printf '%s\n\n' "$RULE" | cat - "$HT" 2>/dev/null > "$HT.new" && mv "$HT.new" "$HT"; fi

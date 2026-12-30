@@ -215,7 +215,7 @@ page('rally-timing', 'Rally Timing Software & Marshal Timing App | Rally Hub Uga
      + split('Stage and Time Control results', 'Stage times and penalties, worked out for you.',
              '<p>As soon as a finish is recorded, the stage time is calculated and the car is ranked on the stage, in its class and overall. Time Control penalties follow the national competition rules and are approved by the Clerk of the Course.</p>'
              + ticks('Stage, leg and overall times, by class and category', 'Lateness, early arrival and maximum lateness at Time Controls', 'Sprint format: lanes, loops and the maximum time for non-finishers', 'Backup paper times can be entered and checked against the app'),
-             shot('/assets/img/results-on-phone.webp', 'Rally Hub live results on a phone', 540, 738, phone=True), rev=True, alt=True)
+             shot('/assets/img/demo-results-phone.webp', 'Rally Hub live results on a phone', 540, 738, phone=True), rev=True, alt=True)
      + cards('Formats we time', 'From club sprints to championship rallies.', [
          ('i-flag', 'Stage rallies', 'Multi-leg national championship rounds with special stages, Time Controls, service parks and regroups.'),
          ('i-timer', 'Sprints and autocross', 'Two-lane parallel starts, loops, maximum times and a combined final classification.'),
@@ -262,7 +262,7 @@ page('live-results', 'Live Rally Results, Fan App & SMS Updates | Rally Hub Ugan
      split('Live results', 'Results the moment a car finishes.',
            '<p>The public results page shows every stage, every leg and the overall classification, filtered by class and category, with penalties shown separately. It works on any phone, even on a slow connection.</p>'
            + ticks('Stage, leg and overall times', 'Class and category results (e.g. 4WD, 2WD, CRC, FIA X Cars)', 'Entry list with cars and crews', f'<a href="{RESULTS}">See the live results page</a>'),
-           shot('/assets/img/results-on-phone.webp', 'Rally Hub live results on a phone', 540, 738, phone=True))
+           shot('/assets/img/demo-results-phone.webp', 'Rally Hub live results on a phone', 540, 738, phone=True))
      + split('Fan app', 'Spectators see the rally, safely.',
              '<p>The fan app shows the cars moving on the stage map, the countdown to each stage, the start list and the viewing points, so spectators know where to stand and when the cars come through.</p>'
              + ticks('Live car tracking on the stage map', 'Stage countdown and itinerary', 'Spectator viewing points and directions', 'Notifications for stage starts and results'),
@@ -287,7 +287,7 @@ page('results-sheets', 'Rally Classification Sheets, Penalties & Official Docume
      split('Classifications', 'From the finish line to the notice board.',
            '<p>Every classification is printed straight from the timing data, so there is no retyping. Sheets carry the event and federation logos, the document number, the time of publication and the signatures of the officials.</p>'
            + ticks('Unofficial, provisional and final classifications', 'By class, category and cup (e.g. CRC, 2WD, FIA X Cars)', 'Podium highlighting for prize giving', 'Digital signatures of the officials'),
-           shot('/assets/img/results-on-phone.webp', 'Rally Hub live results on a phone', 540, 738, phone=True))
+           shot('/assets/img/demo-results-phone.webp', 'Rally Hub live results on a phone', 540, 738, phone=True))
      + split('Penalties and reports', 'Every decision on record.',
              '<p>Penalties are listed with the rule, the stage and the time added, and every time correction keeps a record of who made it. Driver tracking reports show the route, speeds and stops of a car for the stewards.</p>'
              + ticks('Penalty list with rule references', 'Driver tracking report (PDF) for the stewards', 'Coverage report for the tracking', 'Report of where every time came from'),
@@ -308,7 +308,7 @@ def case(id, tag, name, meta, stats, sections, figure, podium=None, link=None):
 events = [  # name, start, end, place, championship, page anchor, image, performers (only events whose date is known)
     ('Boxing Day Champions Sprint 2026', '2026-12-26T11:00:00+03:00', '2026-12-26T18:00:00+03:00', 'Festino City, Mukono', 'Round 4, FMU Sprint Championship',
      'boxing-day-2026', '/assets/img/boxing-day-champions-sprint-2026.webp',
-     [{'@type': 'Person', 'name': n} for n in ('Isaac Mutyaba', 'Jaffar Lukenge', 'Peter Kalule', 'Urban Murindwa', 'Ramathan Mubiru')]),
+     {'@type': 'PerformingGroup', 'name': 'Competing rally crews'}),
     ('KCB NRC 8 MOSAC IUEA Rally Jinja 2026', '2026-12-11', '2026-12-12', 'Jinja', 'National Rally Championship Uganda',
      'jinja-2026', '/assets/img/rally-car-stage-uganda.webp',
      {'@type': 'PerformingGroup', 'name': '25 crews of the National Rally Championship Uganda'}),
@@ -322,7 +322,6 @@ body = ('<section class="page-sec"><div class="wrap">'
             ('Under pressure', 'Heavy rain hit the mobile network during the event. We switched networks within minutes, the marshal apps kept times on the phone until they could sync, and backup paper times covered the two affected runs. Loop 2 was red-flagged and cancelled by the organisers, and the classification was published after Loop 1.'),
             ('Result', 'Final classification by class (overall, CRC, 2WD and FIA X Cars), signed by the officials, with a full record of where every time came from.')],
            shot('/assets/img/festino-city-sprint-circuit-map.webp', 'Festino City sprint circuit, Lane A and Lane B', 1492, 920, 'Circuit mapped by Rally Hub'),
-           podium=[(1, 'Isaac Mutyaba / Jaffar Lukenge, Mitsubishi Evo 6', '4:56.270'), (2, 'Peter Kalule / Urban Murindwa, Subaru Impreza', '5:00.141'), (3, 'Ramathan Mubiru, Buggy (FIA X Cars)', '5:00.831')],
            link=f'<p><a href="{RESULTS}?event_id=15" class="btn-secondary">Live results of the event</a></p>')
     + case('jinja-2026', 'Stage rally · National Rally Championship', 'KCB NRC 8 MOSAC IUEA Rally Jinja 2026',
            '11–12 December 2026 · Jinja · National Rally Championship Uganda',
