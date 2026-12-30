@@ -36,7 +36,7 @@ css = '\n'.join(m.group(1).strip() for m in re.finditer(r'<style[^>]*>(.*?)</sty
 
 # 2. Icons, navigation and footer of the home page
 sprite = re.search(r'<svg xmlns="http://www.w3.org/2000/svg" style="display:none".*?</svg>', src, re.S).group(0)
-fonts = re.search(r'<link rel="stylesheet" href="https://fonts.googleapis.com[^>]+>', head).group(0)
+fonts = re.search(r'<link rel="preload" as="style" href="https://fonts.googleapis.com.*?</noscript>', head, re.S).group(0)
 footer = re.search(r'<footer>.*?</footer>', src, re.S).group(0)
 nav_js = src[src.index('const navToggle'):src.index('// Fade-in on scroll')]
 
@@ -76,7 +76,7 @@ ORG = {'@type': 'Organization', '@id': SITE + '/#org', 'name': 'Rally Hub', 'url
 if PHONE: ORG['telephone'] = PHONE
 if SOCIAL: ORG['sameAs'] = SOCIAL
 
-def page(slug, title, desc, h1, lead, body, ld=None, crumbs=None, image='/assets/img/rallyhub-og.jpg', actions=None):
+def page(slug, title, desc, h1, lead, body, ld=None, crumbs=None, image='/assets/img/rallyhub-og-2027.jpg', actions=None):
     url = f'{SITE}/{slug}/'
     crumbs = crumbs or title.split(' | ')[0]
     graph = [ORG, {'@type': 'BreadcrumbList', 'itemListElement': [
@@ -143,7 +143,7 @@ def page(slug, title, desc, h1, lead, body, ld=None, crumbs=None, image='/assets
 </html>
 '''
     d = ROOT / slug
-    d.mkdir(exist_ok=True)
+    d.mkdir(parents=True, exist_ok=True)
     (d / 'index.html').write_text(out, encoding='utf-8')
 
 def cta_buttons(primary='Get a quote'):
@@ -389,6 +389,7 @@ body = f'''<section class="page-sec"><div class="wrap"><div class="split" style=
   <h3 style="margin-top:1.4rem">How it works</h3>
   {ticks('You send the event details', 'We send a package and a quote', 'We recce and map the route and set up the event', 'Our crew runs timing, tracking and results on the day', 'You get the official results and a report afterwards')}
   <p><a href="/events/">See the events we have run</a></p>
+  <p><a href="/assets/rally-hub-brochure.pdf" download>Download our brochure (PDF)</a> · <a href="/demo/">See the live demo</a></p>
 </aside>
 </div></div></section>
 <script>
@@ -419,11 +420,146 @@ page('contact', 'Hire Rally Hub: Request a Quote for Rally Timing & Tracking',
      body, ld=[{'@type': 'ContactPage', 'name': 'Contact Rally Hub', 'url': SITE + '/contact/', 'about': {'@id': SITE + '/#org'}}],
      crumbs='Contact', actions='')
 
+# ───────────────────────── Track record and testimonials ─────────────────────────
+TRACK = [('3', 'championship events'), ('78', 'crews timed'), ('14', 'special stages + a two-lane sprint'), ('0', 'timing disputes at Hoima')]
+# Quotes from organisers and officials, ONLY with their permission. Leave empty to hide the section.
+# Example: ('Rally Hub had our results out before the cars were back at service.', 'Name Surname', 'Clerk of the Course, Club Name')
+TESTIMONIALS = []
+
+def track_record(alt=False):
+    k = ''.join(f'<div><b>{b}</b><span>{s}</span></div>' for b, s in TRACK)
+    return (f'<section class="page-sec{" alt" if alt else ""}"><div class="wrap"><span class="eyebrow">Track record</span>'
+            f'<h2 class="section-title">Proven at championship level.</h2><div class="kpis">{k}</div>'
+            '<p style="margin-top:1.2rem"><a href="/events/">See what we did at each event</a></p></div></section>')
+
+def testimonials(alt=False):
+    if not TESTIMONIALS: return ''
+    q = ''.join(f'<figure class="quote"><blockquote>“{e(t)}”</blockquote><figcaption><b>{e(n)}</b><span>{e(r)}</span></figcaption></figure>' for t, n, r in TESTIMONIALS)
+    return (f'<section class="page-sec{" alt" if alt else ""}"><div class="wrap"><span class="eyebrow">What organisers say</span>'
+            f'<h2 class="section-title">Trusted on rally day.</h2><div class="quotes">{q}</div></div></section>')
+
+BROCHURE = '/assets/rally-hub-brochure.pdf'
+
+# ───────────────────────── About ─────────────────────────
+body = (split('Who we are', 'Built in Uganda, by people who love rallying.',
+    '<p>Rally Hub is a motorsport technology company based in Kampala. We build and run the systems that keep a rally on time, safe and transparent: stage timing, Time Controls, live GPS tracking with SOS and OK alerts, red flags, penalties, live results and official classifications.</p>'
+    '<p>We started Rally Hub because organisers were still timing stages on paper and publishing results hours after the last car finished. Crews, officials and fans deserve better, and the technology to do it can run on the phones and mobile networks we already have.</p>',
+    shot('/assets/img/rally-car-stage-uganda.webp', 'Rally car on a special stage in Uganda', 1200, 800))
+  + cards('What we believe', 'How we work at every event.', [
+    ('i-siren', 'Safety first', 'Every car is tracked, every SOS reaches Rally Control in seconds, and red flags reach the cars on the stage.'),
+    ('i-timer', 'Times you can defend', 'Every time has a source on record (marshal app, tracker or paper backup) so the Stewards can check any decision.'),
+    ('i-signal', 'Built for real conditions', 'Our apps keep working when the network drops and sync when it comes back. We plan for rain, dust and weak signal.')], alt=True)
+  + split('Our crew', 'On site, from recce to final results.',
+    '<p>We do not hand you software and walk away. Our crew recces and maps the route before the event, sets up the entry list, trains the marshals, runs Rally Control on the day and delivers the signed results and a report afterwards.</p>'
+    + ticks('Route recce and mapping', 'Marshal training and timing equipment', 'Rally Control with live map and alerts', 'Live results, SMS and WhatsApp to crews', 'Official classifications and an event report'),
+    shot('/assets/img/team-manager-tracking.webp', 'Rally Hub team tracking screen', 1360, 820, 'Rally Hub tracking (demo data)'), rev=True)
+  + track_record(alt=True) + testimonials()
+  + f'<section class="page-sec"><div class="wrap"><span class="eyebrow">For your committee</span><h2 class="section-title">Take Rally Hub to your next meeting.</h2>'
+    f'<p>Our two-page brochure explains what we do, how an event runs with Rally Hub and how to book us.</p><p><a class="btn-primary" href="{BROCHURE}" download>Download the brochure (PDF)</a></p></div></section>')
+page('about', 'About Rally Hub | Rally Timing & Tracking Company in Kampala',
+     'Rally Hub is a Kampala motorsport technology company. Our crew runs rally timing, live GPS tracking, safety alerts and live results on site at rallies and sprints.',
+     'About<br><span class="accent">Rally Hub.</span>',
+     'A motorsport technology company from Kampala. We build the systems that time, track and publish a rally, and our crew runs them on site.',
+     body, ld=[{'@type': 'AboutPage', 'name': 'About Rally Hub', 'url': SITE + '/about/', 'about': {'@id': SITE + '/#org'}}], crumbs='About')
+
+# ───────────────────────── Guides (articles) ─────────────────────────
+GUIDES = [
+ ('how-rally-timing-works', 'How rally timing works: start, flying finish and Time Controls',
+  'A plain guide to rally timing: how a special stage is started and timed at the flying finish, how Time Controls and penalties work, and how results are built.',
+  [('A rally is timed in two ways', 'A stage rally mixes two kinds of timing. On the <b>special stages</b>, the competitive sections, every car is timed against the clock and the fastest crew wins the stage. On the <b>road sections</b> between stages, crews must arrive at each <b>Time Control</b> at the minute set on their time card. Arriving early or late costs a penalty. The final result adds the stage times and every penalty together.'),
+   ('The stage start', 'Cars start one at a time, usually a minute apart. The start marshal counts the crew down and the car leaves at its exact start time. A car that leaves before the signal makes a false start and is penalised under the event regulations. With Rally Hub, the start marshal records each start on the marshal app, so the start time is on record to the second.'),
+   ('The flying finish', 'Stages do not end at a stop line. Cars cross the <b>flying finish</b> at full speed, and the time is taken as the car crosses the line. A stop point a few hundred metres further on is where the crew stops and the time is written on their card. The finish time is the most important number in rally timing, which is why it is taken by a marshal and checked against a second source: a GPS tracker crossing the line, or an RFID or photocell system where one is fitted.'),
+   ('Stage time', 'The stage time is simply the finish time minus the start time, normally to a tenth of a second. If a car cannot finish, the regulations give a notional time or a maximum time so the crew can still be classified when the rules allow it.'),
+   ('Time Controls and penalties', 'Each crew carries a time card with a target time for every Time Control. Most regulations give a penalty for each minute late and a bigger penalty for each minute early, and exceeding the maximum lateness can mean exclusion. Rally Hub works these penalties out from the itinerary automatically as soon as the Time Control marshal records the arrival.'),
+   ('From times to results', 'Stage times and penalties add up to each crew\'s total. Results are published as <b>provisional</b> while protests are still possible, and become <b>final</b> once the Stewards approve them. Rally Hub keeps the source of every time on record, so if a time is questioned the officials can see exactly where it came from.')]),
+ ('flying-finish-timing-explained', 'Flying finish timing explained: marshals, GPS and RFID',
+  'How a rally flying finish is timed: the marshal\'s role, GPS line crossing, RFID transponders and photocells, and how to combine them for accurate, defendable times.',
+  [('Why the flying finish matters', 'Rally stages are often decided by tenths of a second, and every stage time depends on one moment: the car crossing the flying finish line. Getting that moment right, for every car, is the heart of fair results.'),
+   ('Marshal timing', 'The simplest method is a trained marshal at the line who records the crossing on a timing device or app. It works anywhere and needs no equipment in the car. Its weakness is human reaction time, usually two or three tenths of a second, and the risk of a missed car when two arrive close together.'),
+   ('GPS line crossing', 'Every car tracked by GPS reports its position several times a second. If the finish line is mapped as a line between two points, the system can calculate the exact moment the car crossed it by interpolating between position reports. With trackers reporting every second and accurate line coordinates, crossings are typically within a few tenths of a second, and the result is an independent check on the marshal\'s time.'),
+   ('RFID and photocells', 'For the highest accuracy, an RFID transponder on the car is read by an antenna at the line, giving a crossing time accurate to a few hundredths of a second, and identifying the car automatically. A photocell beam gives an exact crossing time but does not know which car broke it, so it is paired with a marshal or transponder.'),
+   ('Use more than one source', 'The best practice is never to rely on a single source. Rally Hub records the marshal time and the GPS crossing for every car and flags any car where they disagree by more than a second, so a mistake is caught before results are published rather than after a protest.')]),
+ ('how-to-run-a-safe-special-stage', 'How to run a safe special stage: a checklist for organisers',
+  'A practical safety checklist for rally organisers: route recce, spectator areas, communication, live tracking, SOS and red flag procedures, and opening and closing a stage.',
+  [('Plan the route', 'Recce the stage early and map it: start, flying finish, stop point, junctions, hazards and every spectator area. A mapped route lets Rally Control see where every car is and lets the fan app guide spectators to safe viewing points.'),
+   ('Communication from start to finish', 'Rally Control must be able to reach the start, the finish and every radio point along the stage. Test the mobile signal on the whole route before the event and cover weak spots with radio. Rally Hub\'s coverage report shows exactly where the signal is weak.'),
+   ('Track every car', 'Live GPS tracking shows each car on the stage, its speed and whether it has stopped. A car that stops on a stage raises an alert in Rally Control straight away, so the officials can act before the next car arrives.'),
+   ('SOS and OK', 'Crews must be able to signal quickly: SOS when they need medical help, OK when they have stopped but are not hurt. These signals warn the following crews and tell Rally Control whether to send help. With Rally Hub, the signals appear on the Rally Control map with the car\'s exact position.'),
+   ('Red flags', 'When a stage must be stopped, the red flag must reach every car on the stage at once. Rally Hub sends the red flag to the cars on the stage and records each crew\'s acknowledgement, so Rally Control knows who has received it.'),
+   ('Open and close the stage properly', 'Run the safety cars through before the first competitor, keep spectators out of danger zones, and close the stage only when every car is accounted for. A live list of cars started, on stage and finished makes that check fast and reliable.')]),
+ ('live-gps-tracking-for-rallies', 'Live GPS tracking for rallies: what it does and what you need',
+  'What live GPS tracking gives a rally: safety alerts, speed checks, evidence for the Stewards and live maps for fans. Plus what hardware, network and set-up you need.',
+  [('What tracking gives you', 'Live tracking puts every competing car on a map in Rally Control. Officials see where each car is, how fast it is moving and whether it has stopped, in real time. It turns safety from guesswork into information.'),
+   ('Safety alerts', 'The most important job of tracking is safety. A stopped car, an SOS, a crash signal or a car that stops reporting raises an alert so Rally Control can respond in seconds.'),
+   ('Evidence for the Stewards', 'Every position is stored. If there is a question about speeding in a controlled zone, a missed Time Control or a shortcut, the Stewards can replay exactly what the car did. Rally Hub produces a tracking report per car for this purpose.'),
+   ('Live maps for fans', 'The same data can drive a public map that shows cars on the stage, with a delay where needed, so fans can follow the rally from the roadside or from home.'),
+   ('What you need', 'Each car needs a tracker or a phone with the Rally Hub app, a mobile data connection and power. Dedicated trackers report reliably every second and keep working when a phone would not. On the organiser\'s side you need a mapped route, a Rally Control screen and a plan for areas with weak signal. Our crew sets all of this up for you.')]),
+]
+for slug, title, desc, secs in GUIDES:
+    art = ''.join(f'<h2>{h}</h2><p>{p}</p>' for h, p in secs)
+    more = ''.join(f'<li><a href="/guides/{s}/">{e(t)}</a></li>' for s, t, _, _ in GUIDES if s != slug)
+    body = (f'<section class="page-sec"><div class="wrap"><article class="article">{art}'
+            f'<div class="article-cta"><b>Running an event?</b> Rally Hub times, tracks and publishes rallies with our crew on site. '
+            f'<a href="/contact/">Request a quote</a> or <a href="https://wa.me/{WHATSAPP}" rel="noopener">WhatsApp us</a>.</div>'
+            f'<h3>More guides</h3><ul class="more">{more}</ul></article></div></section>')
+    page(f'guides/{slug}', f'{title} | Rally Hub', desc, e(title), e(desc), body, crumbs='Guides',
+         ld=[{'@type': 'Article', 'headline': title, 'description': desc, 'author': {'@id': SITE + '/#org'}, 'publisher': {'@id': SITE + '/#org'},
+              'datePublished': '2026-12-31', 'dateModified': TODAY, 'mainEntityOfPage': f'{SITE}/guides/{slug}/', 'image': SITE + '/assets/img/rallyhub-og-2027.jpg'}],
+         actions='')
+lst = ''.join(f'<a class="guide-card" href="/guides/{s}/"><h3>{e(t)}</h3><p>{e(d)}</p><span>Read the guide →</span></a>' for s, t, d, _ in GUIDES)
+page('guides', 'Rally Guides: Timing, Tracking and Safety | Rally Hub',
+     'Practical guides for rally organisers, officials and crews: how rally timing works, flying finish timing, running a safe special stage and live GPS tracking.',
+     'Rally <span class="accent">guides.</span>', 'Practical know-how for organisers, officials and crews, from the team that times and tracks rallies every season.',
+     f'<section class="page-sec"><div class="wrap"><div class="guides">{lst}</div></div></section>', crumbs='Guides', actions='',
+     ld=[{'@type': 'CollectionPage', 'name': 'Rally Hub guides', 'url': SITE + '/guides/'}])
+
+# ───────────────────────── Demo ─────────────────────────
+body = (split('Live tracking', 'Watch a car run a stage.',
+    '<p>This is the Rally Hub app following a car through a special stage: the route, the car\'s position, its speed on the gauge and its progress through the stage. Rally Control sees every car like this at once.</p>'
+    + ticks('Position and speed every second', 'Stopped-car, SOS and OK alerts', 'Stage progress and stages done'),
+    '<figure class="shot phone"><div class="live-demo" data-live-demo><img src="/assets/img/driver-app-live-tracking-base.webp" width="540" height="919" alt="Rally Hub app tracking a car on a stage"></div><figcaption>Demo data</figcaption></figure>')
+  + split('Results', 'Results the moment a car finishes.',
+    '<p>As soon as the finish marshal records a time, the stage result, the overall classification and the gaps update for officials, teams and fans. Crews get their own time by SMS and WhatsApp.</p>',
+    shot('/assets/img/demo-results-phone.webp', 'Rally Hub entry list on a phone (demo data)', 540, 738, 'Demo data', phone=True), rev=True, alt=True)
+  + '<section class="page-sec"><div class="wrap"><figure class="shot"><img src="/assets/img/demo-live-results.webp" width="1268" height="300" alt="Rally Hub overall results (demo data)" loading="lazy"><figcaption><strong>Overall results</strong>Leg times, penalties with their reason, totals and gaps. Demo data.</figcaption></figure></div></section>'
+  + f'<section class="page-sec alt"><div class="wrap"><span class="eyebrow">See it live</span><h2 class="section-title">Book a live walkthrough.</h2>'
+    f'<p>We will run a demo rally for you on a call or at your club: cars moving on the map, a red flag, an SOS and results updating as they finish.</p>'
+    f'<p><a class="btn-wa" href="https://wa.me/{WHATSAPP}?text={e("Hello Rally Hub, I would like a live demo of the system.")}" rel="noopener">Book a demo on WhatsApp</a></p></div></section>')
+page('demo', 'Rally Hub Demo: Live Tracking and Results in Action',
+     'See Rally Hub in action: a car running a special stage with live speed, the entry list and live results on a phone, and overall results with penalties. Book a live walkthrough.',
+     'See Rally Hub<br><span class="accent">in action.</span>', 'A car running a stage, live results and the overall classification, with demo data. Book a live walkthrough to see the full system.',
+     body, crumbs='Demo')
+d = ROOT / 'demo' / 'index.html'
+d.write_text(d.read_text(encoding='utf-8').replace('<script src="/assets/js/chat.js" defer></script>', '<script src="/assets/js/chat.js" defer></script>\n<script src="/assets/js/live-demo.js" defer></script>'), encoding='utf-8')
+
+# ───────────────────────── Privacy and terms ─────────────────────────
+def legal(slug, title, desc, h1, sections, updated='31 December 2026'):
+    art = f'<p class="upd">Last updated: {updated}</p>' + ''.join(f'<h2>{h}</h2>{t}' for h, t in sections)
+    page(slug, title, desc, h1, e(desc), f'<section class="page-sec"><div class="wrap"><article class="article">{art}</article></div></section>', crumbs=h1, actions='')
+ul = lambda *i: '<ul>' + ''.join(f'<li>{x}</li>' for x in i) + '</ul>'
+legal('privacy', 'Privacy Policy | Rally Hub', 'How Rally Hub collects, uses and protects information on this website and at the events we run.', 'Privacy policy', [
+  ('Who we are', f'<p>Rally Hub is a motorsport technology company based in Kampala, Uganda. This policy covers this website (rally-hub.app) and the Rally Hub systems we run at events (tracking.rally-hub.app, fan.rally-hub.app and the Rally Hub apps). Contact: <a href="mailto:{EMAIL}">{EMAIL}</a>, {e(PHONE)}.</p>'),
+  ('This website', '<p>This website does not use advertising or tracking cookies and does not ask you to create an account. The quote form does not store anything on our server: it opens your own email or WhatsApp app with your request filled in, and you choose whether to send it. Our web server keeps standard access logs (IP address, page, time and browser) for security and to count visits; these are kept for up to 90 days.</p>'),
+  ('At events: what we collect', ul('Entry details given by the organiser: crew names, nationality, car number, class, car, team and entrant.', 'A phone number for the driver, if provided, used only to send their own stage times by SMS or WhatsApp.', 'Vehicle tracking during the event: position, speed, heading and alerts such as SOS, OK or crash.', 'Timing and results: start, finish and Time Control times, penalties and classifications.', 'Accounts for officials: username and a hashed password, and a log of the times they record.', 'Fans: no personal information. If you turn on notifications, your browser gives us an anonymous push address you can switch off at any time.')),
+  ('How we use it', ul('To run the event safely, including responding to SOS and crash alerts.', 'To time the event and publish provisional and final results, as the competition rules require.', 'To send each driver their own times.', 'To let the Stewards and the Clerk of the Course review timing and tracking records.') + '<p>We do not sell personal information and do not use it for advertising.</p>'),
+  ('Who can see it', '<p>Crew names, nationality, car and team details, times, penalties and results are published, as is normal for motorsport results, and car positions may be shown on live maps during the event. Phone numbers, alerts, detailed tracking logs and account details are visible only to the organiser and officials. We use service providers for hosting, message delivery (SMS providers and Meta for WhatsApp) and maps (Google), and we share records with the sporting authority or the Stewards when the rules or the law require it.</p>'),
+  ('How long we keep it', ul('Results and classifications: kept as the permanent record of the event.', 'Detailed GPS tracking data: up to 12 months after the event, for appeals and safety reviews.', 'Phone numbers and message logs: until the end of the season, or until you ask us to delete them.')),
+  ('Your rights', f'<p>You can ask to see, correct or delete the information we hold about you. Official results form part of the sporting record and are not removed, but we will correct mistakes. We follow the Uganda Data Protection and Privacy Act, 2019. Write to <a href="mailto:{EMAIL}">{EMAIL}</a>.</p>'),
+  ('Changes', '<p>If we change this policy we will update this page and the date at the top.</p>')])
+legal('terms', 'Terms of Use | Rally Hub', 'The terms for using the Rally Hub website, live results, tracking and fan sites.', 'Terms of use', [
+  ('About these terms', f'<p>These terms cover your use of rally-hub.app and the public Rally Hub results, tracking and fan sites. Services we provide to an event organiser are covered by our agreement with that organiser. Questions: <a href="mailto:{EMAIL}">{EMAIL}</a>.</p>'),
+  ('Live information', '<p>Live times, positions and results are published as they are recorded and may change. Provisional results are not final until approved by the event officials. The official results of an event are those published by its organiser and approved by the Stewards.</p>'),
+  ('Safety', '<p>Live maps are provided for information. Always follow the instructions of the organisers and marshals, stay in the designated spectator areas, and never enter a closed stage.</p>'),
+  ('Acceptable use', '<p>Do not try to break into, overload or disrupt the sites, collect data from them automatically in bulk, or use them for anything unlawful. Official and marshal accounts are personal and must not be shared.</p>'),
+  ('Content', '<p>The Rally Hub name, logo, website design and software belong to Rally Hub. Event names and logos belong to their owners. You may share links to results and short extracts with credit to the event and Rally Hub.</p>'),
+  ('Availability and liability', '<p>We work hard to keep the sites available and accurate, including in places with weak mobile signal, but we cannot promise they will always be available or free of errors. To the extent the law allows, Rally Hub is not liable for losses caused by relying on live information.</p>'),
+  ('Law', '<p>These terms are governed by the laws of Uganda.</p>')])
+
 # ───────────────────────── Sitemap ─────────────────────────
-urls = [('/', '1.0', 'weekly'), ('/events/', '0.9', 'weekly'), ('/contact/', '0.9', 'monthly')] + [(f'/{p}/', '0.8', 'monthly') for p, _, _ in PAGES]
+urls = [('/', '1.0', 'weekly'), ('/events/', '0.9', 'weekly'), ('/contact/', '0.9', 'monthly')] + [(f'/{p}/', '0.8', 'monthly') for p, _, _ in PAGES] + [('/about/', '0.7', 'monthly'), ('/demo/', '0.7', 'monthly'), ('/guides/', '0.7', 'weekly')] + [(f'/guides/{g[0]}/', '0.6', 'monthly') for g in GUIDES] + [('/privacy/', '0.3', 'yearly'), ('/terms/', '0.3', 'yearly')]
 sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
 for u, pr, cf in urls:
     sm.append(f'  <url><loc>{SITE}{u}</loc><lastmod>{TODAY}</lastmod><changefreq>{cf}</changefreq><priority>{pr}</priority></url>')
 sm.append('</urlset>')
 (ROOT / 'sitemap.xml').write_text('\n'.join(sm) + '\n', encoding='utf-8')
-print('Built:', ', '.join(['assets/css/site.css'] + [f'{p}/index.html' for p, _, _ in PAGES] + ['events/index.html', 'contact/index.html', 'sitemap.xml']))
+print('Built:', ', '.join(['assets/css/site.css'] + [f'{p}/index.html' for p, _, _ in PAGES] + ['events', 'contact', 'about', 'demo', 'guides (+%d)' % len(GUIDES), 'privacy', 'terms', 'sitemap.xml']))

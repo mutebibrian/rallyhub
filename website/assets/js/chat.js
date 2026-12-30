@@ -103,7 +103,7 @@
 
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   var btn = document.createElement('button');
-  btn.id = 'rhc-btn'; btn.type = 'button'; btn.setAttribute('aria-label', 'Open the Rally Hub chat'); btn.setAttribute('aria-controls', 'rhc');
+  btn.id = 'rhc-btn'; btn.type = 'button'; btn.setAttribute('aria-label', 'Ask Rally Hub (opens the chat)'); btn.setAttribute('aria-controls', 'rhc');
   btn.innerHTML = CHAT_ICON + '<span>Ask Rally Hub</span>';
   var box = document.createElement('div');
   box.id = 'rhc'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Rally Hub chat');

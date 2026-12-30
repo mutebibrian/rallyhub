@@ -465,6 +465,20 @@ section{scroll-margin-top:92px}
  .rally-photo-strip{min-height:200px}
  .cta-actions a{width:100%;justify-content:center}
 }
+/* Contrast fixes (WCAG AA) */
+.lm-live{color:#c8102e!important}
+.lm-panel-head,.lm-panel-foot,.lm-panel-head span,.lm-panel-foot span{color:#5f6b7f!important}
+.lm-panel-foot .lm-sos{color:#c8102e!important}
+.lm-list .nm small,.lm-list .sp small{color:#5f6b7f!important}
+.lm-place text{fill:#5f6b7f!important}
+.hero .fc-label,.hero .fc-val small,.ne-facts small{color:#5f6b7f!important}
+.btn-wa{background:#128043!important}.btn-wa:hover{background:#0f6e39!important}
+/* Track record numbers */
+.trust-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin:1.6rem 0 2rem}
+.trust-kpis div{border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:1.1rem 1.2rem}
+.trust-kpis b{display:block;font-family:var(--font-display);font-size:2.3rem;font-weight:800;line-height:1;color:var(--red)}
+.trust-kpis span{font-size:.85rem;color:var(--fg2)}
+@media(max-width:800px){.trust-kpis{grid-template-columns:1fr 1fr}}
 /* Live tracking demo (assets/js/live-demo.js) */
 .live-demo{position:relative;overflow:hidden}
 .live-demo img{display:block;width:100%;height:auto}

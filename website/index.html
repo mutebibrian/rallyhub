@@ -18,7 +18,7 @@
 <meta property="og:title" content="Rally Hub | Rally timing, live GPS tracking and live results">
 <meta property="og:description" content="An integrated motorsport management platform: stage timing, live GPS tracking with SOS and OK, automatic penalties and live results for organisers, officials and fans.">
 <meta property="og:url" content="https://rally-hub.app/">
-<meta property="og:image" content="https://rally-hub.app/assets/img/rallyhub-og.jpg">
+<meta property="og:image" content="https://rally-hub.app/assets/img/rallyhub-og-2027.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Rally Hub: rally timing, GPS tracking and live results">
@@ -26,7 +26,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Rally Hub | Rally timing, live GPS tracking and live results">
 <meta name="twitter:description" content="Stage timing, live GPS tracking with SOS and OK, automatic penalties and live results, in one motorsport management platform.">
-<meta name="twitter:image" content="https://rally-hub.app/assets/img/rallyhub-og.jpg">
+<meta name="twitter:image" content="https://rally-hub.app/assets/img/rallyhub-og-2027.jpg">
 
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
@@ -36,7 +36,9 @@
 <link rel="preload" as="image" href="assets/img/rally-car-stage-uganda.webp" type="image/webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Inter:wght@400;500;600&family=Barlow:wght@400;500;600&display=swap">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Inter:wght@400;500;600&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Inter:wght@400;500;600&family=Barlow:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Inter:wght@400;500;600&family=Barlow:wght@400;500;600&display=swap"></noscript>
 
 <script type="application/ld+json">
 {
@@ -577,6 +579,20 @@ section{scroll-margin-top:92px}
  .rally-photo-strip{min-height:200px}
  .cta-actions a{width:100%;justify-content:center}
 }
+/* Contrast fixes (WCAG AA) */
+.lm-live{color:#c8102e!important}
+.lm-panel-head,.lm-panel-foot,.lm-panel-head span,.lm-panel-foot span{color:#5f6b7f!important}
+.lm-panel-foot .lm-sos{color:#c8102e!important}
+.lm-list .nm small,.lm-list .sp small{color:#5f6b7f!important}
+.lm-place text{fill:#5f6b7f!important}
+.hero .fc-label,.hero .fc-val small,.ne-facts small{color:#5f6b7f!important}
+.btn-wa{background:#128043!important}.btn-wa:hover{background:#0f6e39!important}
+/* Track record numbers */
+.trust-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin:1.6rem 0 2rem}
+.trust-kpis div{border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:1.1rem 1.2rem}
+.trust-kpis b{display:block;font-family:var(--font-display);font-size:2.3rem;font-weight:800;line-height:1;color:var(--red)}
+.trust-kpis span{font-size:.85rem;color:var(--fg2)}
+@media(max-width:800px){.trust-kpis{grid-template-columns:1fr 1fr}}
 /* Live tracking demo (assets/js/live-demo.js) */
 .live-demo{position:relative;overflow:hidden}
 .live-demo img{display:block;width:100%;height:auto}
@@ -984,8 +1000,8 @@ img{max-width:100%}
 <section id="screens" style="background:var(--bg)">
   <div class="wrap">
     <span class="eyebrow">The System in Action</span>
-    <h2 class="section-title">Real screens from Rally Hub.</h2>
-    <p class="section-sub">These are the actual Rally Hub screens Rally Control, the officials, teams and crews use. The times and positions shown are test data.</p>
+    <h2 class="section-title">Rally Hub in action.</h2>
+    <p class="section-sub">The screens Rally Control, officials, teams and crews use, shown with demo crews and test data. <a href="/demo/" style="color:var(--red);font-weight:600">Open the live demo →</a></p>
     <div class="rally-photo-strip" role="img" aria-label="Rally car powering through a dusty rally stage in Uganda">
       <div class="rally-photo-copy">
         <strong>Technology built for the pressure of rally day.</strong>
@@ -1030,6 +1046,8 @@ img{max-width:100%}
     <a class="btn-secondary" href="/gps-tracking/">GPS tracking &amp; safety</a>
     <a class="btn-secondary" href="/live-results/">Live results &amp; fan app</a>
     <a class="btn-secondary" href="/results-sheets/">Results sheets</a>
+    <a class="btn-secondary" href="/guides/">Rally guides</a>
+    <a class="btn-secondary" href="/demo/">Live demo</a>
   </div>
 </section>
 
@@ -1201,6 +1219,7 @@ img{max-width:100%}
   <div class="wrap">
     <span class="eyebrow">Track Record</span>
     <h2 class="section-title">Deployed and proven.</h2>
+    <div class="trust-kpis"><div><b>3</b><span>championship events</span></div><div><b>78</b><span>crews timed</span></div><div><b>14</b><span>special stages + a two-lane sprint</span></div><div><b>0</b><span>timing disputes at Hoima</span></div></div>
     <div class="trust-grid">
       <div class="trust-card">
         <p class="trust-quote" style="font-style:normal">Boxing Day Champions Sprint 2026, Festino City, Mukono: 33 crews on two lanes, circuit mapped by Rally Hub, live results, and SMS and WhatsApp times to every crew. When rain took down the network, we switched networks and kept the event running.</p>
@@ -1208,7 +1227,7 @@ img{max-width:100%}
         <div class="trust-role">Round 4, FMU Sprint Championship</div>
       </div>
       <div class="trust-card">
-        <p class="trust-quote">"All six stages timed across both legs with zero timing disputes. Twenty crews, two legs — RallyHub handled it without a single data-loss incident."</p>
+        <p class="trust-quote" style="font-style:normal">KCB NRC 7 Hoima: all six stages timed across both legs, 20 crews, with no timing disputes and no lost data.</p>
         <div class="trust-name">KCB NRC 7 — Hoima 2026</div>
         <div class="trust-role">Test Event, National Rally Championship Uganda</div>
       </div>
@@ -1252,7 +1271,7 @@ img{max-width:100%}
         <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true"><path d="M2 3.5a1 1 0 011-1h9a1 1 0 011 1v8a1 1 0 01-1 1H3a1 1 0 01-1-1v-8z" stroke="currentColor" stroke-width="1.4"/><path d="M2 3.5l5.5 4.5 5.5-4.5" stroke="currentColor" stroke-width="1.4"/></svg>
         info@rally-hub.app
       </a>
-      <a href="https://wa.me/256754665613?text=Hello%20Rally%20Hub%2C%20I%20would%20like%20a%20quote%20for%20our%20event." class="btn-primary" style="background:#1fa855!important;background-image:none!important;box-shadow:0 8px 22px rgba(31,168,85,.3)!important" rel="noopener">WhatsApp +256 754 665613</a>
+      <a href="https://wa.me/256754665613?text=Hello%20Rally%20Hub%2C%20I%20would%20like%20a%20quote%20for%20our%20event." class="btn-primary" style="background:#128043!important;background-image:none!important;box-shadow:0 8px 22px rgba(31,168,85,.3)!important" rel="noopener">WhatsApp +256 754 665613</a>
       <a href="/contact/" class="btn-secondary">Request a quote</a>
     </div>
     <p style="margin-top:1.8rem;font-size:.83rem;color:var(--fg3)">
@@ -1282,12 +1301,13 @@ img{max-width:100%}
         </ul>
       </div>
       <div>
-        <div class="footer-col-title">Events</div>
+        <div class="footer-col-title">Company</div>
         <ul class="footer-links">
-          <li><a href="/events/">All events</a></li>
-          <li><a href="/events/#jinja-2026">KCB NRC 8 — Jinja</a></li>
-          <li><a href="/events/#hoima-2026">KCB NRC 7 — Hoima</a></li>
-          <li><a href="/events/#boxing-day-2026">Boxing Day Sprint 2026</a></li>
+          <li><a href="/about/">About us</a></li>
+          <li><a href="/events/">Events</a></li>
+          <li><a href="/demo/">Live demo</a></li>
+          <li><a href="/guides/">Rally guides</a></li>
+          <li><a href="/assets/rally-hub-brochure.pdf" download>Brochure (PDF)</a></li>
         </ul>
       </div>
       <div>
@@ -1303,7 +1323,7 @@ img{max-width:100%}
       </div>
     </div>
     <div class="footer-bottom">
-      <div class="footer-copy">© 2026 Rally Hub. All rights reserved.</div>
+      <div class="footer-copy">© 2026 Rally Hub. All rights reserved. · <a href="/privacy/" style="color:inherit">Privacy</a> · <a href="/terms/" style="color:inherit">Terms</a></div>
       <div style="font-size:.8rem;color:var(--fg3)">Kampala · Uganda &amp; East Africa</div>
     </div>
   </div>
@@ -1363,7 +1383,7 @@ if(window.matchMedia('(prefers-reduced-motion:reduce)').matches){
     el('rect',{x:b.x-5,y:b.y-5,width:10,height:10,rx:2,fill:'#fff',stroke:COL[i],'stroke-width':2},flags);
   });
   // cars: [number, route, start position 0..1, base speed km/h]
-  const SPEC=[['4',0,.12,118,'#E53935'],['14',0,.6,109,'#1E88E5'],['20',1,.1,112,'#D9831E'],['108',1,.55,104,'#1E9E5A'],['17',2,.15,96,'#D81B60'],['44',2,.62,88,'#00897B']];
+  const SPEC=[['4',0,.12,118,'#C62828'],['14',0,.6,109,'#1565C0'],['20',1,.1,112,'#A85A00'],['108',1,.55,104,'#157A45'],['17',2,.15,96,'#AD1457'],['44',2,.62,88,'#00695C']];
   const carsG=document.getElementById('lmCars');
   const CAR=100;   // icon size in map units (the system's 140x140 car icon)
   const urlCache={};
