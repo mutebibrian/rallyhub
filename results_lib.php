@@ -26,8 +26,12 @@ function rh_results_load(PDO $pdo, int $eventId): array {
 
         // -- 1. AUTO times from section_times (most accurate first) --------------
         // Priority within section_times: completed > notional
+        // GPS line-timing rows (timing_method set) are a backup: a marshal-app time for the same car replaces them (step 3)
+        static $hasMethod=null;
+        if($hasMethod===null){try{$hasMethod=(bool)$pdo->query("SHOW COLUMNS FROM section_times LIKE 'timing_method'")->fetch();}catch(Throwable $e){$hasMethod=false;}}
+        $methodCol=$hasMethod?"COALESCE(st.timing_method,'')":"''";
         $autoRes=$pdo->prepare("
-            SELECT st.device_id, st.section_id,
+            SELECT st.device_id, st.section_id, $methodCol AS timing_method,
                    st.total_seconds   AS time_seconds,
                    st.penalty_seconds,
                    st.status          AS st_status,
@@ -65,7 +69,7 @@ function rh_results_load(PDO $pdo, int $eventId): array {
         $manRes->execute(array_merge([$eventId],$sids));
         foreach($manRes->fetchAll() as $r){
             $sid=$r['section_id']; $did=$r['device_id'];
-            if(!isset($results[$sid][$did])){
+            if(!isset($results[$sid][$did]) || ($results[$sid][$did]['timing_method']??'')!==''){
                 $r['time_source']='manual';
                 $results[$sid][$did]=$r;
             }
@@ -119,10 +123,12 @@ function rh_results_load(PDO $pdo, int $eventId): array {
                 $r['team_name']  = '';
             }
             $did=$r['device_id'];
-            if(!isset($results[$sid][$did])){
+            $gpsOnly=isset($results[$sid][$did]) && ($results[$sid][$did]['timing_method']??'')!=='';
+            if(!isset($results[$sid][$did]) || $gpsOnly){
                 $st=$r['st_status'];
                 $r['status']     = ($st==='completed') ? 'classified' : $st;
                 $r['time_source']= 'rhl';
+                if($gpsOnly) $r['gps_check_seconds']=$results[$sid][$did]['time_seconds'];   // kept for comparison
                 $results[$sid][$did]=$r;
             }
         }

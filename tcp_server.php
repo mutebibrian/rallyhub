@@ -67,6 +67,7 @@ define('MAX_CLIENTS', 300);
 
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/rh_db.php';
+require_once __DIR__ . '/tracker_timing_lib.php';   // GPS line-crossing stage timing
 
 // -------------------------------------------------------
 // LOGGING
@@ -132,6 +133,12 @@ function readTimestamp($data, $off) {
     $ms = bcadd(bcmul((string)$hi, '4294967296'), (string)$lo);
     $sec = bcdiv($ms, '1000', 0);
     return (int)$sec;
+}
+// Same 8 bytes as epoch milliseconds (GPS line timing works in thousandths of a second)
+function readTimestampMs($data, $off) {
+    $hi = unpack('N', substr($data, $off, 4))[1];
+    $lo = unpack('N', substr($data, $off + 4, 4))[1];
+    return (int)bcadd(bcmul((string)$hi, '4294967296'), (string)$lo);
 }
 
 // -------------------------------------------------------
@@ -333,7 +340,7 @@ function insertAlert($pdo, $deviceId, $type, $value, $lat, $lng, $speed) {
     // Alerts used to be switched off here entirely ("NOTIFICATIONS DISABLED"),
     // which also silenced SOS and impact alerts. Safety alerts must always reach
     // Race Control (FIA 2.4.2); only the informational geofence messages stay off.
-    if (!in_array($type, ['sos', 'impact', 'section_stopped', 'overtake'], true)) return;
+    if (!in_array($type, ['sos', 'impact', 'section_stopped', 'overtake', 'jump_start'], true)) return;
     try {
         $stmt = $pdo->prepare("
             INSERT INTO alerts (device_id, alert_type, alert_value, latitude, longitude, speed, is_acknowledged, created_at)
@@ -358,7 +365,7 @@ function insertAlert($pdo, $deviceId, $type, $value, $lat, $lng, $speed) {
 // same self-healing pattern already used elsewhere (description, route_waypoints).
 function ensureAlertTypeEnum($pdo) {
     try {
-        foreach (['section_stopped', 'impact'] as $want) {
+        foreach (['section_stopped', 'impact', 'jump_start'] as $want) {
             $col = $pdo->query("SHOW COLUMNS FROM alerts LIKE 'alert_type'")->fetch(PDO::FETCH_ASSOC);
             if ($col && stripos($col['Type'], "'$want'") === false && preg_match('/^enum\((.*)\)$/i', $col['Type'], $m)) {
                 $pdo->exec("ALTER TABLE alerts MODIFY COLUMN alert_type ENUM({$m[1]},'$want') NOT NULL");
@@ -376,6 +383,8 @@ function ensureAlertTypeEnum($pdo) {
 // to keep. Run state itself (active_section_runs) IS persisted to the DB.
 function checkSectionGeofencing($deviceId, $record, &$pdo) {
     static $stoppedSince = [];
+    // GPS line timing (tracker_timing_lib.php) once tools/tracker_timing_setup.php --apply has added its columns
+    if (rtl_schema_ready($pdo)) { checkSectionLineTiming($deviceId, $record, $pdo); return; }
 
     $rawLat = isset($record['latitude']) ? $record['latitude'] : 0;
     $rawLng = isset($record['longitude']) ? $record['longitude'] : 0;
@@ -475,6 +484,61 @@ function checkSectionGeofencing($deviceId, $record, &$pdo) {
     }
 }
 
+
+// -------------------------------------------------------
+// GPS LINE TIMING: finish = moment the car crosses the flying-finish line (worked out between
+// two fixes), start = official start from the marshal app. See tracker_timing_lib.php.
+// -------------------------------------------------------
+function checkSectionLineTiming($deviceId, $record, &$pdo) {
+    static $prev = [], $cars = [], $carsAt = [], $stoppedSince = [];
+
+    $rawLat = $record['latitude'] ?? 0; $rawLng = $record['longitude'] ?? 0;
+    if ($rawLat == 0 && $rawLng == 0) return;
+    $cur = ['lat' => $rawLat / 10000000, 'lng' => $rawLng / 10000000,
+            'speed' => (float)($record['speed'] ?? 0),
+            'ms' => (int)($record['timestamp_ms'] ?? (($record['timestamp'] ?? time()) * 1000))];
+
+    try {
+        if (!isset($cars[$deviceId]) || time() - $carsAt[$deviceId] > 60) {
+            $q = $pdo->prepare("SELECT car_number FROM devices WHERE id = ?"); $q->execute([$deviceId]);
+            $cars[$deviceId] = trim((string)$q->fetchColumn()); $carsAt[$deviceId] = time();
+        }
+        $car = $cars[$deviceId];
+
+        // previous fix: kept in memory; after a reconnect, the last one saved in gps_data
+        if (!isset($prev[$deviceId])) {
+            $q = $pdo->prepare("SELECT latitude, longitude, speed, `timestamp` FROM gps_data WHERE device_id = ? ORDER BY id DESC LIMIT 1 OFFSET 1");
+            $q->execute([$deviceId]);
+            if ($r = $q->fetch(PDO::FETCH_ASSOC)) {
+                $prev[$deviceId] = ['lat' => (float)$r['latitude'], 'lng' => (float)$r['longitude'],
+                                    'speed' => (float)$r['speed'], 'ms' => (int)$r['timestamp'] * 1000];
+            }
+        }
+        if (isset($prev[$deviceId]) && $cur['ms'] > $prev[$deviceId]['ms']) {
+            rtl_handle_move($pdo, (int)$deviceId, $car, $prev[$deviceId], $cur, [
+                'alert' => function ($type, $msg, $fix) use ($pdo, $deviceId) { insertAlert($pdo, $deviceId, $type, $msg, $fix['lat'], $fix['lng'], $fix['speed']); },
+                'log'   => function ($msg) { logMsg($msg, 'INFO'); },
+            ]);
+        }
+        if (!isset($prev[$deviceId]) || $cur['ms'] > $prev[$deviceId]['ms']) $prev[$deviceId] = $cur;
+
+        // car stopped for 60 s or more inside a stage it is running -> Race Control alert (as before)
+        $runs = $pdo->prepare("SELECT r.section_id, s.section_name FROM active_section_runs r JOIN rally_sections s ON s.id = r.section_id
+                                WHERE r.device_id = ? AND r.status = 'in_progress' AND s.status = 'active'");
+        $runs->execute([$deviceId]);
+        foreach ($runs->fetchAll(PDO::FETCH_ASSOC) as $run) {
+            $key = $deviceId . '_' . $run['section_id'];
+            if ($cur['speed'] >= 3) { unset($stoppedSince[$key]); continue; }
+            $stoppedSince[$key] = $stoppedSince[$key] ?? intdiv($cur['ms'], 1000);
+            if (intdiv($cur['ms'], 1000) - $stoppedSince[$key] < 60) continue;
+            $recent = $pdo->prepare("SELECT id FROM alerts WHERE device_id = ? AND alert_type = 'section_stopped' AND created_at >= (NOW() - INTERVAL 5 MINUTE) LIMIT 1");
+            $recent->execute([$deviceId]);
+            if (!$recent->fetch()) insertAlert($pdo, $deviceId, 'section_stopped', "Car stopped inside {$run['section_name']} - possible incident", $cur['lat'], $cur['lng'], $cur['speed']);
+        }
+    } catch (Throwable $e) {
+        logMsg("GPS line timing error for device $deviceId: " . $e->getMessage(), 'ERROR');
+    }
+}
 
 // -------------------------------------------------------
 // SOS / PANIC BUTTON DETECTION
@@ -599,6 +663,7 @@ function parsePacket($raw, $devId, $pdo) {
     // Codec8 Ext: +2(event) +2(total) +2+2+2+2+2 (n1,n2,n4,n8,nx counts) = 38
     $minRecSize = $isExtended ? 38 : 30;
 
+    $records = [];
     for ($i = 0; $i < $numRec; $i++) {
         logMsg("  +- Record $i at byte offset $o -----------------", 'DEBUG');
 
@@ -610,6 +675,7 @@ function parsePacket($raw, $devId, $pdo) {
         // -- Timestamp (8 bytes) --
         logRaw("  Timestamp bytes", substr($raw, $o, 8));
         $unixSec = readTimestamp($raw, $o);
+        $unixMs  = readTimestampMs($raw, $o);
         $o += 8;
         logMsg("  Timestamp: " . date('Y-m-d H:i:s', $unixSec), 'DEBUG');
 
@@ -757,6 +823,7 @@ function parsePacket($raw, $devId, $pdo) {
 
         $record = [
             'timestamp'        => $unixSec,
+            'timestamp_ms'     => $unixMs,
             'latitude'         => $rawLat,
             'longitude'        => $rawLng,
             'altitude'         => $alt,
@@ -777,6 +844,12 @@ function parsePacket($raw, $devId, $pdo) {
             'movement'         => $movV ?? (($speed > 0) ? 1 : 0),        // IO 240
         ];
 
+        $records[] = $record;
+    }
+
+    // Oldest first, so the GPS line timing always joins fixes that follow each other in time
+    usort($records, function ($a, $b) { return $a['timestamp_ms'] <=> $b['timestamp_ms']; });
+    foreach ($records as $record) {
         if (saveGPSData($devId, $record, $pdo)) {
             $saved++;
             checkSectionGeofencing($devId, $record, $pdo);

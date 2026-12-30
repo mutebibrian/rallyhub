@@ -41,10 +41,14 @@ $used = [];
 foreach ($results as $sid => $rows) foreach ($rows as $r) $used[$sid][$norm($r['car_number'] ?? '')] = ['completed' => 'TRACKER', 'notional' => 'TRACKER (notional)', 'manual' => 'MANUAL', 'rhl' => 'MARSHAL APP'][$r['time_source'] ?? ''] ?? (string)($r['time_source'] ?? '');
 
 $out = []; $summary = [];
+// exact (thousandths) start and finish from GPS line timing, when tools/tracker_timing_setup.php has added them
+$exactCols = $pdo->query("SHOW COLUMNS FROM section_times LIKE 'finish_exact'")->fetch()
+    ? 'COALESCE(st.start_exact, st.start_time) AS start_time, COALESCE(st.finish_exact, st.end_time) AS end_time'
+    : 'st.start_time, st.end_time';
 foreach ($stages as $s) {
     $sid = (int)$s['id'];
     // Tracker
-    $q = $pdo->prepare("SELECT d.car_number, d.driver_name, st.start_time, st.end_time, st.total_seconds, st.status, st.notional_reason
+    $q = $pdo->prepare("SELECT d.car_number, d.driver_name, $exactCols, st.total_seconds, st.status, st.notional_reason
                         FROM section_times st JOIN devices d ON d.id = st.device_id WHERE st.event_id = ? AND st.section_id = ?
                         ORDER BY FIELD(st.status,'completed','notional','dnf','dns'), st.total_seconds");
     $q->execute([$eid, $sid]);
@@ -113,7 +117,8 @@ foreach ($out as $r) {
         $clock($r['trk_start']), $clock($r['trk_finish']), $r['trk_time'] !== null ? $fmt($r['trk_time']) : strtoupper(explode(' ', $r['trk_status'])[0]),
         $clock($r['mar_start']), $clock($r['mar_finish']), $r['mar_time'] !== null ? $fmt($r['mar_time']) : strtoupper(explode(' ', $r['mar_status'])[0]),
         $sg($r['d_start']), $sg($r['d_finish']), $sg($r['d_time']), $r['results_use'],
-        $r['trk_time'] === null && str_contains($r['trk_status'], '(') ? '  [' . $r['trk_status'] . ']' : '');
+        ($r['trk_time'] === null && str_contains($r['trk_status'], '(') ? '  [' . $r['trk_status'] . ']' : '')
+        . ($r['d_time'] !== null && abs($r['d_time']) > 1 ? '  CHECK (more than 1 s apart)' : ''));
 }
 echo "\nSUMMARY (time difference, ignoring sign)\n";
 printf("  %-16s %8s %8s %6s %10s %10s %10s %8s %8s\n", 'STAGE', 'TRACKER', 'APP', 'BOTH', 'MEDIAN', 'AVERAGE', 'LARGEST', '<=1 s', '>5 s');
