@@ -108,7 +108,7 @@
   var box = document.createElement('div');
   box.id = 'rhc'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Rally Hub chat');
   box.innerHTML =
-    '<div class="h"><img src="/assets/img/rallyhub-logo-round.webp" alt="" width="34" height="34"><div><b>RALLY HUB</b><small>Quick answers · team on WhatsApp</small></div>' +
+    '<div class="h"><img src="/assets/img/rallyhub-logo-v2.webp" alt="" width="34" height="34"><div><b>RALLY HUB</b><small>Quick answers · team on WhatsApp</small></div>' +
     '<button type="button" class="x" aria-label="Close the chat">&times;</button></div>' +
     '<div class="log" aria-live="polite"></div>' +
     '<form><label for="rhc-in" style="position:absolute;left:-9999px">Your question</label><textarea id="rhc-in" rows="1" maxlength="1000" placeholder="Type your question..."></textarea><button type="submit">Send</button></form>' +

@@ -476,7 +476,7 @@ section{scroll-margin-top:92px}
 /* Navigation bar: light, frosted (overrides the earlier dark bar) */
 nav{background:rgba(255,255,255,.86)!important;-webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);border-bottom:1px solid rgba(20,30,50,.08)!important;box-shadow:0 6px 24px rgba(20,30,50,.07)!important}
 .nav-brand{color:#111827!important}
-.nav-logo img{background:#0b0f17;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.nav-logo img{border-radius:50%;box-shadow:0 2px 8px rgba(20,30,50,.12)}
 .nav-links{gap:.35rem!important}
 .nav-links a{color:#334155!important;font-weight:600!important;padding:.5rem .8rem;border-radius:999px;transition:color .2s,background .2s!important}
 .nav-links a:hover,.nav-links a:focus-visible{color:#E8192C!important;background:rgba(232,25,44,.07)}

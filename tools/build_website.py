@@ -53,7 +53,7 @@ def nav(active):
     li = ''.join(f'<li><a href="{h}"{" aria-current=\"page\" style=\"color:var(--red)\"" if k == active else ""}>{l}</a></li>' for h, l, k in items)
     return f'''<nav aria-label="Main">
   <div class="nav-inner">
-    <a href="/" class="nav-logo" aria-label="Rally Hub home"><img src="/assets/img/rallyhub-logo-round.webp" alt="Rally Hub logo" width="100" height="100"><span class="nav-brand">Rally Hub</span></a>
+    <a href="/" class="nav-logo" aria-label="Rally Hub home"><img src="/assets/img/rallyhub-logo-v2.webp" alt="Rally Hub logo" width="100" height="100"><span class="nav-brand">Rally Hub</span></a>
     <ul class="nav-links" id="navLinks">
       {li}<li><a href="/contact/" class="nav-cta">Hire Us</a></li>
     </ul>
