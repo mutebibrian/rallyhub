@@ -465,6 +465,23 @@ section{scroll-margin-top:92px}
  .rally-photo-strip{min-height:200px}
  .cta-actions a{width:100%;justify-content:center}
 }
+/* Navigation bar: light, frosted (overrides the earlier dark bar) */
+nav{background:rgba(255,255,255,.86)!important;-webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);border-bottom:1px solid rgba(20,30,50,.08)!important;box-shadow:0 6px 24px rgba(20,30,50,.07)!important}
+.nav-brand{color:#111827!important}
+.nav-logo img{background:#0b0f17;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.nav-links{gap:.35rem!important}
+.nav-links a{color:#334155!important;font-weight:600!important;padding:.5rem .8rem;border-radius:999px;transition:color .2s,background .2s!important}
+.nav-links a:hover,.nav-links a:focus-visible{color:#E8192C!important;background:rgba(232,25,44,.07)}
+.nav-links .nav-cta{color:#fff!important;background:linear-gradient(135deg,#E8192C,#c8101f)!important;padding:.62rem 1.35rem!important;margin-left:.6rem;box-shadow:0 8px 20px rgba(232,25,44,.25)}
+.nav-links .nav-cta:hover{color:#fff!important;background:linear-gradient(135deg,#f0283a,#b50e1c)!important;transform:translateY(-1px)}
+.nav-toggle{color:#111827!important}
+.nav-toggle:focus-visible{outline:2px solid #E8192C!important}
+@media(max-width:1100px){.nav-links a{padding:.45rem .55rem}.nav-links{gap:.1rem!important}}
+@media(max-width:800px){
+ .nav-links.open{background:#fff!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-bottom:1px solid #e3e7ee!important;box-shadow:0 16px 32px rgba(20,30,50,.12)!important}
+ .nav-links.open a{color:#1f2937!important;border-radius:10px;padding:.6rem .8rem}
+ .nav-links.open .nav-cta{margin-left:0;color:#fff!important}
+}
 /* ── Hero: bright, colourful, with the live map ───────────────────────── */
 .hero{background:#fbfaf7!important;min-height:min(900px,100svh);padding-block:8rem 4.5rem}
 .hero-bg{opacity:1!important;filter:none!important;background:
