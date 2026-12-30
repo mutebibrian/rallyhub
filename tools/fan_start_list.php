@@ -32,6 +32,7 @@ foreach ($upd as $k => $v) $pdo->prepare("UPDATE rhl_fan_start_list SET $k=? WHE
 $ev = $pdo->prepare("SELECT event_name FROM rally_events WHERE id=?"); $ev->execute([$eid]);
 $set = rh_fsl_settings($pdo, $eid);
 $rows = rh_fsl_entries($pdo, $set);
+if (rh_fsl_official($pdo, $eid)) echo "Using the official start order loaded with tools/fan_start_order.php (its own start times; --first/--gap/--per-start are not used).\n";
 echo "Event $eid " . ($ev->fetchColumn() ?: '?') . "\n";
 echo "Fan site: " . ($set['published'] ? "PUBLISHED" : "hidden (shows 'start list coming soon')") . " · first start {$set['first_start']} · {$set['per_start']} car(s) per start · gap " . ($set['gap_minutes'] ?: 'not set') . "\n\n";
 $last = 0;

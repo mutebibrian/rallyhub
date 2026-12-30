@@ -9,8 +9,10 @@ try {
     $eid = (int)($_GET['event_id'] ?? 0);
     if ($eid <= 0) { echo json_encode(['published' => false, 'entries' => []]); exit; }
     $set = rh_fsl_settings($pdo, $eid);
+    $entries = $set['published'] ? rh_fsl_entries($pdo, $set) : [];
+    $first = ($entries && !empty($entries[0]['time'])) ? $entries[0]['time'] : $set['first_start'];
     echo json_encode($set['published']
-        ? ['published' => true, 'first_start' => $set['first_start'], 'gap_minutes' => $set['gap_minutes'], 'per_start' => $set['per_start'], 'entries' => rh_fsl_entries($pdo, $set)]
+        ? ['published' => true, 'first_start' => $first, 'gap_minutes' => $set['gap_minutes'], 'per_start' => $set['per_start'], 'entries' => $entries]
         : ['published' => false, 'entries' => []], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
     error_log('[fan_start_list] ' . $e->getMessage());
