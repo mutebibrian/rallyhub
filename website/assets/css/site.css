@@ -465,6 +465,14 @@ section{scroll-margin-top:92px}
  .rally-photo-strip{min-height:200px}
  .cta-actions a{width:100%;justify-content:center}
 }
+/* Live tracking demo (assets/js/live-demo.js) */
+.live-demo{position:relative;overflow:hidden}
+.live-demo img{display:block;width:100%;height:auto}
+.live-demo-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.phone-frame .live-demo{border-radius:26px}
+@media(max-width:600px){.phone-frame .live-demo{border-radius:19px}}
+.shot.phone .live-demo{border-bottom:1px solid var(--border)}
+.shot.phone .live-demo img{border-bottom:0}
 /* Navigation bar: light, frosted (overrides the earlier dark bar) */
 nav{background:rgba(255,255,255,.86)!important;-webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);border-bottom:1px solid rgba(20,30,50,.08)!important;box-shadow:0 6px 24px rgba(20,30,50,.07)!important}
 .nav-brand{color:#111827!important}

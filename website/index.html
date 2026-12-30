@@ -577,6 +577,14 @@ section{scroll-margin-top:92px}
  .rally-photo-strip{min-height:200px}
  .cta-actions a{width:100%;justify-content:center}
 }
+/* Live tracking demo (assets/js/live-demo.js) */
+.live-demo{position:relative;overflow:hidden}
+.live-demo img{display:block;width:100%;height:auto}
+.live-demo-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.phone-frame .live-demo{border-radius:26px}
+@media(max-width:600px){.phone-frame .live-demo{border-radius:19px}}
+.shot.phone .live-demo{border-bottom:1px solid var(--border)}
+.shot.phone .live-demo img{border-bottom:0}
 /* Navigation bar: light, frosted (overrides the earlier dark bar) */
 nav{background:rgba(255,255,255,.86)!important;-webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);border-bottom:1px solid rgba(20,30,50,.08)!important;box-shadow:0 6px 24px rgba(20,30,50,.07)!important}
 .nav-brand{color:#111827!important}
@@ -877,7 +885,7 @@ img{max-width:100%}
   <div class="wrap app-inner">
     <div class="app-phones">
       <figure class="phone-frame"><img src="assets/img/driver-app-sos-ok-overtake.webp" width="540" height="919" loading="lazy" alt="Rally Hub driver panel on a phone with large Overtake, SOS, Danger and OK buttons"><figcaption>Driver panel</figcaption></figure>
-      <figure class="phone-frame"><img src="assets/img/driver-app-live-tracking.webp" width="540" height="919" loading="lazy" alt="Rally Hub app tracking a rally car on a Google satellite map with a live speed gauge"><figcaption>Live tracking</figcaption></figure>
+      <figure class="phone-frame"><div class="live-demo" data-live-demo><img src="assets/img/driver-app-live-tracking-base.webp" width="540" height="919" loading="lazy" alt="Rally Hub app tracking a rally car on a Google satellite map with a live speed gauge"></div><figcaption>Live tracking</figcaption></figure>
     </div>
     <div>
       <span class="eyebrow">Rally Hub Mobile App · iOS &amp; Android</span>
@@ -1018,7 +1026,7 @@ img{max-width:100%}
 
     <div class="shots-phones">
       <figure class="shot phone">
-        <img src="assets/img/driver-app-live-tracking.webp" width="540" height="919" loading="lazy" alt="Rally Hub app on a phone: the car on the stage route over Google satellite map with live speed gauge">
+        <div class="live-demo" data-live-demo><img src="assets/img/driver-app-live-tracking-base.webp" width="540" height="919" loading="lazy" alt="Rally Hub app on a phone: the car on the stage route over Google satellite map with live speed gauge"></div>
         <figcaption><strong>Live tracking on the phone</strong>The car on the stage route, speed gauge, stages done and stopped-car alerts.</figcaption>
       </figure>
       <figure class="shot phone">
@@ -1327,6 +1335,7 @@ img{max-width:100%}
 
 <script src="assets/js/rally-car-icon.js"></script>
 <script src="/assets/js/chat.js" defer></script>
+<script src="/assets/js/live-demo.js" defer></script>
 <script>
 const navToggle = document.getElementById('navToggle');
 const navLinks  = document.getElementById('navLinks');
