@@ -215,7 +215,7 @@ page('rally-timing', 'Rally Timing Software & Marshal Timing App | Rally Hub Uga
      + split('Stage and Time Control results', 'Stage times and penalties, worked out for you.',
              '<p>As soon as a finish is recorded, the stage time is calculated and the car is ranked on the stage, in its class and overall. Time Control penalties follow the national competition rules and are approved by the Clerk of the Course.</p>'
              + ticks('Stage, leg and overall times, by class and category', 'Lateness, early arrival and maximum lateness at Time Controls', 'Sprint format: lanes, loops and the maximum time for non-finishers', 'Backup paper times can be entered and checked against the app'),
-             shot('/assets/img/provisional-classification.webp', 'Provisional classification printed from Rally Hub', 1030, 703, 'Provisional classification, signed by the Clerk of the Course'), rev=True, alt=True)
+             shot('/assets/img/results-on-phone.webp', 'Rally Hub live results on a phone', 540, 738, phone=True), rev=True, alt=True)
      + cards('Formats we time', 'From club sprints to championship rallies.', [
          ('i-flag', 'Stage rallies', 'Multi-leg national championship rounds with special stages, Time Controls, service parks and regroups.'),
          ('i-timer', 'Sprints and autocross', 'Two-lane parallel starts, loops, maximum times and a combined final classification.'),
@@ -237,7 +237,7 @@ page('gps-tracking', 'GPS Rally Car Tracking, SOS & Safety System | Rally Hub Ug
      split('Rally Control', 'The whole event on one map.',
            '<p>The control centre shows every car on the stage map with its number, speed and state. When a car stops on a stage, Rally Control is alerted at once and can see whether the crew has sent OK or SOS.</p>'
            + ticks('Live positions from Teltonika trackers or the driver app', 'Car colours by state: moving, stopped, SOS, OK, finished', 'Stopped-car and no-signal alerts', 'Logs and CSV export for the stewards'),
-           shot('/assets/img/rally-control-dashboard.webp', 'Rally Hub control centre map with cars on the stages', 1440, 900, 'Rally Control dashboard'))
+           shot('/assets/img/stage-satellite-tracking.webp', 'Rally Hub map with cars on a special stage over satellite imagery', 1440, 900, 'Every car on the stage, live'))
      + split('Crew safety', 'SOS, OK and red flags in every car.',
              '<p>The driver app puts SOS, OK and Overtake buttons in front of the crew. Red flags reach the cars on the stage and each crew confirms it has seen the flag, so the Clerk of the Course knows who has been warned.</p>'
              + ticks('SOS and OK with the car position', 'Red flag sent to cars on the affected stage, with acknowledgement', 'Slow zones and messages from Rally Control', 'Medical and recovery teams see the car on the map'),
@@ -287,11 +287,11 @@ page('results-sheets', 'Rally Classification Sheets, Penalties & Official Docume
      split('Classifications', 'From the finish line to the notice board.',
            '<p>Every classification is printed straight from the timing data, so there is no retyping. Sheets carry the event and federation logos, the document number, the time of publication and the signatures of the officials.</p>'
            + ticks('Unofficial, provisional and final classifications', 'By class, category and cup (e.g. CRC, 2WD, FIA X Cars)', 'Podium highlighting for prize giving', 'Digital signatures of the officials'),
-           shot('/assets/img/provisional-classification.webp', 'Provisional classification sheet', 1030, 703, 'Provisional classification for the Clerk of the Course'))
+           shot('/assets/img/results-on-phone.webp', 'Rally Hub live results on a phone', 540, 738, phone=True))
      + split('Penalties and reports', 'Every decision on record.',
              '<p>Penalties are listed with the rule, the stage and the time added, and every time correction keeps a record of who made it. Driver tracking reports show the route, speeds and stops of a car for the stewards.</p>'
              + ticks('Penalty list with rule references', 'Driver tracking report (PDF) for the stewards', 'Coverage report for the tracking', 'Report of where every time came from'),
-             shot('/assets/img/driver-tracking-report.webp', 'Driver tracking report PDF', 579, 819), rev=True, alt=True)
+             shot('/assets/img/stage-satellite-tracking.webp', 'Stage map with live car positions', 1440, 900), rev=True, alt=True)
      + f + related('results-sheets'),
      ld=[service_ld('Rally classifications and official documents', D, 'results-sheets'), fl], crumbs='Results Sheets')
 
@@ -329,7 +329,7 @@ body = ('<section class="page-sec"><div class="wrap">'
            [('25', 'crews'), ('2', 'legs'), ('8', 'special stages'), ('Live', 'results and tracking')],
            [('The job', 'Timing, Time Controls and live results for a two-leg round of the National Rally Championship.'),
             ('What we did', 'Marshal timing at every stage start, flying finish and Time Control, with penalties worked out from the itinerary and live results for teams and fans through the event.')],
-           shot('/assets/img/rally-control-dashboard-dark.webp', 'Rally Hub control centre during a rally', 1440, 900, 'Rally Control'))
+           shot('/assets/img/driver-app-live-tracking-base.webp', 'Rally Hub app tracking a car on the stage', 540, 919, phone=True))
     + case('hoima-2026', 'Stage rally · National Rally Championship (test event)', 'KCB NRC 7 Bunyoro Region Rally 2026',
            'Hoima · National Rally Championship Uganda',
            [('20', 'crews'), ('2', 'legs'), ('6', 'special stages'), ('0', 'timing disputes')],
