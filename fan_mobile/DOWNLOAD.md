@@ -5,7 +5,7 @@
 <p align="center"><a href="https://github.com/mutebibrian/rallyhub/releases/download/fan-android-latest/rally-hub-fan.apk"><img src="store/banner.png" alt="Rally Hub fan app" width="820"></a></p>
 
 <h2 align="center"><a href="https://github.com/mutebibrian/rallyhub/releases/download/fan-android-latest/rally-hub-fan.apk">⬇️ Download Rally Hub for Android (rally-hub-fan.apk)</a></h2>
-<p align="center">Free · Android 7 and newer · about 70 MB</p>
+<p align="center">Free · Android 7 and newer</p>
 
 ## What's in the app
 - **Events** – every rally, its date, venue and countdown to each stage
