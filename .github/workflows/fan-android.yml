@@ -1,6 +1,7 @@
 # Builds the Rally Hub fan app for Android (APK to install on phones) from fan_mobile/.
 # Runs on every push that changes fan_mobile/, or by hand: Actions > "Fan app Android" > Run workflow.
-# The APK is attached to the run as the "rally-hub-fan-apk" download.
+# The APK is published on the release "fan-android-latest" (Releases on GitHub), as rally-hub-fan.apk,
+# and also attached to the run as the "rally-hub-fan-apk" download.
 # It is signed with a test key: good for installing on phones; Google Play needs the EAS production build.
 name: Fan app Android
 on:
@@ -8,6 +9,8 @@ on:
   push:
     branches: [fia-compliance, main]
     paths: ['fan_mobile/**', '.github/workflows/fan-android.yml']
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -29,3 +32,13 @@ jobs:
           name: rally-hub-fan-apk
           path: fan_mobile/android/app/build/outputs/apk/release/*.apk
           retention-days: 30
+      - name: Publish on the fan-android-latest release
+        working-directory: fan_mobile/android/app/build/outputs/apk/release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp app-release.apk rally-hub-fan.apk
+          gh release view fan-android-latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create fan-android-latest -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "Rally Hub fan app for Android (latest test build)" \
+              --notes "Install on an Android phone: download rally-hub-fan.apk, open it and allow installing from this source. Built from fan_mobile/ by GitHub Actions; signed with a test key (not for Google Play)."
+          gh release upload fan-android-latest rally-hub-fan.apk -R "$GITHUB_REPOSITORY" --clobber
