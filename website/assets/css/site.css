@@ -611,3 +611,27 @@ img{max-width:100%}
 .next-event .btn-secondary{color:#141b2d!important;background:#fff!important;border:1px solid #d5dbe6!important}
 @media(max-width:900px){.ne-card{grid-template-columns:1fr;gap:1.4rem;padding:1rem}.ne-info{padding:0 .3rem .4rem}}
 @media(max-width:600px){.next-event{padding-block:2.8rem}.ne-actions a{flex:1 1 100%;justify-content:center;text-align:center}}
+
+/* ── UI polish 2027 ── */
+.hero-kicker{display:block;font-family:Inter,system-ui,sans-serif;font-size:clamp(.8rem,1.1vw,.95rem);font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#5f6b7f;margin-bottom:.9rem;line-height:1.4}
+.svc-card,.safety-card,.pkg-card,.trust-card,.new-card,.step{transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
+.safety-card:hover,.pkg-card:hover,.trust-card:hover,.new-card:hover,.step:hover{transform:translateY(-4px);box-shadow:0 14px 34px rgba(20,30,50,.10)}
+.svc-card:hover{background:#fff;box-shadow:inset 0 0 0 1.5px rgba(200,16,46,.25)}
+.trust-grid{grid-template-columns:repeat(3,1fr)}
+.faq-list{max-width:none}
+.faq-list details{transition:border-color .2s,box-shadow .2s}
+.faq-list details[open]{border-color:rgba(200,16,46,.35);box-shadow:0 6px 18px rgba(20,30,50,.06);background:#fff}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid rgba(200,16,46,.55);outline-offset:3px;border-radius:8px}
+.btn-primary,.btn-secondary{transition:transform .2s ease,box-shadow .2s ease}
+.btn-primary:hover,.btn-secondary:hover{transform:translateY(-2px)}
+@media (max-width:1000px){.trust-grid{grid-template-columns:1fr 1fr}}
+/* Phones: long card lists become swipeable rows, so the page is much shorter */
+@media (max-width:640px){
+  .services-grid,.new-grid,.safety-grid,.trust-grid{display:flex!important;overflow-x:auto;scroll-snap-type:x mandatory;gap:.9rem!important;padding:.2rem .2rem 1rem;margin-left:-.2rem;margin-right:-.2rem;-webkit-overflow-scrolling:touch;scrollbar-width:none;background:none!important;border:0!important;border-radius:0!important;overflow-y:visible}
+  .services-grid::-webkit-scrollbar,.new-grid::-webkit-scrollbar,.safety-grid::-webkit-scrollbar,.trust-grid::-webkit-scrollbar{display:none}
+  .services-grid>*,.new-grid>*,.safety-grid>*,.trust-grid>*{flex:0 0 84%;scroll-snap-align:start}
+  .services-grid>.svc-card{border:1px solid var(--border);border-radius:16px;background:#fff;padding:1.5rem}
+  .swipe-hint{display:flex;align-items:center;gap:.4rem;font-size:.78rem;font-weight:600;color:#5f6b7f;margin-top:.2rem}
+  .hero-kicker{letter-spacing:.1em}
+}
+@media (min-width:641px){.swipe-hint{display:none}}

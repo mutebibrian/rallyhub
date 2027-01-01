@@ -281,7 +281,7 @@ f, fl = faq([
     ('Can officials sign the sheets digitally?', 'Yes. Signatures of the Clerk of the Course, the stewards and the observer can be uploaded and placed on the sheets.'),
     ('Can you produce class winners lists for prize giving?', 'Yes. Podiums for each class or cup are produced from the final classification.'),
 ])
-page('results-sheets', 'Rally Classification Sheets, Penalties & Official Documents | Rally Hub', D,
+page('results-sheets', 'Rally Classification Sheets & Penalties | Rally Hub', D,
      'Official sheets,<br><span class="accent">ready to sign.</span>',
      'Unofficial, provisional and final classifications for every class, with penalties, time cards and steward documents, printed or as PDF in the federation format.',
      split('Classifications', 'From the finish line to the notice board.',

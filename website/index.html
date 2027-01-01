@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Rally Hub | Rally Timing Software, Live GPS Tracking &amp; Live Results</title>
+<title>Rally Timing, GPS Tracking &amp; Live Results | Rally Hub</title>
 <meta name="description" content="Rally Hub is a motorsport management platform for rallies and sprints: stage timing, live GPS car tracking, SOS alerts, penalties and live results on any phone.">
 <meta name="keywords" content="motorsport management platform, rally management software, motorsport timing software, rally live tracking, live rally results Uganda, NRC Uganda results, rally sprint results, rally Africa, rally timing software, rally tracking, rally GPS tracking Uganda, rally results, live rally results, rally management system, FMU, NRC Uganda, National Rally Championship, rally safety tracking, time control, stage timing, rally Kenya, rally East Africa">
 <meta name="author" content="Rally Hub">
@@ -730,8 +730,39 @@ img{max-width:100%}
 .next-event .btn-secondary{color:#141b2d!important;background:#fff!important;border:1px solid #d5dbe6!important}
 @media(max-width:900px){.ne-card{grid-template-columns:1fr;gap:1.4rem;padding:1rem}.ne-info{padding:0 .3rem .4rem}}
 @media(max-width:600px){.next-event{padding-block:2.8rem}.ne-actions a{flex:1 1 100%;justify-content:center;text-align:center}}
+
+/* ── UI polish 2027 ── */
+.hero-kicker{display:block;font-family:Inter,system-ui,sans-serif;font-size:clamp(.8rem,1.1vw,.95rem);font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#5f6b7f;margin-bottom:.9rem;line-height:1.4}
+.svc-card,.safety-card,.pkg-card,.trust-card,.new-card,.step{transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
+.safety-card:hover,.pkg-card:hover,.trust-card:hover,.new-card:hover,.step:hover{transform:translateY(-4px);box-shadow:0 14px 34px rgba(20,30,50,.10)}
+.svc-card:hover{background:#fff;box-shadow:inset 0 0 0 1.5px rgba(200,16,46,.25)}
+.trust-grid{grid-template-columns:repeat(3,1fr)}
+.faq-list{max-width:none}
+.faq-list details{transition:border-color .2s,box-shadow .2s}
+.faq-list details[open]{border-color:rgba(200,16,46,.35);box-shadow:0 6px 18px rgba(20,30,50,.06);background:#fff}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid rgba(200,16,46,.55);outline-offset:3px;border-radius:8px}
+.btn-primary,.btn-secondary{transition:transform .2s ease,box-shadow .2s ease}
+.btn-primary:hover,.btn-secondary:hover{transform:translateY(-2px)}
+@media (max-width:1000px){.trust-grid{grid-template-columns:1fr 1fr}}
+/* Phones: long card lists become swipeable rows, so the page is much shorter */
+@media (max-width:640px){
+  .services-grid,.new-grid,.safety-grid,.trust-grid{display:flex!important;overflow-x:auto;scroll-snap-type:x mandatory;gap:.9rem!important;padding:.2rem .2rem 1rem;margin-left:-.2rem;margin-right:-.2rem;-webkit-overflow-scrolling:touch;scrollbar-width:none;background:none!important;border:0!important;border-radius:0!important;overflow-y:visible}
+  .services-grid::-webkit-scrollbar,.new-grid::-webkit-scrollbar,.safety-grid::-webkit-scrollbar,.trust-grid::-webkit-scrollbar{display:none}
+  .services-grid>*,.new-grid>*,.safety-grid>*,.trust-grid>*{flex:0 0 84%;scroll-snap-align:start}
+  .services-grid>.svc-card{border:1px solid var(--border);border-radius:16px;background:#fff;padding:1.5rem}
+  .swipe-hint{display:flex;align-items:center;gap:.4rem;font-size:.78rem;font-weight:600;color:#5f6b7f;margin-top:.2rem}
+  .hero-kicker{letter-spacing:.1em}
+}
+@media (min-width:641px){.swipe-hint{display:none}}
 </style>
 <script type="application/ld+json" id="ld-boxing-day-2026">{"@context": "https://schema.org", "@type": "SportsEvent", "name": "Boxing Day Champions Sprint 2026", "description": "Round 4 of the FMU Sprint Championship, held on Saturday 26 December 2026 at Festino City, Mukono: 33 crews on two lanes. Timing, tracking and results by Rally Hub.", "sport": "Motorsport (rally sprint)", "startDate": "2026-12-26T11:00:00+03:00", "endDate": "2026-12-26T18:00:00+03:00", "eventStatus": "https://schema.org/EventScheduled", "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode", "image": ["https://rally-hub.app/assets/img/boxing-day-champions-sprint-2026.webp", "https://tracking.rally-hub.app/fan_app/boxing-day-2026-share.jpg"], "url": "https://rally-hub.app/events/#boxing-day-2026", "isAccessibleForFree": true, "location": {"@type": "Place", "name": "Festino City, Mukono", "address": {"@type": "PostalAddress", "addressLocality": "Mukono", "addressCountry": "UG"}}, "organizer": {"@type": "SportsOrganization", "name": "Federation of Motorsport Clubs of Uganda", "alternateName": "FMU", "url": "https://motorsportuganda.com/"}, "sponsor": {"@type": "Organization", "name": "Rally Hub", "url": "https://rally-hub.app/"}, "performer": {"@type": "PerformingGroup", "name": "Competing rally crews"}}</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"Service","name":"Rally timing","serviceType":"Rally and motorsport timing","url":"https://rally-hub.app/rally-timing/","provider":{"@type":"Organization","name":"Rally Hub","url":"https://rally-hub.app/"},"areaServed":[{"@type":"Country","name":"Uganda"},{"@type":"Place","name":"East Africa"}],"description":"Stage start, flying finish and Time Control timing with a marshal app, automatic penalties and official classifications for rallies and sprints."},
+{"@type":"Service","name":"Rally GPS tracking and safety","serviceType":"Live GPS vehicle tracking for motorsport","url":"https://rally-hub.app/gps-tracking/","provider":{"@type":"Organization","name":"Rally Hub","url":"https://rally-hub.app/"},"areaServed":[{"@type":"Country","name":"Uganda"},{"@type":"Place","name":"East Africa"}],"description":"Live GPS tracking of every rally car with SOS and OK alerts, stopped-car alerts and red flags for Rally Control."},
+{"@type":"Service","name":"Live rally results","serviceType":"Live motorsport results and fan app","url":"https://rally-hub.app/live-results/","provider":{"@type":"Organization","name":"Rally Hub","url":"https://rally-hub.app/"},"areaServed":[{"@type":"Country","name":"Uganda"},{"@type":"Place","name":"East Africa"}],"description":"Live stage and overall rally results for fans, teams and officials, with crew times by SMS and WhatsApp."}
+]}
+</script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol><symbol id="i-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4"/><path d="m12 14 3-3"/><circle cx="12" cy="14" r="8"/></symbol><symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol><symbol id="i-barrier" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="8" rx="1"/><path d="M17 14v7"/><path d="M7 14v7"/><path d="M17 3v3"/><path d="M7 3v3"/><path d="M10 14 2.3 6.3"/><path d="m14 6 7.7 7.7"/><path d="m8 6 8 8"/></symbol><symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol><symbol id="i-dish" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a7.31 7.31 0 0 0 10 10Z"/><path d="m9 15 3-3"/><path d="M17 13a6 6 0 0 0-6-6"/><path d="M21 13A10 10 0 0 0 11 3"/></symbol><symbol id="i-buoy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/><circle cx="12" cy="12" r="4"/></symbol><symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol><symbol id="i-siren" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18v-6a5 5 0 1 1 10 0v6"/><path d="M5 21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z"/><path d="M21 12h1"/><path d="M18.5 4.5 18 5"/><path d="M2 12h1"/><path d="M12 2v1"/><path d="m4.93 4.93.7.7"/><path d="M12 12v6"/></symbol><symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16h.01"/><path d="M12 8v4"/><path d="M15.31 2a2 2 0 0 1 1.42.59l4.68 4.68A2 2 0 0 1 22 8.69v6.62a2 2 0 0 1-.59 1.42l-4.68 4.68a2 2 0 0 1-1.42.59H8.69a2 2 0 0 1-1.42-.59l-4.68-4.68A2 2 0 0 1 2 15.31V8.69a2 2 0 0 1 .59-1.42l4.68-4.68A2 2 0 0 1 8.69 2z"/></symbol><symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol><symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.11 5.55a2 2 0 0 0 1.79 0l3.66-1.83A1 1 0 0 1 21 4.62v12.76a1 1 0 0 1-.55.9l-4.56 2.27a2 2 0 0 1-1.78 0l-4.22-2.1a2 2 0 0 0-1.78 0l-3.66 1.83A1 1 0 0 1 3 19.38V6.62a1 1 0 0 1 .55-.9l4.56-2.27a2 2 0 0 1 1.78 0z"/><path d="M15 5.76v15"/><path d="M9 3.24v15"/></symbol><symbol id="i-signal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h.01"/><path d="M7 20v-4"/><path d="M12 20v-8"/><path d="M17 20V8"/><path d="M22 4v16"/></symbol><symbol id="i-gauge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol><symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M10 15V9"/><path d="M14 15V9"/></symbol><symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol><symbol id="i-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></symbol><symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol></svg>
@@ -766,7 +797,7 @@ img{max-width:100%}
   <div class="wrap hero-inner">
     <div>
       <div class="hero-eyebrow"><span class="pulse"></span>Rally Hub · Powering the Future of Motorsport</div>
-      <h1 class="hero-title"><span class="accent">One Platform.</span><br>Every Stage.<br>Every Second.<br><span class="gold">Every Result.</span></h1>
+      <h1 class="hero-title"><span class="hero-kicker">Rally timing, GPS tracking &amp; live results</span><span class="accent">One Platform.</span><br>Every Stage.<br>Every Second.<br><span class="gold">Every Result.</span></h1>
       <p class="hero-desc">Rally Hub is an integrated digital motorsport management platform designed to simplify, streamline and modernise rally event operations. From rally administration and route mapping to precision timing, live vehicle tracking and real-time results, we bring every aspect of rally management into one powerful ecosystem.</p>
       <div class="hero-actions">
         <a href="/contact/" class="btn-primary">
@@ -776,9 +807,9 @@ img{max-width:100%}
         <a href="#screens" class="btn-secondary">See the System</a>
       </div>
       <div class="hero-stats">
-                <div><div class="stat-num-sm">GPS</div><div class="stat-label-sm">Live Car Tracking</div></div>
-        <div><div class="stat-num-sm">iOS<span>+</span></div><div class="stat-label-sm">Android Driver App</div></div>
-        <div><div class="stat-num-sm">24<span>/7</span></div><div class="stat-label-sm">Support On-Site</div></div>
+        <div><div class="stat-num-sm">3</div><div class="stat-label-sm">Championship events</div></div>
+        <div><div class="stat-num-sm">78</div><div class="stat-label-sm">Crews timed</div></div>
+        <div><div class="stat-num-sm">14<span>+</span></div><div class="stat-label-sm">Special stages</div></div>
       </div>
     </div>
     <div class="hero-visual">
@@ -874,6 +905,7 @@ img{max-width:100%}
       <div class="svc-card"><div class="svc-icon i-purple" aria-hidden="true"><svg class="ico"><use href="#i-phone"/></svg></div><h3 class="svc-name">Instant Driver Times</h3><p class="svc-desc">Crews see their stage times and rally updates in the Rally Hub driver app the moment a marshal records them.</p><ul class="feat-list"><li>Times delivered to the driver app</li><li>Stage-by-stage time visibility</li><li>Push alerts for red flags</li></ul></div>
       <div class="svc-card"><div class="svc-icon i-cyan" aria-hidden="true"><svg class="ico"><use href="#i-monitor"/></svg></div><h3 class="svc-name">Central Rally Control</h3><p class="svc-desc">A control-room dashboard with stage tabs, stage cards, the live map and the crew panel, in light or dark theme.</p><ul class="feat-list"><li>Every car's state at a glance</li><li>Server and local clocks</li><li>Red flag one click away</li></ul></div>
     </div>
+    <p class="swipe-hint" aria-hidden="true">Swipe for more →</p>
   </div>
 </section>
 
@@ -893,6 +925,7 @@ img{max-width:100%}
       <div class="new-card"><span class="tag">Live</span><h3>Team manager tracking</h3><p>Team managers follow their own cars live: stage, speed, stage times and stopped-car alerts.</p></div>
       <div class="new-card"><span class="tag">Live</span><h3>Logs &amp; coverage report</h3><p>A CSV log of every position and alert for the Stewards, and a coverage report showing where the signal was weak on each stage.</p></div>
     </div>
+    <p class="swipe-hint" aria-hidden="true">Swipe for more →</p>
   </div>
 </section>
 
@@ -993,6 +1026,7 @@ img{max-width:100%}
         </ul>
       </div>
     </div>
+    <p class="swipe-hint" aria-hidden="true">Swipe for more →</p>
   </div>
 </section>
 
@@ -1086,6 +1120,7 @@ img{max-width:100%}
       <div class="safety-card"><span class="safety-icon" aria-hidden="true"><svg class="ico"><use href="#i-signal"/></svg></span><h3 class="safety-title">Offline-First Design</h3><p class="safety-desc">Marshal apps keep working without signal and send their times when the connection returns.</p></div>
       <div class="safety-card"><span class="safety-icon" aria-hidden="true"><svg class="ico"><use href="#i-gauge"/></svg></span><h3 class="safety-title">Slow-Zone Speed Checks</h3><p class="safety-desc">Speed limits in slow zones are checked from the GPS data, and any excess goes to the Clerk of the Course with the evidence.</p></div>
     </div>
+    <p class="swipe-hint" aria-hidden="true">Swipe for more →</p>
   </div>
 </section>
 
@@ -1237,6 +1272,7 @@ img{max-width:100%}
         <div class="trust-role">National Rally Championship Uganda</div>
       </div>
     </div>
+    <p class="swipe-hint" aria-hidden="true">Swipe for more →</p>
     <p style="margin-top:1.6rem"><a href="/events/" class="btn-secondary">See all events and case studies</a></p>
   </div>
 </section>
