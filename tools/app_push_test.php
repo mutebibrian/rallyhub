@@ -14,8 +14,8 @@ $opt = getopt('', ['event:']);
 try { $pdo->query("SELECT 1 FROM results_push_app LIMIT 1"); } catch (Throwable $e) { echo "No phone has turned on app alerts yet.\n"; exit; }
 
 if (empty($opt['event'])) {
-    $rows = $pdo->query("SELECT a.event_id, e.name, COUNT(*) n, SUM(a.platform='android') android, SUM(a.platform='ios') ios
-                         FROM results_push_app a LEFT JOIN rally_events e ON e.id = a.event_id GROUP BY a.event_id, e.name ORDER BY a.event_id")->fetchAll(PDO::FETCH_ASSOC);
+    $rows = $pdo->query("SELECT a.event_id, e.event_name AS name, COUNT(*) n, SUM(a.platform='android') android, SUM(a.platform='ios') ios
+                         FROM results_push_app a LEFT JOIN rally_events e ON e.id = a.event_id GROUP BY a.event_id, e.event_name ORDER BY a.event_id")->fetchAll(PDO::FETCH_ASSOC);
     if (!$rows) { echo "No phone has turned on app alerts yet. In the app: Alerts, switch on, Save.\n"; exit; }
     foreach ($rows as $r) echo "Event {$r['event_id']} {$r['name']}: {$r['n']} phone(s) ({$r['android']} Android, {$r['ios']} iPhone)\n";
     echo "Send a test: php tools/app_push_test.php --event=<id>\n";
