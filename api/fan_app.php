@@ -43,7 +43,8 @@ try {
 
     if ($a === 'events') {
         $rows = $pdo->query("SELECT e.id, e.event_name, e.event_date, e.location, e.status FROM rally_events e
-            WHERE EXISTS (SELECT 1 FROM rally_sections s WHERE s.event_id = e.id) ORDER BY e.event_date DESC, e.id DESC LIMIT 60")->fetchAll();
+            WHERE e.event_date IS NOT NULL AND e.event_date > '2000-01-01'   -- undated events (drafts, duplicates) are left out
+              AND EXISTS (SELECT 1 FROM rally_sections s WHERE s.event_id = e.id) ORDER BY e.event_date DESC, e.id DESC LIMIT 60")->fetchAll();
         $list = [];
         foreach ($rows as $ev) { if (!empty($extras[(int)$ev['id']]['hide'])) continue; $list[] = fa_event_card($ev, $extras); }
         // Featured: an event running now or coming next, else the latest one

@@ -555,8 +555,19 @@ legal('terms', 'Terms of Use | Rally Hub', 'The terms for using the Rally Hub we
   ('Availability and liability', '<p>We work hard to keep the sites available and accurate, including in places with weak mobile signal, but we cannot promise they will always be available or free of errors. To the extent the law allows, Rally Hub is not liable for losses caused by relying on live information.</p>'),
   ('Law', '<p>These terms are governed by the laws of Uganda.</p>')])
 
+# ───────────────────────── Fan app download page ─────────────────────────
+# rally-hub.app/app/ : the page to share with fans to install the Android app (template: tools/website/app_page.html)
+APK_URL = 'https://github.com/mutebibrian/rallyhub/releases/download/fan-android-latest/rally-hub-fan.apk'
+_app = (pathlib.Path(__file__).resolve().parent / 'website' / 'app_page.html').read_text(encoding='utf-8')
+(ROOT / 'app').mkdir(exist_ok=True)
+(ROOT / 'app' / 'index.html').write_text(_app.replace('{{FONTS}}', fonts).replace('{{APK}}', APK_URL), encoding='utf-8')
+# rally-hub.app/android/ : short address that goes to the same page
+(ROOT / 'android').mkdir(exist_ok=True)
+(ROOT / 'android' / 'index.html').write_text('<!doctype html><meta charset="utf-8"><title>Rally Hub app</title><link rel="canonical" href="https://rally-hub.app/app/">'
+    '<meta http-equiv="refresh" content="0;url=/app/"><script>location.replace("/app/")</script><a href="/app/">Rally Hub app for Android</a>\n', encoding='utf-8')
+
 # ───────────────────────── Sitemap ─────────────────────────
-urls = [('/', '1.0', 'weekly'), ('/events/', '0.9', 'weekly'), ('/contact/', '0.9', 'monthly')] + [(f'/{p}/', '0.8', 'monthly') for p, _, _ in PAGES] + [('/about/', '0.7', 'monthly'), ('/demo/', '0.7', 'monthly'), ('/guides/', '0.7', 'weekly')] + [(f'/guides/{g[0]}/', '0.6', 'monthly') for g in GUIDES] + [('/privacy/', '0.3', 'yearly'), ('/terms/', '0.3', 'yearly')]
+urls = [('/', '1.0', 'weekly'), ('/app/', '0.9', 'monthly'), ('/events/', '0.9', 'weekly'), ('/contact/', '0.9', 'monthly')] + [(f'/{p}/', '0.8', 'monthly') for p, _, _ in PAGES] + [('/about/', '0.7', 'monthly'), ('/demo/', '0.7', 'monthly'), ('/guides/', '0.7', 'weekly')] + [(f'/guides/{g[0]}/', '0.6', 'monthly') for g in GUIDES] + [('/privacy/', '0.3', 'yearly'), ('/terms/', '0.3', 'yearly')]
 sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
 for u, pr, cf in urls:
     sm.append(f'  <url><loc>{SITE}{u}</loc><lastmod>{TODAY}</lastmod><changefreq>{cf}</changefreq><priority>{pr}</priority></url>')

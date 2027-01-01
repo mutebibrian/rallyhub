@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rally Hub app for Android: live rally times, results and alerts</title>
+<meta name="description" content="Free Rally Hub app for Android. Follow every rally live: start lists, stage times, results by category, crew pages and phone alerts. Download and install in a minute.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://rally-hub.app/app/">
+<meta name="theme-color" content="#0B0F19">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rally Hub">
+<meta property="og:title" content="Rally Hub app: follow the rally live on your phone">
+<meta property="og:description" content="Free Android app: start lists, live stage times, results and alerts. Tap to download.">
+<meta property="og:url" content="https://rally-hub.app/app/">
+<meta property="og:image" content="https://rally-hub.app/assets/img/app/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Rally Hub app: follow the rally live on your phone">
+<meta name="twitter:description" content="Free Android app: start lists, live stage times, results and alerts.">
+<meta name="twitter:image" content="https://rally-hub.app/assets/img/app/share.jpg">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+{{FONTS}}
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"MobileApplication","name":"Rally Hub","operatingSystem":"Android 7.0 or newer","applicationCategory":"SportsApplication","softwareVersion":"2.0","downloadUrl":"{{APK}}","installUrl":"https://rally-hub.app/app/","offers":{"@type":"Offer","price":"0","priceCurrency":"UGX"},"publisher":{"@type":"Organization","name":"Rally Hub","url":"https://rally-hub.app/"},"screenshot":["https://rally-hub.app/assets/img/app/home.webp","https://rally-hub.app/assets/img/app/results.webp"]}</script>
+<style>
+:root{--red:#E10600;--red2:#ff3b2f;--ink:#0F172A;--mute:#5B667A;--line:#E5E7EB;--bg:#F3F4F7;--dark:#0B0F19;--dark2:#151B2B}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);line-height:1.5}
+a{color:inherit}img{max-width:100%;height:auto;display:block}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+.hero{background:radial-gradient(ellipse 80% 70% at 0% 0%,rgba(225,6,0,.35),transparent 60%),linear-gradient(180deg,#0B0F19,#131a2b);color:#fff;padding:22px 0 56px;overflow:hidden}
+.top{display:flex;align-items:center;gap:10px;font-weight:900;font-size:18px;text-decoration:none}
+.top img{width:36px;height:36px;border-radius:9px;background:#fff}
+.hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;margin-top:34px}
+.tag{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:#FCA5A5;background:rgba(225,6,0,.16);border:1px solid rgba(225,6,0,.35);padding:6px 12px;border-radius:999px}
+h1{font-size:clamp(32px,6vw,54px);line-height:1.05;letter-spacing:-1px;margin:16px 0 14px;font-weight:900}
+h1 em{font-style:normal;color:var(--red2)}
+.lead{font-size:18px;color:#C9D0DC;max-width:520px;margin:0 0 26px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;border-radius:16px;padding:17px 26px;font-weight:800;font-size:18px;text-decoration:none;border:0;cursor:pointer;font-family:inherit}
+.btn-red{background:linear-gradient(135deg,var(--red),var(--red2));color:#fff;box-shadow:0 14px 34px -10px rgba(225,6,0,.7)}
+.btn-red:active{transform:scale(.98)}
+.btn-ghost{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18);font-size:16px;padding:14px 20px}
+.btn svg{width:22px;height:22px;flex:0 0 auto}
+.dl{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.meta{font-size:13.5px;color:#9AA4B8;margin-top:14px;font-weight:600}
+.meta b{color:#fff}
+.note{display:none;margin-top:18px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);border-radius:16px;padding:14px 16px;font-size:15px;color:#E2E8F0;max-width:520px}
+.note a{color:#fff;font-weight:800}
+.qr{display:none;margin-top:22px;align-items:center;gap:16px;background:#fff;color:var(--ink);border-radius:18px;padding:14px;max-width:420px}
+.qr img{width:112px;height:112px}
+.qr b{display:block;font-size:16px}.qr span{font-size:13.5px;color:var(--mute)}
+.phones{position:relative;height:520px}
+.phones .ph{position:absolute;width:230px;border-radius:30px;border:8px solid #11141C;box-shadow:0 30px 60px -20px rgba(0,0,0,.7);overflow:hidden;background:#11141C}
+.phones .ph img{border-radius:22px}
+.phones .p1{left:0;top:10px;transform:rotate(-4deg)}
+.phones .p2{left:170px;top:60px;z-index:2}
+section{padding:56px 0}
+h2{font-size:clamp(26px,4vw,36px);letter-spacing:-.5px;margin:0 0 8px;font-weight:900}
+.sub{color:var(--mute);margin:0 0 26px;font-size:16.5px}
+.shots{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 20px 18px;margin:0 -20px;-webkit-overflow-scrolling:touch}
+.shot{flex:0 0 220px;scroll-snap-align:start}
+.shot .frame{border-radius:26px;border:7px solid #11141C;overflow:hidden;background:#11141C;box-shadow:0 18px 36px -18px rgba(15,23,42,.5)}
+.shot .frame img{border-radius:19px}
+.shot p{margin:10px 4px 0;font-weight:800;font-size:15px}.shot small{display:block;color:var(--mute);font-weight:500;font-size:13px}
+.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px}
+.ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;color:#fff;margin-bottom:12px}
+.ico svg{width:22px;height:22px}
+.card h3{margin:0 0 4px;font-size:17px}.card p{margin:0;color:var(--mute);font-size:14.5px}
+.steps{counter-reset:s;display:grid;gap:14px;max-width:720px}
+.step{display:flex;gap:16px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px}
+.step:before{counter-increment:s;content:counter(s);flex:0 0 38px;height:38px;border-radius:50%;background:var(--red);color:#fff;font-weight:900;display:grid;place-items:center;font-size:17px}
+.step h3{margin:4px 0 4px;font-size:17px}.step p{margin:0;color:var(--mute);font-size:15px}
+.warn{margin-top:14px;max-width:720px;background:#FFF7E6;border:1px solid #FDE2A7;border-radius:16px;padding:14px 16px;font-size:14.5px;color:#78350F}
+.faq{max-width:760px}
+details{background:#fff;border:1px solid var(--line);border-radius:16px;padding:0 18px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:800;padding:16px 0;list-style:none;display:flex;justify-content:space-between;gap:10px}
+summary::-webkit-details-marker{display:none}summary:after{content:"+";color:var(--red);font-size:22px;line-height:1}
+details[open] summary:after{content:"–"}
+details p{margin:0 0 16px;color:var(--mute)}
+.final{background:var(--dark);color:#fff;text-align:center;border-radius:26px;padding:40px 22px}
+.final p{color:#C9D0DC;margin:0 0 22px}
+footer{padding:28px 0 40px;color:var(--mute);font-size:14px;text-align:center}
+footer a{font-weight:700}
+.sticky{position:fixed;left:12px;right:12px;bottom:12px;z-index:9;display:none}
+.sticky .btn{width:100%;padding:15px}
+@media (max-width:820px){
+  .hero-grid{grid-template-columns:1fr;gap:10px;margin-top:26px}
+  .phones{height:360px;margin-top:20px}
+  .phones .ph{width:170px;border-width:6px;border-radius:24px}
+  .phones .p1{left:calc(50% - 175px)}.phones .p2{left:calc(50% - 10px);top:40px}
+  .feat{grid-template-columns:1fr}
+  .btn-red.big{width:100%}
+  section{padding:44px 0}
+  body.android .sticky.show{display:block}
+  body{padding-bottom:0}
+}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <a class="top" href="/"><img src="/android-chrome-192x192.png" alt="" width="36" height="36">Rally Hub</a>
+    <div class="hero-grid">
+      <div>
+        <span class="tag">Free app · Android</span>
+        <h1>Follow every rally <em>live</em> on your phone</h1>
+        <p class="lead">Start lists, stage times as cars finish, results by category and alerts when your favourite crew crosses the line.</p>
+        <div class="dl">
+          <a class="btn btn-red big" id="dl" href="{{APK}}" download>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18a.38.38 0 00-.66-.38l-1.87 3.22a11.4 11.4 0 00-9.82 0L5.22 5.92a.38.38 0 00-.66.38l1.84 3.18A10.8 10.8 0 001 18h22a10.8 10.8 0 00-5.4-8.52zM7 15.25a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5zm10 0a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5z"/></svg>
+            Download for Android
+          </a>
+          <a class="btn btn-ghost" id="share" href="https://wa.me/?text=Follow%20the%20rally%20live%20on%20your%20phone%3A%20Rally%20Hub%20app%20for%20Android%20https%3A%2F%2Frally-hub.app%2Fapp%2F">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm5.8 14.2c-.2.7-1.4 1.3-2 1.4-.5.1-1.2.1-1.9-.1a17 17 0 01-1.8-.7 13.6 13.6 0 01-5.2-4.6 5.9 5.9 0 01-1.2-3.1 3.4 3.4 0 011-2.5c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.3.5-.4.5c-.1.1-.3.3-.1.6a8.9 8.9 0 001.6 2 8 8 0 002.4 1.5c.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l2 1c.3.1.5.2.5.3a2.4 2.4 0 01-.1 1.2z"/></svg>
+            Share on WhatsApp
+          </a>
+        </div>
+        <p class="meta"><b>Free</b> · Android 7 or newer · about 46 MB · version 2.0</p>
+        <div class="note" id="ios">On an iPhone? The iPhone app is coming soon. Until then, follow the rally at <a href="https://fan.rally-hub.app/">fan.rally-hub.app</a> in Safari.</div>
+        <div class="qr" id="qr"><img src="/assets/img/app/qr.svg" alt="QR code for rally-hub.app/app" width="112" height="112"><div><b>Scan with your Android phone</b><span>Point the phone's camera at the code, open the link and tap Download.</span></div></div>
+      </div>
+      <div class="phones" aria-hidden="true">
+        <div class="ph p1"><img src="/assets/img/app/home.webp" alt="" width="540" height="1099"></div>
+        <div class="ph p2"><img src="/assets/img/app/results.webp" alt="" width="540" height="1099"></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section>
+  <div class="wrap">
+    <h2>What's in the app</h2>
+    <p class="sub">Made for the roadside: big, clear screens that still show the last results when the signal drops.</p>
+    <div class="shots">
+      <div class="shot"><div class="frame"><img src="/assets/img/app/home.webp" alt="Home screen with the event poster, date and venue" width="540" height="1099" loading="lazy"></div><p>The event<small>Poster, venue, countdown, live feed</small></p></div>
+      <div class="shot"><div class="frame"><img src="/assets/img/app/results.webp" alt="Results screen with the overall classification" width="540" height="1099" loading="lazy"></div><p>Live results<small>Overall and every stage</small></p></div>
+      <div class="shot"><div class="frame"><img src="/assets/img/app/start.webp" alt="Start list grouped by start time and lane" width="540" height="1099" loading="lazy"></div><p>Start list<small>Start times and lanes, with search</small></p></div>
+      <div class="shot"><div class="frame"><img src="/assets/img/app/crew.webp" alt="Crew page with position and stage times" width="540" height="1099" loading="lazy"></div><p>Crew pages<small>Position, gap and stage times</small></p></div>
+      <div class="shot"><div class="frame"><img src="/assets/img/app/alerts.webp" alt="Alert settings" width="540" height="1099" loading="lazy"></div><p>Alerts<small>Race updates and car times</small></p></div>
+      <div class="shot"><div class="frame"><img src="/assets/img/app/events.webp" alt="List of rally events" width="540" height="1099" loading="lazy"></div><p>All events<small>Every rally in one place</small></p></div>
+    </div>
+    <p class="sub" style="font-size:13px;margin-top:6px">Screens from the app with crew names hidden.</p>
+    <div class="feat">
+      <div class="card"><div class="ico" style="background:#E10600"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg></div><h3>Stage times as they happen</h3><p>See who started and who finished, with times, gaps and speed. Updates by itself.</p></div>
+      <div class="card"><div class="ico" style="background:#0F172A"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4zM17 5h3v2a3 3 0 01-3 3M7 5H4v2a3 3 0 003 3"/></svg></div><h3>Results by category</h3><p>Overall, NRC, Prem, Div.1, Div.2, 2WD, CRC and X Cars, with penalties.</p></div>
+      <div class="card"><div class="ico" style="background:#D97706"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg></div><h3>Alerts on your phone</h3><p>Stage started, stage complete, leaders, and the time of every car or only the ones you follow.</p></div>
+      <div class="card"><div class="ico" style="background:#F5B400"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3 6.9 7.5.7-5.7 5 1.7 7.4L12 18l-6.5 4 1.7-7.4-5.7-5 7.5-.7z"/></svg></div><h3>Follow your crews</h3><p>Star a crew and it stands out in the results and the start list.</p></div>
+      <div class="card"><div class="ico" style="background:#16A34A"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-12a7 7 0 0114 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></div><h3>Directions to the venue</h3><p>One tap opens Google Maps with the way to the event.</p></div>
+      <div class="card"><div class="ico" style="background:#2563EB"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 8.8a15 15 0 0120 0M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M12 19.5h.01"/></svg></div><h3>Works with a weak signal</h3><p>The last results, start list and event stay on your phone when the network drops.</p></div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <h2>Install in 1 minute</h2>
+    <p class="sub">Rally Hub is not on Google Play yet, so Android asks you to allow the install once.</p>
+    <div class="steps">
+      <div class="step"><div><h3>Tap "Download for Android"</h3><p>The app file (rally-hub-fan.apk) downloads. If Chrome asks whether to keep it, tap <b>Download anyway</b>.</p></div></div>
+      <div class="step"><div><h3>Open the file</h3><p>Tap <b>Open</b> when the download finishes, or open it from your notifications or the Downloads app.</p></div></div>
+      <div class="step"><div><h3>Allow and install</h3><p>If your phone says it can't install unknown apps, tap <b>Settings</b>, switch on <b>Allow from this source</b>, go back and tap <b>Install</b>. Then open Rally Hub.</p></div></div>
+    </div>
+    <div class="warn"><b>If Google Play Protect shows a warning:</b> tap <b>More details</b> and then <b>Install anyway</b>. It shows this for apps that aren't from the Play Store. The app only uses the internet and, if you turn alerts on, notifications.</div>
+    <p style="margin-top:22px"><a class="btn btn-red" href="{{APK}}" download>Download for Android</a></p>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap faq">
+    <h2>Questions</h2>
+    <details><summary>Is it free?</summary><p>Yes. The app is free and has no adverts or in-app payments.</p></details>
+    <details><summary>How much data does it use?</summary><p>Very little. The app only downloads times and results as text; a full rally day is usually a few megabytes. The download itself is about 46 MB, so use Wi-Fi if you can.</p></details>
+    <details><summary>How do I update it?</summary><p>Come back to this page and download it again. Install it over the old one: your followed crews and settings stay.</p></details>
+    <details><summary>Which phones does it work on?</summary><p>Android phones with Android 7 or newer. For iPhone, use <a href="https://fan.rally-hub.app/">fan.rally-hub.app</a> in Safari until the iPhone app is out.</p></details>
+    <details><summary>What does the app ask for?</summary><p>Internet, to load the results, and notifications, only if you turn alerts on. It doesn't ask for your location, contacts, photos or microphone.</p></details>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="final">
+      <h2>Don't miss a stage</h2>
+      <p>Get the Rally Hub app and share it with your rally friends.</p>
+      <div class="dl" style="justify-content:center">
+        <a class="btn btn-red" href="{{APK}}" download>Download for Android</a>
+        <a class="btn btn-ghost" href="https://wa.me/?text=Follow%20the%20rally%20live%20on%20your%20phone%3A%20Rally%20Hub%20app%20for%20Android%20https%3A%2F%2Frally-hub.app%2Fapp%2F">Share on WhatsApp</a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap"><a href="/">Rally Hub</a> · live rally timing, tracking and results · <a href="/privacy/">Privacy</a></div></footer>
+<div class="sticky" id="sticky"><a class="btn btn-red" href="{{APK}}" download>Download for Android · Free</a></div>
+
+<script>
+(function () {
+  var ua = navigator.userAgent || '';
+  var android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var mobile = android || ios || /Mobi/i.test(ua);
+  if (android) document.body.classList.add('android');
+  if (ios) { document.getElementById('ios').style.display = 'block'; document.getElementById('dl').style.display = 'none'; }
+  if (!mobile) document.getElementById('qr').style.display = 'flex';
+  // Phones: the sharing sheet of the phone (WhatsApp, Facebook, SMS…) when it has one
+  var share = document.getElementById('share');
+  if (navigator.share && mobile) {
+    share.lastChild.textContent = ' Share with a friend';
+    share.addEventListener('click', function (e) {
+      e.preventDefault();
+      navigator.share({ title: 'Rally Hub app', text: 'Follow the rally live on your phone: Rally Hub app for Android', url: 'https://rally-hub.app/app/' }).catch(function () {});
+    });
+  }
+  // Download button stays at the bottom once the top one is scrolled away
+  var dl = document.getElementById('dl'), st = document.getElementById('sticky');
+  if ('IntersectionObserver' in window) new IntersectionObserver(function (e) { st.classList.toggle('show', !e[0].isIntersecting); }).observe(dl);
+})();
+</script>
+</body>
+</html>
