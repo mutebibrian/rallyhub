@@ -2,6 +2,7 @@
 /**
  * Test alert to the Rally Hub fan app (Android/iPhone) on the phones that turned on alerts.
  *     php tools/app_push_test.php               lists the events and how many app phones have alerts on
+ *     php tools/app_push_test.php --event=15 --reset   removes every app sign-up for that event (phones sign up again when they save Alerts)
  *     php tools/app_push_test.php --event=15    sends a test alert to those phones and shows Expo's answer for each
  * "InvalidCredentials" from Expo means the Firebase key (FCM V1 service account) is not uploaded to Expo yet.
  */
@@ -10,7 +11,7 @@ chdir(dirname(__DIR__));
 require 'config/database.php';
 require_once 'rh_secrets.php';
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-$opt = getopt('', ['event:']);
+$opt = getopt('', ['event:', 'reset']);
 try { $pdo->query("SELECT 1 FROM results_push_app LIMIT 1"); } catch (Throwable $e) { echo "No phone has turned on app alerts yet.\n"; exit; }
 
 if (empty($opt['event'])) {
@@ -22,6 +23,10 @@ if (empty($opt['event'])) {
     exit;
 }
 $ev = (int)$opt['event'];
+if (isset($opt['reset'])) {
+    $d = $pdo->prepare("DELETE FROM results_push_app WHERE event_id = ?"); $d->execute([$ev]);
+    echo "Removed {$d->rowCount()} app sign-up(s) for event $ev. On the phone: Alerts, switch on, Save. Then run the test again.\n"; exit;
+}
 $q = $pdo->prepare("SELECT token, platform, created_at FROM results_push_app WHERE event_id = ? ORDER BY created_at"); $q->execute([$ev]);
 $subs = $q->fetchAll(PDO::FETCH_ASSOC);
 if (!$subs) { echo "No app phone has alerts on for event $ev.\n"; exit(1); }
