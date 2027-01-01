@@ -43,3 +43,6 @@ yarn-error.*
 # generated native projects (Continuous Native Generation)
 /ios
 /android
+
+# Firebase settings: written by the build from a GitHub secret
+google-services.json

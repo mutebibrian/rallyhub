@@ -10,6 +10,21 @@ import { alertsSubscribe, alertsUnsubscribe } from './api';
 export type AlertPrefs = { on: boolean; race: boolean; cars: 'all' | 'following' | 'none' };
 export const defaultPrefs: AlertPrefs = { on: false, race: true, cars: 'all' };
 
+/** False while this build can't receive alerts (Android build made without Firebase). */
+export function alertsAvailable(): boolean {
+  const ready = Constants.expoConfig?.extra?.pushReady as { android?: boolean; ios?: boolean } | undefined;
+  if (!ready) return true;
+  return Platform.OS === 'android' ? !!ready.android : Platform.OS === 'ios' ? ready.ios !== false : true;
+}
+
+/** Turns technical errors into a sentence a fan understands. */
+export function friendlyError(e: unknown): string {
+  const m = e instanceof Error ? e.message : '';
+  if (/firebase|googleServicesFile|FirebaseApp|fcm/i.test(m)) return 'Phone alerts are not ready in this version of the app yet. Update the app from rally-hub.app/app soon.';
+  if (/network|fetch|timeout|abort/i.test(m)) return "Couldn't save. Check your connection and try again.";
+  return m ? `Couldn't save: ${m}` : "Couldn't save. Check your connection and try again.";
+}
+
 /** Asks for permission (once) and returns this phone's Expo push token. */
 export async function pushToken(): Promise<string> {
   if (!Device.isDevice) throw new Error('Alerts work on a phone, not on a simulator.');
@@ -32,6 +47,7 @@ export async function loadPrefs(eventId: number): Promise<AlertPrefs> {
 
 /** Saves the settings on the phone and on the server. */
 export async function savePrefs(eventId: number, prefs: AlertPrefs, following: string[]): Promise<void> {
+  if (!alertsAvailable()) throw new Error('firebase');
   const token = await pushToken();
   const topics: ('cars' | 'event')[] = [];
   if (prefs.race) topics.push('event');

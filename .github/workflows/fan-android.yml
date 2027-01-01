@@ -24,6 +24,10 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
+      - name: Firebase settings for phone alerts (from the GOOGLE_SERVICES_JSON secret, if set)
+        env: { GOOGLE_SERVICES_JSON: '${{ secrets.GOOGLE_SERVICES_JSON }}' }
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json && echo "Firebase: on"; else echo "Firebase: not set, alerts show 'coming soon'"; fi
       - run: npx expo prebuild --platform android --no-install --clean
       - name: Build APK
         run: cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a

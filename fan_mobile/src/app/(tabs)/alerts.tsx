@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-nat
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useStore } from '../../lib/store';
-import { defaultPrefs, loadPrefs, savePrefs, type AlertPrefs } from '../../lib/push';
+import { alertsAvailable, defaultPrefs, friendlyError, loadPrefs, savePrefs, type AlertPrefs } from '../../lib/push';
 import { C } from '../../components/theme';
 import { Button, Card, CarNo, SectionTitle, TopBar } from '../../components/ui';
 
@@ -23,6 +23,7 @@ export default function AlertsScreen() {
 
   const changed = JSON.stringify(prefs) !== JSON.stringify(saved);
   const finished = event?.state === 'finished';
+  const ready = alertsAvailable();
 
   const save = async (next: AlertPrefs) => {
     if (!eventId) return;
@@ -32,7 +33,7 @@ export default function AlertsScreen() {
       setPrefs(next); setSaved(next);
       setNote({ ev: eventId, ok: true, text: next.on ? 'Alerts are on for this event.' : 'Alerts are off for this event.' });
     } catch (e) {
-      setNote({ ev: eventId, ok: false, text: e instanceof Error && e.message ? `Couldn't save: ${e.message}` : "Couldn't save. Check your connection and try again." });
+      setNote({ ev: eventId, ok: false, text: friendlyError(e) });
     } finally {
       setBusy(false);
     }
@@ -46,9 +47,9 @@ export default function AlertsScreen() {
           <View style={st.iconBig}><Ionicons name="notifications" size={22} color="#fff" /></View>
           <View style={{ flex: 1 }}>
             <Text style={st.masterTitle}>Phone alerts</Text>
-            <Text style={st.masterTxt}>{finished ? 'This event has finished. Alerts work for events that are still to run.' : 'Get a notification on this phone while the rally runs.'}</Text>
+            <Text style={st.masterTxt}>{!ready ? 'Coming soon: phone alerts will arrive in an app update. Until then, open Results for live times.' : finished ? 'This event has finished. Alerts work for events that are still to run.' : 'Get a notification on this phone while the rally runs.'}</Text>
           </View>
-          <Switch value={prefs.on} disabled={busy} onValueChange={(v) => save({ ...prefs, on: v })}
+          <Switch value={ready && prefs.on} disabled={busy || !ready} onValueChange={(v) => save({ ...prefs, on: v })}
             trackColor={{ true: C.red, false: '#CBD5E1' }} thumbColor="#fff" accessibilityLabel="Phone alerts" />
         </Card>
 
@@ -66,7 +67,7 @@ export default function AlertsScreen() {
           <Option icon="remove-circle-outline" title="No car times" on={prefs.cars === 'none'} onPress={() => setPrefs({ ...prefs, cars: 'none' })} line />
         </Card>
 
-        {changed ? <View style={{ marginTop: 16 }}><Button title={busy ? 'Saving…' : prefs.on ? 'Save alert settings' : 'Save and turn alerts on'} icon="checkmark" disabled={busy} onPress={() => save({ ...prefs, on: true })} /></View> : null}
+        {changed && ready ? <View style={{ marginTop: 16 }}><Button title={busy ? 'Saving…' : prefs.on ? 'Save alert settings' : 'Save and turn alerts on'} icon="checkmark" disabled={busy} onPress={() => save({ ...prefs, on: true })} /></View> : null}
         {msg ? (
           <View style={[st.msg, { backgroundColor: msg.ok ? C.greenSoft : C.redSoft }]}>
             <Ionicons name={msg.ok ? 'checkmark-circle' : 'alert-circle'} size={18} color={msg.ok ? C.green : C.red} />
