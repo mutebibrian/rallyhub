@@ -1,0 +1,31 @@
+# Builds the Rally Hub fan app for Android (APK to install on phones) from fan_mobile/.
+# Runs on every push that changes fan_mobile/, or by hand: Actions > "Fan app Android" > Run workflow.
+# The APK is attached to the run as the "rally-hub-fan-apk" download.
+# It is signed with a test key: good for installing on phones; Google Play needs the EAS production build.
+name: Fan app Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [fia-compliance, main]
+    paths: ['fan_mobile/**', '.github/workflows/fan-android.yml']
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults: { run: { working-directory: fan_mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: fan_mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install --clean
+      - name: Build APK
+        run: cd android && ./gradlew assembleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rally-hub-fan-apk
+          path: fan_mobile/android/app/build/outputs/apk/release/*.apk
+          retention-days: 30
