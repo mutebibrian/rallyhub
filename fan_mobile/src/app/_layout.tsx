@@ -1,16 +1,19 @@
 /**
- * Rally Hub fan app: live rally times, start lists, results and alerts.
+ * Rally Hub fan app: live rally times, start lists, results, alerts and fan packages.
  * Its own screens (no web pages); data comes from tracking.rally-hub.app.
  */
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold, Inter_900Black } from '@expo-google-fonts/inter';
 import { StoreProvider, useStore } from '../lib/store';
+import { MemberProvider, useMember } from '../lib/member';
 import { targetFromUrl } from '../lib/push';
-import { C } from '../components/theme';
+import { Splash } from '../components/Splash';
+import { C, F } from '../components/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -36,20 +39,51 @@ function AlertTaps() {
   return null;
 }
 
-export default function RootLayout() {
+/** First launch: the welcome screen with the free trial, once the splash has gone. */
+function FirstWelcome({ splashGone }: { splashGone: boolean }) {
+  const m = useMember();
+  const [shown, setShown] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => SplashScreen.hideAsync().catch(() => {}), 300);
+    if (!splashGone || !m.ready || shown || m.welcomed || m.isMember) return;
+    const t = setTimeout(() => { setShown(true); router.push('/welcome'); }, 50);
+    return () => clearTimeout(t);
+  }, [splashGone, m.ready, m.welcomed, m.isMember, shown]);
+  return null;
+}
+
+export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold, Inter_900Black });
+  const fontsReady = fontsLoaded || !!fontError;
+  const [minTime, setMinTime] = useState(false);
+  const [splashGone, setSplashGone] = useState(false);
+
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => {});        // the animated splash below takes over at once
+    const t = setTimeout(() => setMinTime(true), 1700);
     return () => clearTimeout(t);
   }, []);
+  const gone = useCallback(() => setSplashGone(true), []);
+
+  const header = { headerStyle: { backgroundColor: C.card }, headerTintColor: C.ink, headerShadowVisible: false,
+    headerTitleStyle: { fontFamily: fontsReady ? F.heavy : undefined, fontWeight: '800' as const }, contentStyle: { backgroundColor: C.bg } };
   return (
     <SafeAreaProvider>
       <StoreProvider>
-        <StatusBar style="light" />
-        <AlertTaps />
-        <Stack screenOptions={{ headerStyle: { backgroundColor: C.dark }, headerTintColor: '#fff', headerTitleStyle: { fontWeight: '800' }, contentStyle: { backgroundColor: C.bg } }}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="crew/[car]" options={{ title: 'Crew' }} />
-        </Stack>
+        <MemberProvider>
+          <StatusBar style="dark" />
+          <AlertTaps />
+          {fontsReady ? (
+            <Stack screenOptions={header}>
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="crew/[car]" options={{ title: 'Crew' }} />
+              <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade' }} />
+              <Stack.Screen name="plans" options={{ title: 'Fan packages', animation: 'slide_from_bottom' }} />
+              <Stack.Screen name="join" options={{ title: 'Join Rally Hub' }} />
+            </Stack>
+          ) : null}
+          <FirstWelcome splashGone={splashGone} />
+          {!splashGone ? <Splash done={fontsReady && minTime} onGone={gone} fontsReady={fontsReady} /> : null}
+        </MemberProvider>
       </StoreProvider>
     </SafeAreaProvider>
   );

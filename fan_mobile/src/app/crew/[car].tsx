@@ -7,7 +7,7 @@ import { api, keys } from '../../lib/api';
 import { useStore } from '../../lib/store';
 import { useData } from '../../lib/useData';
 import { flag, fmtGap, fmtPen, fmtTime } from '../../lib/format';
-import { C, podium } from '../../components/theme';
+import { C, F, podium, shadow } from '../../components/theme';
 import { Button, Card, CarNo, ClassTag, Empty, Loading, SectionTitle } from '../../components/ui';
 
 export default function CrewScreen() {
@@ -47,7 +47,7 @@ export default function CrewScreen() {
         </View>
       </Card>
       <View style={{ marginTop: 10 }}>
-        <Button title={following ? 'Following' : 'Follow this crew'} icon={following ? 'star' : 'star-outline'} kind={following ? 'dark' : 'red'} onPress={() => toggleFollow(String(car))} />
+        <Button title={following ? 'Following' : 'Follow this crew'} icon={following ? 'star' : 'star-outline'} kind={following ? 'light' : 'red'} onPress={() => toggleFollow(String(car))} />
       </View>
 
       {o ? (
@@ -108,24 +108,24 @@ function Stat({ label, value, color }: { label: string; value: string; color?: s
 
 const st = StyleSheet.create({
   head: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
-  driver: { fontSize: 19, fontWeight: '900', color: C.ink },
-  co: { fontSize: 15, color: C.mute, marginTop: 2, fontWeight: '600' },
-  car: { fontSize: 13, color: C.faint, marginTop: 4 },
+  driver: { fontSize: 19, fontFamily: F.black, color: C.ink },
+  co: { fontSize: 15, color: C.mute, marginTop: 2, fontFamily: F.semi },
+  car: { fontFamily: F.regular, fontSize: 13, color: C.faint, marginTop: 4 },
   stats: { flexDirection: 'row', gap: 10, marginTop: 14 },
-  stat: { flex: 1, backgroundColor: C.dark, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
-  statVal: { color: '#fff', fontSize: 18, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  statLbl: { color: '#9AA4B8', fontSize: 11, fontWeight: '700', marginTop: 3, textTransform: 'uppercase', letterSpacing: 1 },
-  note: { color: C.red, fontWeight: '700', marginTop: 8 },
+  stat: { flex: 1, backgroundColor: C.card, borderRadius: 16, paddingVertical: 14, alignItems: 'center', borderTopWidth: 3, borderTopColor: C.red, ...shadow },
+  statVal: { color: C.ink, fontSize: 18, fontFamily: F.black, fontVariant: ['tabular-nums'] },
+  statLbl: { color: C.mute, fontSize: 11, fontFamily: F.bold, marginTop: 3, textTransform: 'uppercase', letterSpacing: 1 },
+  note: { color: C.red, fontFamily: F.bold, marginTop: 8 },
   penCard: { marginTop: 12, backgroundColor: C.redSoft, borderColor: '#FBCACA' },
-  penTitle: { color: '#7F1D1D', fontWeight: '900' },
+  penTitle: { color: '#7F1D1D', fontFamily: F.black },
   penItem: { color: '#7F1D1D', marginTop: 4 },
   startRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  startTxt: { fontSize: 15, fontWeight: '700', color: C.ink },
+  startTxt: { fontSize: 15, fontFamily: F.bold, color: C.ink },
   stage: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  code: { fontWeight: '900', color: C.red, width: 48 },
-  stageName: { color: C.ink, fontWeight: '600' },
-  time: { fontWeight: '800', color: C.ink, fontSize: 15, fontVariant: ['tabular-nums'] },
-  small: { color: C.mute, fontSize: 12, marginTop: 1, fontVariant: ['tabular-nums'] },
-  none: { color: C.faint, fontWeight: '700', fontSize: 12, textTransform: 'uppercase' },
+  code: { fontFamily: F.black, color: C.red, width: 48 },
+  stageName: { color: C.ink, fontFamily: F.semi },
+  time: { fontFamily: F.heavy, color: C.ink, fontSize: 15, fontVariant: ['tabular-nums'] },
+  small: { color: C.mute, fontFamily: F.regular, fontSize: 12, marginTop: 1, fontVariant: ['tabular-nums'] },
+  none: { color: C.faint, fontFamily: F.bold, fontSize: 12, textTransform: 'uppercase' },
 });

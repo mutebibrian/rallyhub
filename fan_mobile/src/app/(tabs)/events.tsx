@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useStore } from '../../lib/store';
 import type { EventCard } from '../../lib/api';
-import { C } from '../../components/theme';
+import { C, F } from '../../components/theme';
 import { Empty, Loading, SectionTitle, StateBadge, TopBar } from '../../components/ui';
 
 export default function EventsScreen() {
@@ -57,8 +57,8 @@ const st = StyleSheet.create({
   fill: { flex: 1, backgroundColor: C.bg },
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderRadius: 16, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: C.line },
   cardOn: { borderColor: C.red, borderWidth: 2 },
-  thumb: { width: 64, height: 78, borderRadius: 10, backgroundColor: C.dark },
+  thumb: { width: 64, height: 78, borderRadius: 10, backgroundColor: C.line },
   thumbEmpty: { backgroundColor: C.redSoft, alignItems: 'center', justifyContent: 'center' },
-  name: { fontSize: 15, fontWeight: '800', color: C.ink, marginTop: 6 },
-  meta: { fontSize: 12.5, color: C.mute, marginTop: 3 },
+  name: { fontSize: 15, fontFamily: F.heavy, color: C.ink, marginTop: 6 },
+  meta: { fontFamily: F.regular, fontSize: 12.5, color: C.mute, marginTop: 3 },
 });

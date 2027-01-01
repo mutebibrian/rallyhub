@@ -1,7 +1,7 @@
 import type { ColorValue } from 'react-native';
 import { Tabs } from 'expo-router/js-tabs';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { C } from '../../components/theme';
+import { C, F } from '../../components/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 const icon = (on: IconName, off: IconName) =>
@@ -16,7 +16,7 @@ export default function TabsLayout() {
       tabBarActiveTintColor: C.red,
       tabBarInactiveTintColor: '#7C8597',
       tabBarStyle: { backgroundColor: '#fff', borderTopColor: C.line },
-      tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
+      tabBarLabelStyle: { fontSize: 11, fontFamily: F.bold },
       sceneStyle: { backgroundColor: C.bg },
     }}>
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('flag', 'flag-outline') }} />

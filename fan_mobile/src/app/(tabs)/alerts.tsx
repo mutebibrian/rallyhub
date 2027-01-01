@@ -5,11 +5,13 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useStore } from '../../lib/store';
 import { alertsAvailable, defaultPrefs, friendlyError, loadPrefs, savePrefs, type AlertPrefs } from '../../lib/push';
-import { C } from '../../components/theme';
-import { Button, Card, CarNo, SectionTitle, TopBar } from '../../components/ui';
+import { C, F } from '../../components/theme';
+import { Button, Card, CarNo, Locked, SectionTitle, TopBar } from '../../components/ui';
+import { useMember } from '../../lib/member';
 
 export default function AlertsScreen() {
   const { eventId, event, following, toggleFollow } = useStore();
+  const mem = useMember();
   const [prefs, setPrefs] = useState<AlertPrefs>(defaultPrefs);
   const [saved, setSaved] = useState<AlertPrefs>(defaultPrefs);
   const [busy, setBusy] = useState(false);
@@ -38,6 +40,16 @@ export default function AlertsScreen() {
       setBusy(false);
     }
   };
+
+  if (!mem.isMember) {
+    return (
+      <View style={st.fill}>
+        <TopBar title="Alerts" subtitle={event?.name} />
+        <Locked title="Alerts are for fan members" text="A notification when a stage starts, when it's complete with the leaders, and when your favourite crew finishes."
+          cta={mem.trialUsed ? 'See the fan packages' : `Start my ${mem.plans?.trial_days ?? 10}-day free trial`} onPress={() => router.push(mem.trialUsed ? '/plans' : '/welcome')} />
+      </View>
+    );
+  }
 
   return (
     <View style={st.fill}>
@@ -116,14 +128,14 @@ const st = StyleSheet.create({
   fill: { flex: 1, backgroundColor: C.bg },
   master: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconBig: { width: 42, height: 42, borderRadius: 12, backgroundColor: C.red, alignItems: 'center', justifyContent: 'center' },
-  masterTitle: { fontSize: 16, fontWeight: '900', color: C.ink },
-  masterTxt: { fontSize: 13, color: C.mute, marginTop: 2, lineHeight: 18 },
+  masterTitle: { fontSize: 16, fontFamily: F.black, color: C.ink },
+  masterTxt: { fontFamily: F.regular, fontSize: 13, color: C.mute, marginTop: 2, lineHeight: 18 },
   opt: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  optTitle: { fontSize: 14.5, fontWeight: '700', color: C.ink },
-  optTxt: { fontSize: 12.5, color: C.mute, marginTop: 2, lineHeight: 17 },
+  optTitle: { fontSize: 14.5, fontFamily: F.bold, color: C.ink },
+  optTxt: { fontFamily: F.regular, fontSize: 12.5, color: C.mute, marginTop: 2, lineHeight: 17 },
   msg: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, marginTop: 12 },
-  msgTxt: { flex: 1, fontWeight: '600', fontSize: 13 },
+  msgTxt: { flex: 1, fontFamily: F.semi, fontSize: 13 },
   followWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   followChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.bg, borderRadius: 10, padding: 5, paddingRight: 9 },
-  muted: { color: C.mute, fontSize: 13.5, lineHeight: 19 },
+  muted: { color: C.mute, fontFamily: F.regular, fontSize: 13.5, lineHeight: 19 },
 });

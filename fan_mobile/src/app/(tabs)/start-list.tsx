@@ -6,15 +6,17 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { api, keys, type StartEntry } from '../../lib/api';
 import { useStore } from '../../lib/store';
 import { useData } from '../../lib/useData';
-import { C } from '../../components/theme';
-import { CarNo, ClassTag, Empty, Loading, Names, OfflineNote, TopBar } from '../../components/ui';
+import { C, F } from '../../components/theme';
+import { CarNo, ClassTag, Empty, Loading, Locked, Names, OfflineNote, TopBar } from '../../components/ui';
+import { useMember } from '../../lib/member';
 
 type Group = { key: string; no: number; time: string | null; rows: StartEntry[] };
 
 export default function StartListScreen() {
   const { eventId, event, isFollowing, toggleFollow } = useStore();
   const loader = useCallback(() => api.startList(eventId!), [eventId]);
-  const sl = useData(eventId ? keys.startList(eventId) : null, eventId ? loader : null);
+  const m = useMember();
+  const sl = useData(eventId && m.isMember ? keys.startList(eventId) : null, eventId && m.isMember ? loader : null);
   const [q, setQ] = useState('');
 
   const groups = useMemo<Group[]>(() => {
@@ -30,6 +32,16 @@ export default function StartListScreen() {
   }, [sl.data, q]);
 
   const total = sl.data?.entries.length ?? 0;
+
+  if (!m.isMember) {
+    return (
+      <View style={st.fill}>
+        <TopBar title="Start list" subtitle={event?.name} />
+        <Locked title="The start list is for fan members" text="Every crew, car number, lane and start time, with search and the crews you follow."
+          cta={m.trialUsed ? 'See the fan packages' : `Start my ${m.plans?.trial_days ?? 10}-day free trial`} onPress={() => router.push(m.trialUsed ? '/plans' : '/welcome')} />
+      </View>
+    );
+  }
 
   return (
     <View style={st.fill}>
@@ -87,13 +99,13 @@ export default function StartListScreen() {
 const st = StyleSheet.create({
   fill: { flex: 1, backgroundColor: C.bg },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.card, borderRadius: 14, paddingHorizontal: 12, borderWidth: 1, borderColor: C.line },
-  input: { flex: 1, paddingVertical: 11, fontSize: 15, color: C.ink },
-  count: { color: C.mute, fontWeight: '700', fontSize: 13, marginVertical: 12 },
+  input: { flex: 1, paddingVertical: 11, fontFamily: F.regular, fontSize: 15, color: C.ink },
+  count: { color: C.mute, fontFamily: F.bold, fontSize: 13, marginVertical: 12 },
   group: { backgroundColor: C.card, borderRadius: 16, marginBottom: 12, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   groupHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F7F8FA', paddingHorizontal: 14, paddingVertical: 9 },
-  groupNo: { fontWeight: '800', letterSpacing: 1.2, color: C.mute, fontSize: 12 },
-  groupTime: { fontWeight: '900', color: C.red, fontSize: 16, fontVariant: ['tabular-nums'] },
+  groupNo: { fontFamily: F.heavy, letterSpacing: 1.2, color: C.mute, fontSize: 12 },
+  groupTime: { fontFamily: F.black, color: C.red, fontSize: 16, fontVariant: ['tabular-nums'] },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  lane: { fontSize: 9, fontWeight: '900', color: '#fff', backgroundColor: C.dark, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 5, overflow: 'hidden', letterSpacing: 0.5 },
+  lane: { fontSize: 9, fontFamily: F.black, color: '#fff', backgroundColor: C.ink, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 5, overflow: 'hidden', letterSpacing: 0.5 },
 });
