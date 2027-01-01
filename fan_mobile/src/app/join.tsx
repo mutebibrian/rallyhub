@@ -102,8 +102,21 @@ export default function Join() {
             <Text style={st.label}>Your phone number</Text>
             <TextInput value={phone} onChangeText={(t) => { setPhone(t); setErr(''); }} style={st.input} placeholder="07XX XXX XXX" placeholderTextColor={C.faint}
               keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={16} onSubmitEditing={submit} />
+            {!trial ? (
+              <>
+                <Text style={st.label}>Pay with</Text>
+                <View style={st.method}>
+                  <View style={st.kcbLogo}><Text style={st.kcbLogoTxt}>KCB</Text></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={st.methodName}>KCB Pay</Text>
+                    <Text style={st.methodSub}>USSD, the KCB app, MTN or Airtel mobile money, or card</Text>
+                  </View>
+                  <Ionicons name="checkmark-circle" size={22} color="#0B7A3E" />
+                </View>
+              </>
+            ) : null}
             {err ? <Text style={st.err}>{err}</Text> : null}
-            <Button title={busy ? 'Please wait…' : trial ? 'Start my free trial' : 'Continue to payment'} icon={trial ? 'gift' : 'card'} disabled={busy} onPress={submit} style={{ marginTop: 14 }} />
+            <Button title={busy ? 'Please wait…' : trial ? 'Start my free trial' : `Pay ${ugx(p.price)} with KCB Pay`} icon={trial ? 'gift' : 'card'} disabled={busy} onPress={submit} style={{ marginTop: 14 }} />
             <Text style={st.note}>We use your number only for Rally Hub race updates and offers. We never share it.</Text>
           </View>
         )}
@@ -148,6 +161,9 @@ const st = StyleSheet.create({
   input: { fontFamily: F.semi, fontSize: 16, color: C.ink, borderWidth: 1.5, borderColor: C.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#FBFBFD' },
   err: { fontFamily: F.semi, color: C.red, fontSize: 13.5, marginTop: 10, lineHeight: 19 },
   note: { fontFamily: F.regular, color: C.mute, fontSize: 12, textAlign: 'center', marginTop: 12, lineHeight: 17 },
+  method: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 2, borderColor: '#0B7A3E', backgroundColor: '#ECF8F1', borderRadius: 14, padding: 12 },
+  methodName: { fontFamily: F.bold, fontSize: 15, color: C.ink },
+  methodSub: { fontFamily: F.regular, fontSize: 12, color: C.mute, marginTop: 2 },
   kcbHead: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
   kcbLogo: { width: 52, height: 40, borderRadius: 8, backgroundColor: '#0B7A3E', alignItems: 'center', justifyContent: 'center' },
   kcbLogoTxt: { color: '#fff', fontFamily: F.black, fontSize: 15 },
