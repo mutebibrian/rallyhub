@@ -1,16 +1,16 @@
 {
   "expo": {
     "name": "Rally Hub",
-    "slug": "rally-hub-fan",
+    "slug": "rally-hub",
     "scheme": "rallyhub",
-    "version": "2.1.1",
+    "version": "2.1.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "backgroundColor": "#ffffff",
     "ios": {
       "bundleIdentifier": "app.rallyhub.fan",
-      "buildNumber": "5",
+      "buildNumber": "6",
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
@@ -21,7 +21,7 @@
     },
     "android": {
       "package": "app.rallyhub.fan",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -59,9 +59,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "943aad8a-96bf-47f5-8a69-69849ceb13bd"
+        "projectId": "aa35d2be-3a75-462c-a069-81931fe95bbb"
       }
     },
-    "owner": "rallyhub"
+    "owner": "rallyhubs-team"
   }
 }
