@@ -22,7 +22,7 @@ if (empty($opt['event'])) {
     exit;
 }
 $ev = (int)$opt['event'];
-$q = $pdo->prepare("SELECT token, platform FROM results_push_app WHERE event_id = ?"); $q->execute([$ev]);
+$q = $pdo->prepare("SELECT token, platform, created_at FROM results_push_app WHERE event_id = ? ORDER BY created_at"); $q->execute([$ev]);
 $subs = $q->fetchAll(PDO::FETCH_ASSOC);
 if (!$subs) { echo "No app phone has alerts on for event $ev.\n"; exit(1); }
 $msgs = array_map(fn($s) => ['to' => $s['token'], 'title' => 'TEST: Rally Hub alerts work', 'body' => 'This is a test from Rally Hub. You will get stage results like this.',
@@ -36,7 +36,7 @@ $res = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); curl_cl
 if ($code !== 200) { echo "Expo answered HTTP $code: " . substr((string)$res, 0, 300) . "\n"; exit(1); }
 $ids = [];
 foreach (json_decode((string)$res, true)['data'] ?? [] as $i => $r) {
-    $who = 'Phone ' . ($i + 1) . ' (' . ($subs[$i]['platform'] ?: '?') . ')';
+    $who = 'Phone ' . ($i + 1) . ' (' . ($subs[$i]['platform'] ?: '?') . ', signed up ' . $subs[$i]['created_at'] . ', token …' . substr(rtrim($subs[$i]['token'], ']'), -6) . ')';
     if (($r['status'] ?? '') === 'ok') { echo "$who: accepted by Expo\n"; $ids[$r['id']] = $who; }
     else echo "$who: ERROR " . ($r['details']['error'] ?? '') . ' ' . ($r['message'] ?? '') . "\n";
 }
