@@ -78,6 +78,8 @@ export default function RootLayout() {
               <Stack.Screen name="crew/[car]" options={{ title: 'Crew' }} />
               <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade' }} />
               <Stack.Screen name="plans" options={{ title: 'Fan packages', animation: 'slide_from_bottom' }} />
+              <Stack.Screen name="viewing" options={{ title: 'Viewing points' }} />
+              <Stack.Screen name="card" options={{ title: 'Supporter card' }} />
               <Stack.Screen name="join" options={{ title: 'Join Rally Hub' }} />
             </Stack>
           ) : null}

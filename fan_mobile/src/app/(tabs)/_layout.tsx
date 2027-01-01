@@ -22,7 +22,8 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('flag', 'flag-outline') }} />
       <Tabs.Screen name="start-list" options={{ title: 'Start list', tabBarIcon: icon('list', 'list-outline') }} />
       <Tabs.Screen name="results" options={{ title: 'Results', tabBarIcon: icon('trophy', 'trophy-outline') }} />
-      <Tabs.Screen name="events" options={{ title: 'Events', tabBarIcon: icon('calendar', 'calendar-outline') }} />
+      <Tabs.Screen name="map" options={{ title: 'Live map', tabBarIcon: icon('map', 'map-outline') }} />
+      <Tabs.Screen name="events" options={{ href: null }} />
       <Tabs.Screen name="alerts" options={{ title: 'Alerts', tabBarIcon: icon('notifications', 'notifications-outline') }} />
     </Tabs>
   );

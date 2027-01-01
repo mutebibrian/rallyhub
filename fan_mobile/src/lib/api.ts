@@ -113,6 +113,16 @@ export type FeedItem = {
   time: number | null;
 };
 
+export type MapSpot = { name: string; desc: string; kind: 'view' | 'service' | 'info'; lat: number; lng: number; routes: number[]; km: number | null };
+export type MapRoute = { i: number; codes: string[]; name: string; stages: { code: string; date: string | null; time: string | null }[]; pts: [number, number][] };
+export type MapData = {
+  event_id: number; routes: MapRoute[]; spots: MapSpot[];
+  lines: { name: string; pts: [number, number][] }[];
+  areas: { name: string; kind: string; pts: [number, number][] }[];
+};
+export type LiveCar = { car: string; driver: string; lat: number; lng: number; kmh: number; stage: boolean; moving: boolean; at: string };
+export type LiveCars = { state: EventState; server?: string; cars: LiveCar[]; note?: string };
+
 export type Loaded<T> = { data: T; cached: boolean; savedAt: number };
 
 async function getJson<T>(path: string): Promise<T> {
@@ -158,6 +168,7 @@ export const keys = {
   event: (id: number) => 'event:' + id,
   results: (id: number, cat: string) => 'results:' + id + ':' + cat,
   startList: (id: number) => 'start:' + id,
+  map: (id: number) => 'map:' + id,
 };
 
 export const api = {
@@ -166,6 +177,9 @@ export const api = {
   results: (id: number, cat: string) =>
     load<Results>(keys.results(id, cat), 'api/fan_app.php?a=results&id=' + id + '&cat=' + encodeURIComponent(cat)),
   startList: (id: number) => load<StartList>(keys.startList(id), 'api/fan_start_list.php?event_id=' + id),
+  map: (id: number) => load<MapData>(keys.map(id), 'api/fan_map.php?id=' + id),
+  /** Live car positions, members only; not kept on the phone. */
+  cars: (id: number, token: string) => getJson<LiveCars>('api/fan_cars.php?id=' + id + '&token=' + token),
   /** Latest starts and finishes (last 30 minutes); not kept on the phone. */
   feed: (id: number) => getJson<{ server: string; items: FeedItem[] }>('api/fan_live_feed.php?event_id=' + id),
 };

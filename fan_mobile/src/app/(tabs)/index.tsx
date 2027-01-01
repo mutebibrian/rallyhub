@@ -125,7 +125,9 @@ export default function Home() {
         <View style={st.grid}>
           <Tile icon="list" color="#4F46E5" title="Start list" text="Crews and start times" lock={!m.isMember} onPress={() => router.navigate('/start-list')} />
           <Tile icon="trophy" color="#D97706" title="Results" text={e.state === 'finished' ? 'Final times' : 'Live stage times'} lock={!seeLive} onPress={() => router.navigate('/results')} />
-          <Tile icon="navigate" color="#059669" title="Directions" text={e.venue || 'Open in Maps'} onPress={directions} />
+          <Tile icon="map" color="#E10600" title="Live map" text={live ? 'Every car, live' : 'Stage roads'} lock={!m.isMember} onPress={() => router.navigate('/map')} />
+          <Tile icon="eye" color="#16A34A" title="Viewing points" text="Where to watch" lock={!m.isMember} onPress={() => router.push('/viewing')} />
+          <Tile icon="navigate" color="#0891B2" title="Directions" text={e.venue || 'Open in Maps'} onPress={directions} />
           <Tile icon="notifications" color="#DB2777" title="Alerts" text="Starts, finishes, leaders" lock={!m.isMember} onPress={() => router.navigate('/alerts')} />
         </View>
 
@@ -241,15 +243,15 @@ function MemberBanner({ onJoin }: { onJoin: () => void }) {
   if (m.isMember) {
     const name = m.plans?.plans[m.active!.plan]?.name ?? 'Fan package';
     return (
-      <Pressable onPress={() => router.push('/plans')} style={st.member} accessibilityRole="button">
+      <Pressable onPress={() => router.push('/card')} style={st.member} accessibilityRole="button">
         <View style={[st.memberIcon, { backgroundColor: m.onTrial ? C.amberSoft : C.greenSoft }]}>
           <Ionicons name={m.onTrial ? 'hourglass' : 'shield-checkmark'} size={20} color={m.onTrial ? C.amber : C.green} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={st.memberTitle}>{m.onTrial ? `Free trial · ${m.daysLeft} day${m.daysLeft === 1 ? '' : 's'} left` : `${name} is on`}</Text>
-          <Text style={st.memberTxt}>{m.onTrial ? 'Upgrade so nothing stops when it ends.' : `${m.daysLeft} day${m.daysLeft === 1 ? '' : 's'} left · everything is open`}</Text>
+          <Text style={st.memberTxt}>{m.onTrial ? 'Upgrade so nothing stops when it ends.' : `${m.daysLeft} day${m.daysLeft === 1 ? '' : 's'} left · tap for your supporter card`}</Text>
         </View>
-        {m.onTrial ? <Text style={st.upgrade}>Upgrade</Text> : <Ionicons name="chevron-forward" size={18} color={C.faint} />}
+        {m.onTrial ? <Text style={st.upgrade} onPress={() => router.push('/plans')}>Upgrade</Text> : <View style={st.cardPill}><Ionicons name="card" size={14} color={C.red} /><Text style={st.cardPillTxt}>My card</Text></View>}
       </Pressable>
     );
   }
@@ -322,6 +324,8 @@ function Tile({ icon, color, title, text, onPress, lock }: { icon: keyof typeof 
 }
 
 const st = StyleSheet.create({
+  cardPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.redSoft, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8 },
+  cardPillTxt: { fontFamily: F.bold, fontSize: 12, color: C.red },
   fill: { flex: 1, backgroundColor: C.bg },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: C.card },
   logo: { width: 40, height: 40, borderRadius: 11 },

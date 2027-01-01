@@ -8,7 +8,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_BASE } from './api';
 
 export type Plan = { name: string; price: number; period: string; badge: string; benefits: string[] };
-export type Plans = { plans: Record<string, Plan>; free: string[]; test: boolean; trial_days: number };
+export type Partner = { name: string; offer: string; where?: string };
+export type Plans = { plans: Record<string, Plan>; free: string[]; test: boolean; trial_days: number; partners?: Partner[] };
 export type Sub = { ref: string; plan: string; event_id: number | null; amount: number; status: string; provider: string; starts_at: string; expires_at: string };
 export type KcbPay = { ussd: string; merchant_code: string; amount: number; reference: string };
 export type Contact = { name: string; phone: string };
@@ -44,6 +45,8 @@ type Member = {
   /** The package that is on now (the one that lasts longest). */
   active: Sub | null;
   isMember: boolean;
+  /** This phone's membership key, sent with members-only requests. */
+  token: string;
   onTrial: boolean;
   trialUsed: boolean;
   daysLeft: number;
@@ -186,7 +189,7 @@ export function MemberProvider({ children }: { children: ReactNode }) {
     const active = live.slice().sort((a, b) => eat(b.expires_at) - eat(a.expires_at))[0] ?? null;
     const daysLeft = active && now ? Math.max(0, Math.ceil((eat(active.expires_at) - now) / 864e5)) : 0;
     return {
-      ready, welcomed, markWelcomed, plans, loadPlans, subs, active,
+      ready, welcomed, markWelcomed, plans, loadPlans, subs, active, token,
       isMember: !!active, onTrial: !!active && active.provider === 'trial', trialUsed, daysLeft, contact, pending,
       startTrial, subscribe, checkPayment, refresh: () => refreshWith(token),
     };

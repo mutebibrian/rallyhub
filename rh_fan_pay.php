@@ -32,6 +32,14 @@ function fp_methods(): array {
         'kcb'    => ['name' => 'KCB Pay',      'color' => '#0b7a3e', 'ink' => '#fff'],
     ];
 }
+/**
+ * Partner offers shown on the supporter card in the app. Partners scan the card's QR code
+ * (member_check.php) to see that the package is valid. Add one line per partner, e.g.
+ *   ['name' => 'Shell Kampala Road', 'offer' => '5% off fuel', 'where' => 'Show your card at the till'],
+ */
+function fp_partners(): array {
+    return [];
+}
 /** Free trial: every package free for this many days from sign-up (name + phone, no payment). */
 const FP_TRIAL_DAYS = 10;
 

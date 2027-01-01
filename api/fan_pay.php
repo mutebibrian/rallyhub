@@ -33,7 +33,7 @@ function fp_out(array $a, int $code = 200): void { http_response_code($code); ec
 $a = $_GET['a'] ?? 'plans';
 $provider = (string)(rh_secret('fan_pay_provider') ?: 'test');
 
-if ($a === 'plans') fp_out(['plans' => fp_plans(), 'methods' => fp_methods(), 'free' => fp_free(), 'currency' => 'UGX', 'test' => $provider === 'test', 'trial_days' => FP_TRIAL_DAYS]);
+if ($a === 'plans') fp_out(['plans' => fp_plans(), 'methods' => fp_methods(), 'free' => fp_free(), 'currency' => 'UGX', 'test' => $provider === 'test', 'trial_days' => FP_TRIAL_DAYS, 'partners' => fp_partners()]);
 
 try { $pdo = rh_new_pdo(); $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); fp_schema($pdo); }
 catch (Throwable $e) { error_log('[fan_pay] ' . $e->getMessage()); fp_out(['ok' => false, 'error' => 'Service unavailable, please try again.'], 503); }
