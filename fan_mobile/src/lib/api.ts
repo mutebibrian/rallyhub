@@ -190,7 +190,7 @@ export async function alertsSubscribe(body: {
   platform: string;
   event_id: number;
   cars: '*' | string[];
-  topics: ('cars' | 'event')[];
+  topics: ('cars' | 'event' | 'lead' | 'news')[];
 }): Promise<void> {
   const r = await fetch(API_BASE + 'results_push.php?api=app_sub', {
     method: 'POST',
@@ -208,3 +208,104 @@ export async function alertsUnsubscribe(token: string, eventId: number): Promise
   });
   if (!r.ok) throw new Error('HTTP ' + r.status);
 }
+
+/* ───────────── Fan hub: feed, Follow My Driver, guide, itinerary, safety, splits, season, community ───────────── */
+
+export type HubPost = { id: number; kind: string; label: string; title: string; body: string; pinned: boolean; comments_on: boolean; comments: number; at: string };
+export type ItinStatus = 'scheduled' | 'ongoing' | 'completed' | 'delayed' | 'cancelled';
+export type ItinItem = {
+  id: number; kind: string; kind_label: string; title: string; starts: string; new_time: string | null; ends: string | null;
+  status: ItinStatus; status_label: string; location: string; lat: number | null; lng: number | null; note: string;
+};
+export type Spot = {
+  id: number; name: string; desc: string; lat: number | null; lng: number | null;
+  parking: { lat: number | null; lng: number | null; note: string }; walk_min: number | null; walk_m: number | null;
+  access: string; area: string; restricted: string; facilities: { key: string; label: string }[];
+  contact: { name: string; phone: string }; stages: string[]; first_car: string; photo: string; updated: string;
+};
+export type Safety = {
+  instructions: string[]; emergency: { role: string; name: string; phone: string }[];
+  medical: { name: string; lat: number | null; lng: number | null; phone: string; note: string }[];
+  control: { name: string; phone: string } | null; official: boolean;
+};
+export type FanPhoto = { id: number; url: string; name: string; caption: string; award: '' | 'photo' | 'fan'; at: string };
+export type Hub = {
+  server: string; event_id: number; posts: HubPost[]; itinerary: ItinItem[]; spots: Spot[]; safety: Safety; photos: FanPhoto[];
+  split_stages: { id: number; code: string; name: string; splits: number }[];
+};
+export type TimelineItem = {
+  id: string; kind: 'start' | 'finish' | 'retired' | 'penalty' | 'winner' | 'leader' | 'official' | string;
+  post?: number; post_kind?: string; label?: string; car?: string; driver?: string; title: string; body?: string; at: string;
+  comments?: number; comments_on?: boolean; pinned?: boolean;
+};
+export type Champ = { season: number; table: string; pos: number; points: number } | null;
+export type CrewLive = Crew & {
+  pos: number | null; total: number | null; gap: number | null;
+  state: 'not_started' | 'on_stage' | 'between' | 'finished' | 'retired';
+  on_stage: { code: string; since: string } | null;
+  last: { code: string; name: string; time: number | null; penalty: number; pos: number | null } | null;
+  next: { code: string; name: string; at: string | null } | null;
+  penalties: string[]; penalty: number; out_status: string; champ: Champ;
+};
+export type Splits = {
+  server: string; event_id: number; provisional: boolean;
+  section: { id: number; code: string; name: string; km: number; day: number; finished: number } | null;
+  splits: { id: number; name: string }[];
+  rows: { car: string; driver: string; co_driver: string; cls: string; pos: number | null; splits: (number | null)[]; finish: number | null; status: string }[];
+  fastest: ({ car: string; driver: string; t: number } | null)[];
+};
+export type Season = {
+  server: string; season: number | null; updated: string | null;
+  tables: { name: string; rows: { pos: number; name: string; car: string; points: number; events: number | null }[] }[];
+  winners: { year: number; event: string; driver: string; co_driver: string; car: string }[];
+  crews: { name: string; role: string; car: string; photo: string }[];
+};
+export type CrewProfile = {
+  server: string; name: string; role: string; nat: string; car: string; team: string; bio: string; photo: string; since: number | null;
+  career: { starts: number | null; wins: number | null; podiums: number | null; titles: number | null };
+  in_rally_hub: { starts: number; wins: number; podiums: number; best: number | null };
+  history: { event_id: number; event: string; date: string; role: string; car: string; vehicle: string; pos: number | null; of: number; out: boolean; cls: string }[];
+  champ: Champ;
+};
+export type Poll = {
+  id: number; kind: string; kind_label: string; question: string; open: boolean;
+  options: { text: string; image: string }[]; votes: number[] | null; total: number; mine: number | null;
+};
+export type FanComment = { id: number; name: string; body: string; at: string };
+
+export const hubKeys = {
+  hub: (id: number) => 'hub:' + id,
+  season: 'season',
+  crew: (name: string) => 'crew:' + name.toLowerCase(),
+};
+
+const H = 'api/fan_hub.php?a=';
+export const hub = {
+  hub: (id: number) => load<Hub>(hubKeys.hub(id), H + 'hub&id=' + id),
+  feed: (id: number) => getJson<{ server: string; items: TimelineItem[] }>(H + 'feed&id=' + id),
+  crews: (id: number) => getJson<{ server: string; crews: Record<string, CrewLive> }>(H + 'crews&id=' + id),
+  splits: (id: number, sid: number) => getJson<Splits>(H + 'splits&id=' + id + '&sid=' + sid),
+  season: () => load<Season>(hubKeys.season, H + 'season'),
+  crew: (name: string) => load<CrewProfile>(hubKeys.crew(name), H + 'crew&name=' + encodeURIComponent(name)),
+  comments: (post: number) => getJson<{ comments: FanComment[] }>(H + 'comments&post=' + post),
+  polls: (id: number, token: string) => getJson<{ polls: Poll[] }>(H + 'polls&id=' + id + (token ? '&token=' + token : '')),
+};
+
+/** Fans sending something: a vote, a comment or a photo. Throws the server's message when refused. */
+async function send<T>(a: string, body: BodyInit, json: boolean): Promise<T> {
+  const r = await fetch(API_BASE + H + a, { method: 'POST', body, headers: json ? { 'Content-Type': 'application/json' } : undefined });
+  const j = (await r.json().catch(() => ({}))) as T & { error?: string };
+  if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status);
+  return j;
+}
+export const fanSend = {
+  vote: (token: string, poll: number, opt: number) => send<{ ok: boolean }>('vote', JSON.stringify({ token, poll, opt }), true),
+  comment: (token: string, post: number, name: string, body: string) =>
+    send<{ ok: boolean; message: string }>('comment', JSON.stringify({ token, post, name, body }), true),
+  photo: (token: string, event: number, name: string, caption: string, file: { uri: string; name: string; type: string } | Blob) => {
+    const f = new FormData();
+    f.append('token', token); f.append('event', String(event)); f.append('name', name); f.append('caption', caption);
+    f.append('photo', file as unknown as Blob);
+    return send<{ ok: boolean; message: string }>('photo', f, false);
+  },
+};

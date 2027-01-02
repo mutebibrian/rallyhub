@@ -46,7 +46,7 @@ export function Chips<T extends string | number>({ items, value, onChange, label
   small?: boolean;
 }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips} accessibilityLabel={label}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={s.chips} accessibilityLabel={label}>
       {items.map((it) => {
         const on = it.key === value;
         return (

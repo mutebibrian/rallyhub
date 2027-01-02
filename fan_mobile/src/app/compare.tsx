@@ -1,0 +1,148 @@
+/** Compare two crews over the whole rally: every stage time, who was faster, the running gap and positions after each stage. */
+import { useCallback, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { api, keys, type OverallRow } from '../lib/api';
+import { useStore } from '../lib/store';
+import { useMember } from '../lib/member';
+import { useData } from '../lib/useData';
+import { fmtTime } from '../lib/format';
+import { C, F, shadow } from '../components/theme';
+import { Card, CarNo, Chips, Empty, Loading, Locked } from '../components/ui';
+import { Pill } from '../components/hub';
+
+export default function Compare() {
+  const p = useLocalSearchParams<{ a?: string; b?: string }>();
+  const { eventId, event, following } = useStore();
+  const m = useMember();
+  const live = event?.state === 'live' || event?.state === 'today';
+  const loadRes = useCallback(() => api.results(eventId!, 'All'), [eventId]);
+  const res = useData(eventId && m.isMember ? keys.results(eventId, 'All') : null, eventId && m.isMember ? loadRes : null, live ? 30000 : 0);
+  const rows = useMemo(() => res.data?.overall ?? [], [res.data]);
+  const [a, setA] = useState(p.a ?? following[0] ?? '');
+  const [b, setB] = useState(p.b ?? following[1] ?? '');
+
+  /** Position of every crew after each stage, from the running totals of crews that have a time on every stage so far. */
+  const posAfter = useMemo(() => {
+    const out: Record<string, Record<string, number>> = {};
+    const secs = res.data?.sections ?? [];
+    const run: Record<string, number> = {};
+    const alive = new Set(rows.map((r) => r.car));
+    for (const x of secs) {
+      const k = String(x.id);
+      const list: [string, number][] = [];
+      for (const r of rows) {
+        if (!alive.has(r.car)) continue;
+        const t = r.st[k];
+        if (!t || !t[0]) { alive.delete(r.car); continue; }
+        run[r.car] = (run[r.car] ?? 0) + t[0] + (t[1] || 0);
+        list.push([r.car, run[r.car]]);
+      }
+      list.sort((u, v) => u[1] - v[1]);
+      out[k] = Object.fromEntries(list.map(([car], i) => [car, i + 1]));
+    }
+    return out;
+  }, [rows, res.data]);
+
+  if (!m.isMember) {
+    return <Locked title="Crew comparison is for fan members" text="Put two crews side by side: every stage, who was faster and by how much, and how their positions changed."
+      cta={m.trialUsed ? 'See the fan packages' : 'Start my free trial'} onPress={() => router.push(m.trialUsed ? '/plans' : '/welcome')} />;
+  }
+  if (!res.data) return res.error ? <Empty icon="cloud-offline-outline" title="Couldn't load the results" /> : <Loading />;
+  if (!rows.length) return <Empty icon="git-compare-outline" title="No results yet" text="Come back once the first stage has times." />;
+
+  const chips = rows.map((r) => ({ key: r.car, label: '#' + r.car, sub: r.driver.split(' ').slice(-1)[0] }));
+  const A = rows.find((r) => r.car === a);
+  const B = rows.find((r) => r.car === b);
+  let gap = 0; let winsA = 0; let winsB = 0;
+  const lines: { k: string; code: string; va: number | null; vb: number | null; d: number | null; gap: number; pa?: number; pb?: number }[] = [];
+  if (A && B) {
+    for (const x of res.data.sections) {
+      const k = String(x.id);
+      const ta = A.st[k]; const tb = B.st[k];
+      const va = ta && ta[0] ? ta[0] + (ta[1] || 0) : null;
+      const vb = tb && tb[0] ? tb[0] + (tb[1] || 0) : null;
+      const d = va !== null && vb !== null ? va - vb : null;
+      if (d !== null) { gap += d; if (d < 0) winsA++; else if (d > 0) winsB++; }
+      lines.push({ k, code: x.code, va, vb, d, gap, pa: posAfter[k]?.[A.car], pb: posAfter[k]?.[B.car] });
+    }
+  }
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
+      <Text style={st.lbl}>CREW A</Text>
+      <Chips value={a} onChange={setA} small items={chips.filter((c) => c.key !== b)} label="Crew A" />
+      <Text style={st.lbl}>CREW B</Text>
+      <Chips value={b} onChange={setB} small items={chips.filter((c) => c.key !== a)} label="Crew B" />
+      {!A || !B ? <Empty icon="git-compare-outline" title="Pick two crews" text="Choose crew A and crew B above." /> : (
+        <View style={{ padding: 14 }}>
+          <View style={st.vs}>
+            <Side r={A} color={C.blue} />
+            <Text style={st.vsTxt}>VS</Text>
+            <Side r={B} color={C.red} right />
+          </View>
+          {A.total && B.total && !A.out && !B.out ? (
+            <Card style={{ marginTop: 10, alignItems: 'center' }}>
+              <Text style={st.big}>{`#${A.total < B.total ? A.car : B.car} ahead by ${Math.abs(A.total - B.total).toFixed(1)}s`}</Text>
+              <Text style={st.small}>Overall, after every stage both have finished (penalties included).</Text>
+            </Card>
+          ) : null}
+
+          <View style={st.table}>
+            <View style={[st.tr, { borderTopWidth: 0 }]}>
+              <Text style={[st.th, { width: 46 }]}>STAGE</Text>
+              <Text style={[st.th, st.c]}>#{A.car}</Text>
+              <Text style={[st.th, st.c]}>#{B.car}</Text>
+              <Text style={[st.th, st.c]}>FASTER</Text>
+              <Text style={[st.th, st.c]}>RUNNING</Text>
+            </View>
+            {lines.map((l) => (
+              <View key={l.k} style={st.tr}>
+                <Text style={[st.code, { width: 46 }]}>{l.code}</Text>
+                <View style={st.c}><Text style={st.t}>{l.va ? fmtTime(l.va, 1) : '–'}</Text>{l.pa ? <Text style={st.p}>P{l.pa}</Text> : null}</View>
+                <View style={st.c}><Text style={st.t}>{l.vb ? fmtTime(l.vb, 1) : '–'}</Text>{l.pb ? <Text style={st.p}>P{l.pb}</Text> : null}</View>
+                <View style={st.c}>{l.d === null ? <Text style={st.p}>–</Text> : l.d === 0 ? <Text style={st.p}>level</Text> :
+                  <Text style={[st.t, { color: l.d < 0 ? C.blue : C.red }]}>#{l.d < 0 ? A.car : B.car} {Math.abs(l.d).toFixed(1)}</Text>}</View>
+                <View style={st.c}>{l.d === null ? <Text style={st.p}>–</Text> :
+                  <Text style={[st.p, { color: l.gap < 0 ? C.blue : l.gap > 0 ? C.red : C.mute }]}>{l.gap === 0 ? 'level' : `#${l.gap < 0 ? A.car : B.car} +${Math.abs(l.gap).toFixed(1)}`}</Text>}</View>
+              </View>
+            ))}
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+            <Pill text={`#${A.car} faster on ${winsA} stage${winsA === 1 ? '' : 's'}`} color={C.blue} bg={C.blueSoft} />
+            <Pill text={`#${B.car} faster on ${winsB} stage${winsB === 1 ? '' : 's'}`} color={C.red} bg={C.redSoft} />
+          </View>
+          <Text style={st.small}>Times include penalties. P = overall position after that stage. Results are provisional until the event’s final classification.</Text>
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+
+function Side({ r, color, right }: { r: OverallRow; color: string; right?: boolean }) {
+  return (
+    <View style={[st.side, { borderTopColor: color }, right && { alignItems: 'flex-end' }]}>
+      <CarNo n={r.car} />
+      <Text style={st.name} numberOfLines={1}>{r.driver}</Text>
+      <Text style={[st.pos, { color }]}>{r.out ? r.out_status || 'OUT' : r.pos ? `P${r.pos}` : '–'}</Text>
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  lbl: { fontFamily: F.heavy, fontSize: 10.5, color: C.faint, letterSpacing: 1, marginLeft: 16, marginTop: 10 },
+  vs: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  vsTxt: { fontFamily: F.black, fontSize: 16, color: C.faint },
+  side: { flex: 1, backgroundColor: C.card, borderRadius: 16, padding: 12, borderTopWidth: 4, gap: 4, ...shadow },
+  name: { fontFamily: F.heavy, fontSize: 14, color: C.ink },
+  pos: { fontFamily: F.black, fontSize: 20 },
+  big: { fontFamily: F.black, fontSize: 17, color: C.ink },
+  small: { fontFamily: F.regular, fontSize: 12, color: C.mute, marginTop: 8, textAlign: 'center' },
+  table: { backgroundColor: C.card, borderRadius: 16, paddingHorizontal: 10, marginTop: 12, ...shadow },
+  tr: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  th: { fontFamily: F.heavy, fontSize: 10, color: C.faint, letterSpacing: 0.8 },
+  c: { flex: 1, alignItems: 'flex-end' },
+  code: { fontFamily: F.black, color: C.red },
+  t: { fontFamily: F.bold, fontSize: 12.5, color: C.ink, fontVariant: ['tabular-nums'] },
+  p: { fontFamily: F.semi, fontSize: 11, color: C.mute, fontVariant: ['tabular-nums'] },
+});

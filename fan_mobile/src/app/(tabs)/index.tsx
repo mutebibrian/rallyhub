@@ -5,17 +5,18 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { api, keys, type FeedItem, type OverallRow } from '../../lib/api';
+import { api, hub, keys, type CrewLive, type FeedItem, type OverallRow } from '../../lib/api';
 import { useMember } from '../../lib/member';
 import { useStore } from '../../lib/store';
 import { useData } from '../../lib/useData';
 import { clock, countdown, fmtGap, fmtTime } from '../../lib/format';
 import { C, F, podium, shadow } from '../../components/theme';
 import { Card, CarNo, Empty, Loading, Names, OfflineNote, SectionTitle, StateBadge } from '../../components/ui';
+import { CrewLiveCard, useHub, when } from '../../components/hub';
 
 export default function Home() {
   const insets = useSafeAreaInsets();
-  const { eventId, eventsError, events, refreshEvents } = useStore();
+  const { eventId, eventsError, events, refreshEvents, following } = useStore();
   const m = useMember();
   const loadEvent = useCallback(() => api.event(eventId!), [eventId]);
   const loadResults = useCallback(() => api.results(eventId!, 'All'), [eventId]);
@@ -26,6 +27,19 @@ export default function Home() {
   const [feedHeld, setFeed] = useState<{ ev: number; items: FeedItem[] } | null>(null);
   const feed = live && feedHeld && feedHeld.ev === eventId ? feedHeld.items : [];
   const [now, setNow] = useState(0);
+  const hd = useHub(eventId, live ? 30000 : 0);
+  const [crewsHeld, setCrews] = useState<{ ev: number; list: Record<string, CrewLive> } | null>(null);
+  const followKey = following.join(',');
+  const mine = crewsHeld && crewsHeld.ev === eventId ? following.map((c) => crewsHeld.list[c]).filter((c): c is CrewLive => !!c) : [];
+
+  useEffect(() => {
+    if (!eventId || !m.isMember || !followKey) return;
+    let alive = true;
+    const get = () => hub.crews(eventId).then((d) => { if (alive) setCrews({ ev: eventId, list: d.crews }); }).catch(() => {});
+    get();
+    const t = live ? setInterval(get, 20000) : undefined;
+    return () => { alive = false; if (t) clearInterval(t); };
+  }, [eventId, m.isMember, followKey, live]);
 
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -61,7 +75,8 @@ export default function Home() {
     if (!e.map_query) return;
     Linking.openURL('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(e.map_query)).catch(() => {});
   };
-  const pull = () => { refreshEvents(); ev.refresh(); res.refresh(); };
+  const pull = () => { refreshEvents(); ev.refresh(); res.refresh(); hd.refresh(); };
+  const news = (hd.data?.posts ?? []).slice(0, 1)[0];
 
   const podiumRows = e.state === 'finished' ? leaders : [];
   const seeLive = m.isMember || e.state === 'finished';
@@ -122,11 +137,41 @@ export default function Home() {
           </View>
         ) : null}
 
+        {news ? (
+          <Pressable onPress={() => router.push({ pathname: '/post/[id]', params: { id: String(news.id) } })} style={st.news} accessibilityRole="button">
+            <View style={st.newsIcon}><Ionicons name={['closure', 'cancel', 'safety'].includes(news.kind) ? 'warning' : 'megaphone'} size={16} color="#fff" /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={st.newsLbl}>{news.label.toUpperCase()} · {when(news.at)}</Text>
+              <Text style={st.newsTitle} numberOfLines={2}>{news.title}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={C.faint} />
+          </Pressable>
+        ) : null}
+
+        {m.isMember && e.state !== 'upcoming' ? (
+          <>
+            <SectionTitle right={<Text style={st.more} onPress={() => router.navigate('/start-list')}>{following.length ? 'Edit' : 'Choose'}</Text>}>My crews</SectionTitle>
+            {following.length ? (mine.length ? (
+              <View style={{ gap: 10 }}>{mine.map((c) => <CrewLiveCard key={c.car} c={c} compact={mine.length > 2} />)}</View>
+            ) : <Card><Text style={st.muted}>Loading your crews…</Text></Card>) : (
+              <Pressable onPress={() => router.navigate('/start-list')} style={st.followHint}>
+                <Ionicons name="star" size={20} color={C.gold} />
+                <Text style={st.followTxt}>Follow your favourite crews with the ★ on the start list. Their position, last stage time and what’s next show here.</Text>
+              </Pressable>
+            )}
+          </>
+        ) : null}
+
         <View style={st.grid}>
           <Tile icon="list" color="#4F46E5" title="Start list" text="Crews and start times" lock={!m.isMember} onPress={() => router.navigate('/start-list')} />
           <Tile icon="trophy" color="#D97706" title="Results" text={e.state === 'finished' ? 'Final times' : 'Live stage times'} lock={!seeLive} onPress={() => router.navigate('/results')} />
           <Tile icon="map" color="#E10600" title="Live map" text={live ? 'Every car, live' : 'Stage roads'} lock={!m.isMember} onPress={() => router.navigate('/map')} />
-          <Tile icon="eye" color="#16A34A" title="Viewing points" text="Where to watch" lock={!m.isMember} onPress={() => router.push('/viewing')} />
+          <Tile icon="eye" color="#16A34A" title="Spectator guide" text="Where to watch, parking" lock={!m.isMember} onPress={() => router.push('/guide')} />
+          <Tile icon="calendar" color="#0E7490" title="Itinerary" text="Stages and ceremonies" onPress={() => router.push('/itinerary')} />
+          <Tile icon="stopwatch" color="#BE123C" title="Split times" text="Fastest at every split" lock={!m.isMember} onPress={() => router.push('/splits')} />
+          <Tile icon="podium" color="#A16207" title="Championship" text="Standings and winners" onPress={() => router.push('/season')} />
+          <Tile icon="people" color="#EA580C" title="Fan zone" text="Polls and photos" onPress={() => router.push('/community')} />
+          <Tile icon="medkit" color="#DC2626" title="Safety" text="Emergency contacts" onPress={() => router.push('/safety')} />
           <Tile icon="navigate" color="#0891B2" title="Directions" text={e.venue || 'Open in Maps'} onPress={directions} />
           <Tile icon="notifications" color="#DB2777" title="Alerts" text="Starts, finishes, leaders" lock={!m.isMember} onPress={() => router.navigate('/alerts')} />
           <Tile icon="card" color="#7C3AED" title="Supporter card" text="QR card, partner offers" lock={!m.isMember} onPress={() => router.push('/card')} />
@@ -326,6 +371,14 @@ function Tile({ icon, color, title, text, onPress, lock }: { icon: keyof typeof 
 }
 
 const st = StyleSheet.create({
+  news: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderRadius: 16, padding: 12, marginTop: 12, borderLeftWidth: 4, borderLeftColor: C.red, ...shadow },
+  newsIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: C.red, alignItems: 'center', justifyContent: 'center' },
+  newsLbl: { fontFamily: F.heavy, fontSize: 10.5, color: C.red, letterSpacing: 0.8 },
+  newsTitle: { fontFamily: F.heavy, fontSize: 14.5, color: C.ink, marginTop: 2 },
+  more: { fontFamily: F.bold, fontSize: 13, color: C.red },
+  muted: { fontFamily: F.regular, fontSize: 13, color: C.mute },
+  followHint: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFBEB', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#FDE68A' },
+  followTxt: { flex: 1, fontFamily: F.semi, fontSize: 13, color: '#78350F', lineHeight: 18 },
   cardPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.redSoft, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8 },
   cardPillTxt: { fontFamily: F.bold, fontSize: 12, color: C.red },
   fill: { flex: 1, backgroundColor: C.bg },

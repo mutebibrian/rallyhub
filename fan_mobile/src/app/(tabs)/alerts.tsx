@@ -69,9 +69,13 @@ export default function AlertsScreen() {
         <Card>
           <Option icon="flag-outline" title="Stage started, stage complete, loop complete, final results" text="With the leaders and their times. About 2 alerts per stage."
             on={prefs.race} onPress={() => setPrefs({ ...prefs, race: !prefs.race })} kind="check" />
+          <Option icon="megaphone-outline" title="Official announcements" text="Stage cancelled or delayed, road closures, viewing point changes, podium about to start."
+            on={prefs.news} onPress={() => setPrefs({ ...prefs, news: !prefs.news })} kind="check" line />
+          <Option icon="ribbon-outline" title="A crew I follow takes the lead" text={following.length ? 'When one of your crews becomes rally leader.' : 'Follow crews with the star to use this.'}
+            on={prefs.lead} onPress={() => setPrefs({ ...prefs, lead: !prefs.lead })} kind="check" line />
         </Card>
 
-        <SectionTitle>Car times</SectionTitle>
+        <SectionTitle>Car times (starts and finishes)</SectionTitle>
         <Card style={{ paddingVertical: 4 }}>
           <Option icon="car-sport-outline" title="Every car, when it finishes a stage" on={prefs.cars === 'all'} onPress={() => setPrefs({ ...prefs, cars: 'all' })} />
           <Option icon="star-outline" title="Only the cars I follow" text={following.length ? `Following: ${following.map((c) => '#' + c).join(', ')}` : 'Tap the star next to a crew to follow it.'}

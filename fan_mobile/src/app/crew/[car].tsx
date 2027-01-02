@@ -1,9 +1,13 @@
 /** One crew: who they are, where they stand, and their time on every stage. */
-import { useCallback } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { captureRef } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { api, keys } from '../../lib/api';
+import { api, hub, keys, type CrewLive } from '../../lib/api';
+import { useMember } from '../../lib/member';
+import { CrewLiveCard, DriverShareCard, type ShareRef } from '../../components/hub';
 import { useStore } from '../../lib/store';
 import { useData } from '../../lib/useData';
 import { flag, fmtGap, fmtPen, fmtTime } from '../../lib/format';
@@ -23,9 +27,38 @@ export default function CrewScreen() {
   const se = sl.data?.entries.find((e) => e.car === car);
   const crew = o ?? (se ? { car: se.car, driver: se.driver, co_driver: se.co_driver, nat: '', vehicle: se.vehicle, team: se.team, cls: se.class, cls2: se.division } : null);
   const following = isFollowing(String(car));
+  const mem = useMember();
+  const [liveCrew, setLive] = useState<{ ev: number; c: CrewLive | null } | null>(null);
+  const shareRef = useRef<ShareRef>(null);
+  const [sharing, setSharing] = useState(false);
+
+  useEffect(() => {
+    if (!eventId || !mem.isMember) return;
+    let alive = true;
+    const get = () => hub.crews(eventId).then((d) => { if (alive) setLive({ ev: eventId, c: d.crews[String(car)] ?? null }); }).catch(() => {});
+    get();
+    const t = live ? setInterval(get, 20000) : undefined;
+    return () => { alive = false; if (t) clearInterval(t); };
+  }, [eventId, car, live, mem.isMember]);
+  const lc = liveCrew && liveCrew.ev === eventId ? liveCrew.c : null;
 
   if (!res.data && !sl.data) return <Loading />;
   if (!crew) return <Empty icon="help-circle-outline" title={`Car ${car}`} text="This crew is not in this event's results or start list." />;
+
+  const place = o ? (o.out ? o.out_status || 'OUT' : o.pos ? `P${o.pos}` : '') : '';
+  const placeLine = o && !o.out && o.pos ? (o.pos === 1 ? 'Rally leader' : `${fmtGap(o.gap)} behind the leader`) : '';
+  const share = async () => {
+    const text = `I'm supporting #${car} ${crew.driver}${crew.co_driver ? ' / ' + crew.co_driver : ''} at ${event?.name ?? 'the rally'}${place ? ` (${place} now)` : ''}. Follow live on Rally Hub: https://rally-hub.app/app`;
+    setSharing(true);
+    try {
+      if (Platform.OS !== 'web' && shareRef.current && (await Sharing.isAvailableAsync())) {
+        const uri = await captureRef(shareRef, { format: 'png', quality: 1, width: 1080, height: 1350 });
+        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: text, UTI: 'public.png' });
+      } else {
+        await Share.share({ message: text });
+      }
+    } catch { /* the fan closed the share sheet */ } finally { setSharing(false); }
+  };
 
   const stages = (res.data?.sections ?? []).map((x) => {
     const list = res.data?.stages[String(x.id)] ?? [];
@@ -49,6 +82,12 @@ export default function CrewScreen() {
       <View style={{ marginTop: 10 }}>
         <Button title={following ? 'Following' : 'Follow this crew'} icon={following ? 'star' : 'star-outline'} kind={following ? 'light' : 'red'} onPress={() => toggleFollow(String(car))} />
       </View>
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+        <Button title={sharing ? 'Preparing…' : 'Share card'} icon="share-social" kind="light" style={{ flex: 1 }} disabled={sharing} onPress={share} />
+        <Button title="Profile" icon="person" kind="light" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/profile', params: { name: crew.driver } })} />
+      </View>
+      {lc && lc.state !== 'not_started' ? <View style={{ marginTop: 12 }}><CrewLiveCard c={lc} noHead /></View> : null}
+      <DriverShareCard ref={shareRef} car={String(car)} driver={crew.driver} co={crew.co_driver} vehicle={crew.vehicle} place={place} line={placeLine} event={event?.name ?? ''} />
 
       {o ? (
         <View style={st.stats}>

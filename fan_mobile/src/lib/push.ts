@@ -7,8 +7,8 @@ import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { alertsSubscribe, alertsUnsubscribe } from './api';
 
-export type AlertPrefs = { on: boolean; race: boolean; cars: 'all' | 'following' | 'none' };
-export const defaultPrefs: AlertPrefs = { on: false, race: true, cars: 'all' };
+export type AlertPrefs = { on: boolean; race: boolean; cars: 'all' | 'following' | 'none'; lead: boolean; news: boolean };
+export const defaultPrefs: AlertPrefs = { on: false, race: true, cars: 'all', lead: true, news: true };
 
 /** False while this build can't receive alerts (Android build made without Firebase). */
 export function alertsAvailable(): boolean {
@@ -50,9 +50,11 @@ export async function loadPrefs(eventId: number): Promise<AlertPrefs> {
 export async function savePrefs(eventId: number, prefs: AlertPrefs, following: string[]): Promise<void> {
   if (!alertsAvailable()) throw new Error('firebase');
   const token = await pushToken();
-  const topics: ('cars' | 'event')[] = [];
+  const topics: ('cars' | 'event' | 'lead' | 'news')[] = [];
   if (prefs.race) topics.push('event');
   if (prefs.cars !== 'none') topics.push('cars');
+  if (prefs.lead) topics.push('lead');
+  if (prefs.news) topics.push('news');
   if (!prefs.on || topics.length === 0) {
     await alertsUnsubscribe(token, eventId);
   } else {

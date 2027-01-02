@@ -81,6 +81,16 @@ export default function RootLayout() {
               <Stack.Screen name="viewing" options={{ title: 'Viewing points' }} />
               <Stack.Screen name="card" options={{ title: 'Supporter card' }} />
               <Stack.Screen name="join" options={{ title: 'Join Rally Hub' }} />
+              <Stack.Screen name="itinerary" options={{ title: 'Itinerary' }} />
+              <Stack.Screen name="guide" options={{ title: 'Spectator guide' }} />
+              <Stack.Screen name="spot/[id]" options={{ title: 'Viewing point' }} />
+              <Stack.Screen name="safety" options={{ title: 'Safety and emergency' }} />
+              <Stack.Screen name="splits" options={{ title: 'Split times' }} />
+              <Stack.Screen name="compare" options={{ title: 'Compare two crews' }} />
+              <Stack.Screen name="season" options={{ title: 'Championship' }} />
+              <Stack.Screen name="profile" options={{ title: 'Profile' }} />
+              <Stack.Screen name="community" options={{ title: 'Fan zone' }} />
+              <Stack.Screen name="post/[id]" options={{ title: 'Announcement' }} />
             </Stack>
           ) : null}
           <FirstWelcome splashGone={splashGone} />
