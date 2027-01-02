@@ -21,6 +21,7 @@ export function alertsAvailable(): boolean {
 export function friendlyError(e: unknown): string {
   const m = e instanceof Error ? e.message : '';
   if (/firebase|googleServicesFile|FirebaseApp|fcm/i.test(m)) return 'Phone alerts are not ready in this version of the app yet. Update the app from rally-hub.app/app soon.';
+  if (/aps-environment|entitlement/i.test(m)) return 'Phone alerts on iPhone need the App Store or TestFlight version of Rally Hub. This copy was installed another way, so Apple does not allow it to receive alerts. Everything else works.';
   if (/network|fetch|timeout|abort/i.test(m)) return "Couldn't save. Check your connection and try again.";
   return m ? `Couldn't save: ${m}` : "Couldn't save. Check your connection and try again.";
 }
