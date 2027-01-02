@@ -21,8 +21,13 @@ function num($v) { $v = trim((string)$v); return $v === '' || !is_numeric($v) ? 
 function dt($v) { $v = trim((string)$v); if ($v === '') return null; $t = strtotime($v); return $t ? date('Y-m-d H:i:s', $t) : null; }
 function dtl($v) { return $v ? date('Y-m-d\TH:i', strtotime((string)$v)) : ''; }
 
-$TABS = ['overview' => 'Overview', 'event' => 'Event page', 'posts' => 'Announcements', 'itinerary' => 'Itinerary', 'guide' => 'Spectator guide',
-    'safety' => 'Safety', 'splits' => 'Split points', 'season' => 'Championship', 'crews' => 'Crew profiles', 'community' => 'Polls', 'moderate' => 'Photos & comments'];
+$TABS = ['overview' => 'Overview', 'results' => 'Results status', 'event' => 'Event page', 'posts' => 'Announcements', 'itinerary' => 'Itinerary', 'guide' => 'Spectator guide',
+    'safety' => 'Safety', 'splits' => 'Split points', 'season' => 'Championship', 'crews' => 'Crew profiles', 'community' => 'Polls', 'moderate' => 'Photos & comments',
+    'messages' => 'Fan messages'];
+$ICONS = ['overview' => '&#9673;', 'results' => '&#127937;', 'event' => '&#128197;', 'posts' => '&#128227;', 'itinerary' => '&#128339;', 'guide' => '&#128065;',
+    'safety' => '&#9960;', 'splits' => '&#9201;', 'season' => '&#127942;', 'crews' => '&#128100;', 'community' => '&#128202;', 'moderate' => '&#128247;', 'messages' => '&#128172;'];
+require_once __DIR__ . '/rh_fan_msg.php';
+fan_msg_schema($pdo);
 $tab = isset($TABS[$_GET['tab'] ?? '']) ? $_GET['tab'] : 'overview';
 $events = $pdo->query("SELECT id, event_name, event_date, status FROM rally_events ORDER BY event_date DESC, id DESC LIMIT 60")->fetchAll();
 $eid = (int)($_GET['event'] ?? $_POST['event'] ?? ($_SESSION['fan_admin_event'] ?? ($events[0]['id'] ?? 0)));
@@ -214,6 +219,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'comment_set':
             $st = in_array($P['status'] ?? '', ['approved', 'rejected'], true) ? $P['status'] : 'pending';
             $pdo->prepare("UPDATE fan_app_comments SET status = ? WHERE id = ?")->execute([$st, (int)$P['id']]); break;
+        case 'sms_test':
+            $ph = fp_phone((string)($P['phone'] ?? ''));
+            if (!$ph) throw new RuntimeException('Write a Uganda mobile number, e.g. 0772123456.');
+            $x = rh_sms_send($ph[0], 'Rally Hub: test message. Fans who subscribe get their welcome and thank-you messages like this one.');
+            if (!$x['ok']) throw new RuntimeException('SMS not sent: ' . $x['error']);
+            $done = 'Test SMS sent to +' . $ph[0] . (!empty($x['cost']) ? ' (cost ' . $x['cost'] . ')' : '') . '.';
+            break;
+        case 'sms_resend':   // subscribers of the last 7 days who never got their welcome / thank-you message
+            $rows = $pdo->query("SELECT s.* FROM fan_subscriptions s WHERE s.status = 'paid' AND s.provider <> 'test' AND s.created_at > NOW() - INTERVAL 7 DAY AND s.expires_at > NOW()
+                AND NOT EXISTS (SELECT 1 FROM fan_messages m WHERE m.sub_id = s.id AND m.status = 'sent' AND m.kind IN ('welcome','thanks')) ORDER BY s.id LIMIT 200")->fetchAll();
+            $ok = 0; $bad = 0; $why = '';
+            foreach ($rows as $sub) { $x = fan_notify($pdo, $sub, $sub['provider'] === 'trial' ? 'welcome' : 'thanks'); if ($x['ok']) $ok++; else { $bad++; $why = (string)$x['error']; } }
+            $done = $rows ? "Sent $ok message(s)" . ($bad ? ", $bad failed: $why" : '') . '.' : 'Everyone who subscribed in the last 7 days already got their message.';
+            break;
         case 'alert_send':
             $t = trim((string)$P['title']); $b = trim((string)$P['body']);
             if ($t === '') throw new RuntimeException('Write the alert title.');
@@ -242,35 +261,72 @@ $pending = ['photos' => (int)$pdo->query("SELECT COUNT(*) FROM fan_app_photos WH
 <title>Fan app · Rally Hub</title>
 <link rel="stylesheet" href="fan_app/lib/leaflet/leaflet.css">
 <style>
-:root{--red:#E10600;--ink:#0F172A;--mute:#64748B;--line:#E2E8F0;--bg:#F1F5F9;--ok:#16A34A;--amber:#D97706}
-*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-header{background:#fff;border-bottom:3px solid var(--red);padding:12px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-header h1{font-size:18px;margin:0}header h1 span{color:var(--red)}header .sp{flex:1}header select{padding:7px;border-radius:8px;border:1px solid var(--line)}
-nav{display:flex;gap:4px;flex-wrap:wrap;padding:10px 20px;background:#fff;border-bottom:1px solid var(--line)}
-nav a{padding:7px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:600}nav a.on{background:var(--red);color:#fff}nav a .b{background:var(--amber);color:#fff;border-radius:9px;padding:0 6px;font-size:11px;margin-left:4px}
-main{max-width:1150px;margin:0 auto;padding:18px}
-.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
-.card h2{font-size:16px;margin:0 0 10px}.card h3{font-size:14px;margin:14px 0 6px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.grid .w{grid-column:1/-1}
-label{display:block;font-weight:600;font-size:12.5px;color:#334155}label small{font-weight:400;color:var(--mute)}
-input,select,textarea{width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font:inherit;margin-top:3px;background:#fff}
-textarea{min-height:80px}input[type=checkbox]{width:auto;margin-right:6px}
+:root{--red:#E10600;--red2:#B80500;--navy:#0B1530;--navy2:#13204A;--ink:#0F172A;--ink2:#334155;--mute:#64748B;--line:#E2E8F0;--bg:#F3F5F9;--ok:#16A34A;--amber:#D97706;--violet:#4F46E5;--r:16px;--sh:0 1px 2px rgba(15,23,42,.05),0 4px 14px rgba(15,23,42,.06)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+a{color:var(--red);font-weight:600;text-decoration:none}a:hover{text-decoration:underline}
+header{position:sticky;top:0;z-index:1100;background:linear-gradient(90deg,var(--navy),var(--navy2));color:#fff;padding:10px 22px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;box-shadow:0 2px 0 var(--red)}
+header .brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none}header .brand img{width:38px;height:38px;border-radius:50%;background:#fff}
+header h1{font-size:17px;margin:0;font-weight:800;letter-spacing:-.2px}header h1 span{color:#FF4D47;font-weight:700}header h1 small{display:block;font-size:11.5px;color:#94A3B8;font-weight:500;letter-spacing:0}
+header .sp{flex:1}
+header select{padding:8px 34px 8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23fff' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 12px center;color:#fff;font:inherit;font-weight:600;appearance:none;max-width:340px;margin:0}
+header select option{color:var(--ink)}
+header .st{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.1)}
+header .st:before{content:"";width:7px;height:7px;border-radius:50%;background:#94A3B8}header .st.live:before{background:#FF4D47;box-shadow:0 0 0 3px rgba(255,77,71,.3)}header .st.official:before,header .st.amended:before{background:#22C55E}header .st.provisional:before{background:#F59E0B}
+header a.back{color:#CBD5E1;font-weight:600}
+nav{position:sticky;top:58px;z-index:1090;display:flex;gap:6px;overflow-x:auto;padding:10px 22px;background:#fff;border-bottom:1px solid var(--line);scrollbar-width:thin}
+nav a{flex:none;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;color:var(--ink2);text-decoration:none;font-weight:600;font-size:13.5px;border:1px solid var(--line);background:#fff;transition:.15s}
+nav a:hover{border-color:#CBD5E1;background:#F8FAFC;text-decoration:none}nav a i{font-style:normal;font-size:14px}
+nav a.on{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 3px 10px rgba(225,6,0,.25)}
+nav a .b{background:var(--amber);color:#fff;border-radius:9px;padding:0 6px;font-size:11px;margin-left:2px}nav a.on .b{background:#fff;color:var(--red)}
+main{max-width:1180px;margin:0 auto;padding:20px 22px 60px}
+.card{background:#fff;border-radius:var(--r);padding:18px 20px;margin-bottom:16px;box-shadow:var(--sh);border:1px solid rgba(15,23,42,.04)}
+.card h2{font-size:16.5px;margin:0 0 6px;font-weight:800;letter-spacing:-.2px;display:flex;align-items:center;gap:8px}.card h2:before{content:"";width:4px;height:16px;border-radius:2px;background:var(--red)}
+.card h3{font-size:14px;margin:14px 0 6px}.card > p.hint:first-of-type{margin-top:0}
+.count{font-size:12px;background:#F1F5F9;color:var(--mute);border-radius:999px;padding:1px 9px;font-weight:700}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}.two .card{margin-bottom:0}.two + .card,.two + .two{margin-top:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 14px}.grid .w{grid-column:1/-1}
+label{display:block;font-weight:600;font-size:12.5px;color:var(--ink2)}label small{font-weight:400;color:var(--mute)}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid #CBD5E1;border-radius:10px;font:inherit;margin-top:4px;background:#fff;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--red);box-shadow:0 0 0 3px rgba(225,6,0,.12)}
+textarea{min-height:84px}input[type=checkbox]{width:auto;margin-right:8px;accent-color:var(--red)}input[type=file]{padding:7px}
 .chk{display:flex;align-items:center;font-weight:500}
-button{background:var(--red);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer;font:inherit;font-weight:700}
-button.sec{background:#fff;color:var(--ink);border:1px solid #CBD5E1}button.ok{background:var(--ok)}button.sm{padding:4px 9px;font-size:12.5px}
+button,.btn{display:inline-block;background:var(--red);color:#fff;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;font:inherit;font-weight:700;text-decoration:none;transition:.15s;box-shadow:0 2px 6px rgba(225,6,0,.2)}
+button:hover,.btn:hover{background:var(--red2);text-decoration:none}button:disabled{opacity:.45;cursor:default;box-shadow:none}
+button.sec,.btn.sec{background:#fff;color:var(--ink);border:1px solid #CBD5E1;box-shadow:none}button.sec:hover,.btn.sec:hover{background:#F8FAFC}
+button.ok{background:var(--ok);box-shadow:none}button.sm{padding:5px 10px;font-size:12.5px;border-radius:8px}
 form.inline{display:inline}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--mute);text-transform:uppercase}
-.msg{background:#DCFCE7;color:#14532D;padding:10px 14px;border-radius:10px;margin-bottom:14px}.err{background:#FEE2E2;color:#7F1D1D;padding:10px 14px;border-radius:10px;margin-bottom:14px}
-.tag{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11.5px;font-weight:700;background:#E2E8F0}.tag.red{background:#FEE2E2;color:#991B1B}.tag.green{background:#DCFCE7;color:#166534}.tag.amber{background:#FEF3C7;color:#92400E}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.stat{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 3px rgba(15,23,42,.06)}.stat b{font-size:26px;display:block}
+.tw{overflow-x:auto;margin:0 -4px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.5px;background:#F8FAFC;font-weight:700}tr:last-child td{border-bottom:0}tbody tr:hover td,tr:hover td{background:#FAFBFD}
+td.nw{white-space:nowrap}td.mono{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.msg{background:#DCFCE7;color:#14532D;padding:11px 15px;border-radius:12px;margin-bottom:14px;border:1px solid #BBF7D0;font-weight:600}.err{background:#FEE2E2;color:#7F1D1D;padding:11px 15px;border-radius:12px;margin-bottom:14px;border:1px solid #FECACA}
+.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:#E2E8F0;color:var(--ink2)}.tag.red{background:#FEE2E2;color:#991B1B}.tag.green{background:#DCFCE7;color:#166534}.tag.amber{background:#FEF3C7;color:#92400E}.tag.violet{background:#EEF0FF;color:var(--violet)}
+.tag.big{font-size:14px;padding:6px 14px;letter-spacing:.3px;text-transform:uppercase}
+.status-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 2px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.steps div{border-radius:12px;padding:10px 12px;background:#F8FAFC;border:1px solid var(--line);position:relative}
+.steps b{display:block;font-size:13.5px}.steps span{font-size:12px;color:var(--mute)}.steps .done{background:#F0FDF4;border-color:#BBF7D0}.steps .done b:after{content:" \2713";color:var(--ok)}
+.steps .on{background:var(--navy);border-color:var(--navy);color:#fff}.steps .on span{color:#CBD5E1}
+@media (max-width:640px){.steps{grid-template-columns:1fr 1fr}header{padding:10px 14px}nav{padding:8px 14px;top:auto;position:static}main{padding:14px 12px 50px}.card{padding:15px}.stats{grid-template-columns:1fr 1fr;gap:10px}.stat{padding:13px}.stat b{font-size:22px}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px}
+.stat{background:#fff;border-radius:var(--r);padding:16px 16px 14px;box-shadow:var(--sh);color:var(--mute);font-size:13px;font-weight:600;position:relative;border:1px solid rgba(15,23,42,.04);border-top:3px solid #CBD5E1}
+.stat b{font-size:28px;display:block;color:var(--ink);font-weight:800;letter-spacing:-.5px;line-height:1.15}.stat i{position:absolute;right:14px;top:12px;font-style:normal;font-size:20px;opacity:.85}
+.stat.good{border-top-color:var(--ok)}.stat.warn{border-top-color:var(--amber)}.stat.red{border-top-color:var(--red)}.stat a{font-weight:700}
 .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}.photos .p{background:#fff;border-radius:12px;overflow:hidden;border:1px solid var(--line)}.photos img{width:100%;height:160px;object-fit:cover;display:block}.photos .p div{padding:8px}
 #map{height:380px;border-radius:12px;margin:8px 0}.hint{color:var(--mute);font-size:12.5px}
 </style></head><body>
-<header><h1>Rally Hub <span>Fan app</span></h1>
-<form method="get"><input type="hidden" name="tab" value="<?= h($tab) ?>"><select name="event" onchange="this.form.submit()">
+<?php
+$hdrStatus = null;
+if ($ev) { $es = fa_event_state($ev); $hdrStatus = ($ev['status'] ?? '') === 'completed' ? ['official', 'Official'] : (in_array($es, ['live', 'today'], true) ? ['live', 'Live today'] : ($es === 'finished' ? ['provisional', 'Provisional'] : ['', 'Upcoming'])); }
+?>
+<header><a class="brand" href="fan_app_admin.php"><img src="website/assets/img/rallyhub-logo-round.png" alt=""><h1>Rally Hub <span>Fan app</span><small>Manage the app and fan.rally-hub.app</small></h1></a>
+<div class="sp"></div>
+<form method="get"><input type="hidden" name="tab" value="<?= h($tab) ?>"><select name="event" onchange="this.form.submit()" aria-label="Event">
 <?php foreach ($events as $e): ?><option value="<?= (int)$e['id'] ?>" <?= (int)$e['id'] === $eid ? 'selected' : '' ?>><?= h($e['event_name']) ?> · <?= h($e['event_date']) ?></option><?php endforeach; ?>
-</select></form><div class="sp"></div><a href="index.php">Dashboard</a></header>
-<nav><?php foreach ($TABS as $k => $v): ?><a href="?tab=<?= $k ?>&event=<?= $eid ?>" class="<?= $k === $tab ? 'on' : '' ?>"><?= h($v) ?><?php if ($k === 'moderate' && array_sum($pending)): ?><span class="b"><?= array_sum($pending) ?></span><?php endif; ?></a><?php endforeach; ?></nav>
+</select></form>
+<?php if ($hdrStatus): ?><span class="st <?= $hdrStatus[0] ?>"><?= h($hdrStatus[1]) ?></span><?php endif; ?>
+<a class="back" href="index.php">&larr; Dashboard</a></header>
+<nav><?php foreach ($TABS as $k => $v): ?><a href="?tab=<?= $k ?>&event=<?= $eid ?>" class="<?= $k === $tab ? 'on' : '' ?>"><i><?= $ICONS[$k] ?? '' ?></i><?= h($v) ?><?php if ($k === 'moderate' && array_sum($pending)): ?><span class="b"><?= array_sum($pending) ?></span><?php endif; ?></a><?php endforeach; ?></nav>
 <main>
 <?php if ($msg !== ''): ?><div class="msg"><?= h($msg) ?></div><?php endif; ?>
 <?php if ($err !== ''): ?><div class="err"><?= h($err) ?></div><?php endif; ?>
@@ -281,13 +337,21 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;
     $phones = 0; try { $q = $pdo->prepare("SELECT COUNT(*) FROM results_push_app WHERE event_id = ?"); $q->execute([$eid]); $phones = (int)$q->fetchColumn(); } catch (Throwable $e) {}
     $cnt = fn($t, $w = '1=1') => (int)$pdo->query("SELECT COUNT(*) FROM $t WHERE $w")->fetchColumn();
 ?>
+<?php
+    $smsBad = (int)$pdo->query("SELECT COUNT(*) FROM fan_messages WHERE status = 'failed' AND created_at > NOW() - INTERVAL 7 DAY")->fetchColumn();
+    $changes = (int)$pdo->query("SELECT COUNT(*) FROM fan_app_result_log WHERE event_id = $eid")->fetchColumn();
+    $waiting = $pending['photos'] + $pending['comments'];
+?>
 <div class="stats">
-  <div class="stat"><b><?= (int)$m['paid'] ?></b>Paid fan packages now</div>
-  <div class="stat"><b><?= (int)$m['trial'] ?></b>Fans on the free trial</div>
-  <div class="stat"><b><?= $phones ?></b>Phones with alerts for this event</div>
-  <div class="stat"><b><?= $pending['photos'] + $pending['comments'] ?></b>Waiting for your check (<a href="?tab=moderate&event=<?= $eid ?>">open</a>)</div>
+  <div class="stat good"><i>&#128179;</i><b><?= (int)$m['paid'] ?></b>Paid fan packages now</div>
+  <div class="stat"><i>&#127881;</i><b><?= (int)$m['trial'] ?></b>Fans on the free trial</div>
+  <div class="stat"><i>&#128276;</i><b><?= $phones ?></b>Phones with alerts for this event</div>
+  <div class="stat <?= $waiting ? 'warn' : '' ?>"><i>&#128247;</i><b><?= $waiting ?></b>Waiting for your check · <a href="?tab=moderate&event=<?= $eid ?>">open</a></div>
+  <div class="stat <?= $hdrStatus && $hdrStatus[0] === 'official' ? 'good' : ($hdrStatus && $hdrStatus[0] === 'live' ? 'red' : '') ?>"><i>&#127937;</i><b style="font-size:20px;padding:5px 0 3px"><?= h($hdrStatus[1] ?? '–') ?></b>Results status<?= $changes ? " · $changes change(s)" : '' ?> · <a href="?tab=results&event=<?= $eid ?>">open</a></div>
+  <div class="stat <?= !rh_sms_configured() || $smsBad ? 'warn' : 'good' ?>"><i>&#128172;</i><b style="font-size:20px;padding:5px 0 3px"><?= rh_sms_configured() ? ($smsBad ? "$smsBad failed" : 'Working') : 'Not set up' ?></b>Subscriber SMS · <a href="?tab=messages&event=<?= $eid ?>">open</a></div>
 </div>
 <div class="card" style="margin-top:16px"><h2>This event in the app</h2><table>
+<tr><td>Results status</td><td><?= h($hdrStatus[1] ?? '–') ?><?= $changes ? " · $changes change(s) to published times" : '' ?></td><td><a href="?tab=results&event=<?= $eid ?>">Open</a></td></tr>
 <tr><td>Announcements</td><td><?= $cnt('fan_app_posts', "event_id = $eid") ?></td><td><a href="?tab=posts&event=<?= $eid ?>">Manage</a></td></tr>
 <tr><td>Itinerary items</td><td><?= $cnt('fan_app_itinerary', "event_id = $eid") ?></td><td><a href="?tab=itinerary&event=<?= $eid ?>">Manage</a></td></tr>
 <tr><td>Viewing points in the guide</td><td><?= $cnt('fan_app_spots', "event_id = $eid") ?></td><td><a href="?tab=guide&event=<?= $eid ?>">Manage</a></td></tr>
@@ -298,6 +362,81 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;
 <div class="card"><h2>Send a phone alert</h2><p class="hint">Goes to every phone that follows this event's news in the app. Use it for important, short messages.</p>
 <form method="post"><?= $csrf ?><input type="hidden" name="do" value="alert_send"><div class="grid">
 <label>Title<?= $f('title', '', 'maxlength="80" required') ?></label><label class="w">Message<?= $f('body', '', 'maxlength="180"') ?></label></div><p><button onclick="return confirm('Send this alert to every fan following this event?')">Send alert</button></p></form></div>
+
+<?php elseif ($tab === 'results'):
+    $rs = null; $rsErr = '';
+    try { $rs = fh_result_status($pdo, $ev, fh_results($pdo, $eid)['payload']); } catch (Throwable $e) { $rsErr = $e->getMessage(); }
+    $rsTag = ['live' => 'red', 'provisional' => 'amber', 'official' => 'green', 'amended' => 'violet', 'upcoming' => ''];
+    $flags = [];
+    try { $q = $pdo->prepare("SELECT f.*, rs.section_code FROM red_flags f LEFT JOIN rally_sections rs ON rs.id = f.section_id WHERE f.event_id = ? ORDER BY COALESCE(f.issued_at, f.created_at) DESC LIMIT 50"); $q->execute([$eid]); $flags = $q->fetchAll(); } catch (Throwable $e) {}
+    $q = $pdo->prepare("SELECT section_code, section_name FROM rally_sections WHERE event_id = ? AND status = 'cancelled' ORDER BY id"); $q->execute([$eid]); $cancelled = $q->fetchAll();
+    $q = $pdo->prepare("SELECT * FROM fan_app_result_log WHERE event_id = ? ORDER BY id DESC LIMIT 200"); $q->execute([$eid]); $log = $q->fetchAll();
+?>
+<div class="card"><h2>What fans see on the results</h2>
+<?php if ($rs): ?>
+<div class="status-line"><span class="tag big <?= $rsTag[$rs['status']] ?? '' ?>"><?= h($rs['status_label']) ?></span>
+<?php if ($rs['official_at']): ?><span class="hint">Official since <?= h(date('j M Y H:i', strtotime($rs['official_at']))) ?></span><?php endif; ?></div>
+<p><?= h($rs['status_note']) ?></p>
+<div class="steps">
+  <div class="<?= in_array($rs['status'], ['live'], true) ? 'on' : (in_array($rs['status'], ['provisional', 'official', 'amended'], true) ? 'done' : '') ?>"><b>Live</b><span>The rally is running today</span></div>
+  <div class="<?= $rs['status'] === 'provisional' ? 'on' : (in_array($rs['status'], ['official', 'amended'], true) ? 'done' : '') ?>"><b>Provisional</b><span>Times can still change</span></div>
+  <div class="<?= $rs['status'] === 'official' ? 'on' : ($rs['status'] === 'amended' ? 'done' : '') ?>"><b>Official</b><span>Event closed by you</span></div>
+  <div class="<?= $rs['status'] === 'amended' ? 'on' : '' ?>"><b>Amended</b><span>Changed after official</span></div>
+</div>
+<p class="hint">Results become <b>Official</b> when you set the event's status to <b>Completed</b>. Setting it back to Active makes them provisional again.</p>
+<p><a class="btn" href="edit_event.php?id=<?= $eid ?>"><?= in_array($rs['status'], ['official', 'amended'], true) ? 'Reopen the event' : 'Publish official results' ?> (Edit event › Status)</a>
+<a class="btn sec" href="results_public.php?event_id=<?= $eid ?>" target="_blank">Open the results page</a></p>
+<?php else: ?><p class="err">Could not work out the results status<?= $rsErr !== '' ? ': ' . h($rsErr) : '' ?>.</p><?php endif; ?>
+</div>
+
+<div class="card"><h2>Changes to published times <span class="count"><?= count($log) ?></span></h2>
+<p class="hint">Every time a crew's stage time or penalty changed after it was already shown to fans. Fans see this list in the app under Results. New times arriving as crews finish are not changes.</p>
+<div class="tw"><table><tr><th>When</th><th>Car</th><th>Stage</th><th>What</th><th>Before</th><th>After</th><th></th></tr>
+<?php foreach ($log as $c): ?><tr><td class="nw"><?= h(date('j M H:i:s', strtotime($c['created_at']))) ?></td><td><b>#<?= h($c['car']) ?></b> <?= h($c['driver']) ?></td><td><?= h($c['stage']) ?></td>
+<td><?= $c['what'] === 'penalty' ? 'Penalty' : 'Stage time' ?></td><td class="mono"><?= h($c['before_v']) ?></td><td class="mono"><b><?= h($c['after_v']) ?></b></td>
+<td><?= $c['after_official'] ? '<span class="tag violet">After official</span>' : '' ?></td></tr><?php endforeach; ?>
+<?php if (!$log): ?><tr><td colspan="7" class="hint">No published time has changed.</td></tr><?php endif; ?></table></div></div>
+
+<div class="two">
+<div class="card"><h2>Red flags <span class="count"><?= count($flags) ?></span></h2><p class="hint">From Race Control. Every fan sees these in the live feed, members or not.</p>
+<div class="tw"><table><tr><th>Stage</th><th>Issued</th><th>Status</th></tr>
+<?php foreach ($flags as $fl): ?><tr><td><b><?= h($fl['section_code'] ?: $fl['stage_name']) ?></b></td><td class="nw"><?= h(date('j M H:i', strtotime((string)($fl['issued_at'] ?: $fl['created_at'])))) ?></td>
+<td><?= ($fl['status'] ?? '') === 'active' && empty($fl['deactivated_at']) ? '<span class="tag red">Active</span>' : '<span class="tag green">Cleared</span>' ?></td></tr><?php endforeach; ?>
+<?php if (!$flags): ?><tr><td colspan="3" class="hint">No red flags.</td></tr><?php endif; ?></table></div>
+<p><a href="red_flag.php">Race Control: red flags</a></p></div>
+<div class="card"><h2>Cancelled stages <span class="count"><?= count($cancelled) ?></span></h2><p class="hint">A stage set to Cancelled shows in every fan's live feed.</p>
+<div class="tw"><table><tr><th>Stage</th><th>Name</th></tr>
+<?php foreach ($cancelled as $c): ?><tr><td><b><?= h($c['section_code']) ?></b></td><td><?= h($c['section_name']) ?></td></tr><?php endforeach; ?>
+<?php if (!$cancelled): ?><tr><td colspan="2" class="hint">No stage is cancelled.</td></tr><?php endif; ?></table></div></div>
+</div>
+
+<?php elseif ($tab === 'messages'):
+    $smsOn = rh_sms_configured();
+    $st7 = $pdo->query("SELECT SUM(status = 'sent') ok, SUM(status = 'failed') bad FROM fan_messages WHERE created_at > NOW() - INTERVAL 7 DAY")->fetch();
+    $missed = (int)$pdo->query("SELECT COUNT(*) FROM fan_subscriptions s WHERE s.status = 'paid' AND s.provider <> 'test' AND s.created_at > NOW() - INTERVAL 7 DAY AND s.expires_at > NOW()
+        AND NOT EXISTS (SELECT 1 FROM fan_messages m WHERE m.sub_id = s.id AND m.status = 'sent' AND m.kind IN ('welcome','thanks'))")->fetchColumn();
+    $msgs = $pdo->query("SELECT m.*, s.name FROM fan_messages m LEFT JOIN fan_subscriptions s ON s.id = m.sub_id ORDER BY m.id DESC LIMIT 100")->fetchAll();
+    $kinds = ['welcome' => 'Welcome (free trial)', 'thanks' => 'Thank you (paid)', 'ends' => 'Trial ends tomorrow', 'ended' => 'Trial ended'];
+?>
+<div class="stats">
+  <div class="stat <?= $smsOn ? 'good' : 'warn' ?>"><i>&#128241;</i><b><?= $smsOn ? 'On' : 'Off' ?></b>Africa's Talking SMS<?= $smsOn ? ' · ' . h(rh_secret('at_sender') ?: 'shared number') : '' ?></div>
+  <div class="stat"><i>&#9989;</i><b><?= (int)$st7['ok'] ?></b>Sent in the last 7 days</div>
+  <div class="stat <?= (int)$st7['bad'] ? 'warn' : '' ?>"><i>&#9888;&#65039;</i><b><?= (int)$st7['bad'] ?></b>Failed in the last 7 days</div>
+  <div class="stat <?= $missed ? 'warn' : '' ?>"><i>&#128100;</i><b><?= $missed ?></b>Subscribers without their message</div>
+</div>
+<?php if (!$smsOn): ?><div class="err" style="margin-top:16px">SMS is not set up: add <b>at_username</b> and <b>at_api_key</b> (and optionally <b>at_sender</b>) to config/secrets.php on the server.</div><?php endif; ?>
+<div class="two" style="margin-top:16px">
+<div class="card"><h2>Send a test SMS</h2><p class="hint">Checks that Africa's Talking works and the account has credit.</p>
+<form method="post"><?= $csrf ?><input type="hidden" name="do" value="sms_test"><label>Phone number<?= $f('phone', '', 'placeholder="0772 123456" required inputmode="tel"') ?></label><p><button>Send test</button></p></form></div>
+<div class="card"><h2>Resend missed messages</h2><p class="hint">For fans who subscribed in the last 7 days and never got their welcome or thank-you message, for example when the SMS credit ran out.</p>
+<form method="post"><?= $csrf ?><input type="hidden" name="do" value="sms_resend"><p><button <?= $missed ? '' : 'disabled' ?> onclick="return confirm('Send the message to <?= $missed ?> fan(s)?')">Resend to <?= $missed ?> fan(s)</button></p></form></div>
+</div>
+<div class="card"><h2>Latest messages</h2><p class="hint">What each fan was sent when they subscribed. SMS goes first; WhatsApp is only a backup when the SMS cannot go.</p>
+<div class="tw"><table><tr><th>When</th><th>Fan</th><th>Message</th><th>Channel</th><th>Result</th></tr>
+<?php foreach ($msgs as $mm): ?><tr><td class="nw"><?= h(date('j M H:i', strtotime($mm['created_at']))) ?></td><td><?= h($mm['name'] ?: 'Fan') ?><br><span class="hint">+<?= h($mm['phone']) ?></span></td>
+<td><?= h($kinds[$mm['kind']] ?? $mm['kind']) ?></td><td><?= $mm['channel'] === 'sms' ? 'SMS' : 'WhatsApp' ?></td>
+<td><?= $mm['status'] === 'sent' ? '<span class="tag green">Sent</span>' : '<span class="tag red">Failed</span> <span class="hint">' . h($mm['error']) . '</span>' ?></td></tr><?php endforeach; ?>
+<?php if (!$msgs): ?><tr><td colspan="5" class="hint">No messages yet.</td></tr><?php endif; ?></table></div></div>
 
 <?php elseif ($tab === 'event'):
     $q = $pdo->prepare("SELECT data FROM fan_app_events WHERE event_id = ?"); $q->execute([$eid]);

@@ -589,7 +589,7 @@ function fh_result_status(PDO $pdo, array $ev, array $payload): array {
         }
     }
     $final = ($ev['status'] ?? '') === 'completed';
-    if ($final && !$officialAt) $officialAt = fh_now()->format('Y-m-d H:i:s');
+    if ($final && !$officialAt) $officialAt = (string)$pdo->query("SELECT NOW()")->fetchColumn();   // database clock, like the change log
     if ($changes) {
         $ins = $pdo->prepare("INSERT INTO fan_app_result_log (event_id, car, driver, stage, what, before_v, after_v, after_official) VALUES (?,?,?,?,?,?,?,?)");
         foreach ($changes as $c) $ins->execute([$eid, $c[0], $c[1], $c[2], $c[3], $c[4], $c[5], $officialAt && $row && $row['official_at'] ? 1 : 0]);
