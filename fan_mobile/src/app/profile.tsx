@@ -21,7 +21,7 @@ export default function Profile() {
   const n = (v: number | null) => (v == null ? '–' : String(v));
   const stats: [string, string][] = career
     ? [['Starts', n(car.starts)], ['Wins', n(car.wins)], ['Podiums', n(car.podiums)], ...(car.titles ? [['Titles', String(car.titles)] as [string, string]] : [])]
-    : [['Starts', String(rh.starts)], ['Wins', String(rh.wins)], ['Podiums', String(rh.podiums)]];
+    : [['Starts', String(rh.starts)], ['Wins', String(rh.wins)], ['Podiums', String(rh.podiums)], ...(rh.stage_wins != null ? [['Stage wins', String(rh.stage_wins)] as [string, string]] : [])];
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
       {d.cached ? <OfflineNote savedAt={d.savedAt} /> : null}
@@ -50,13 +50,18 @@ export default function Profile() {
       {p.bio ? <><SectionTitle>About</SectionTitle><Card><Text style={st.bio}>{p.bio}</Text></Card></> : null}
       <SectionTitle>Events with Rally Hub</SectionTitle>
       {p.history.length ? (
+        <Text style={[st.note, { marginTop: 0, marginBottom: 8 }]}>
+          {rh.starts} event{rh.starts === 1 ? '' : 's'} · {rh.wins} win{rh.wins === 1 ? '' : 's'} · {rh.podiums} podium{rh.podiums === 1 ? '' : 's'}{rh.stage_wins != null ? ` · ${rh.stage_wins} stage win${rh.stage_wins === 1 ? '' : 's'}` : ''}{rh.best ? ` · best P${rh.best}` : ''}
+        </Text>
+      ) : null}
+      {p.history.length ? (
         <Card style={{ paddingVertical: 2 }}>
           {p.history.map((h, i) => (
             <Pressable key={h.event_id} onPress={() => setEventId(h.event_id)} style={[st.row, i > 0 && st.line]}>
               <Text style={[st.pos, { color: h.out ? C.red : podium(h.pos) ?? C.ink }]}>{h.out ? 'DNF' : h.pos ? `P${h.pos}` : '–'}</Text>
               <View style={{ flex: 1 }}>
                 <Text style={st.ev}>{h.event}</Text>
-                <Text style={st.sub}>{h.date.slice(0, 10)} · #{h.car} {h.vehicle}{h.of ? ` · of ${h.of}` : ''}</Text>
+                <Text style={st.sub}>{h.date.slice(0, 10)} · #{h.car} {h.vehicle}{h.of ? ` · of ${h.of}` : ''}{h.stage_wins ? ` · ${h.stage_wins} stage win${h.stage_wins === 1 ? '' : 's'}` : ''}</Text>
               </View>
             </Pressable>
           ))}

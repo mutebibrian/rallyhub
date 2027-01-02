@@ -84,7 +84,14 @@ export type Results = {
   last_stage: number | null;
   overall: OverallRow[];
   stages: Record<string, StageRow[]>;
+  /** Live / provisional / official / amended, with the change history (older servers send none of these). */
+  status?: 'live' | 'provisional' | 'official' | 'amended' | 'upcoming';
+  status_label?: string;
+  status_note?: string;
+  official_at?: string | null;
+  changes?: ResultChange[];
 };
+export type ResultChange = { id: number; car: string; driver: string; stage: string; what: 'time' | 'penalty' | string; before: string; after: string; after_official: boolean; at: string };
 
 export type StartEntry = {
   order: number;
@@ -234,7 +241,7 @@ export type Hub = {
   split_stages: { id: number; code: string; name: string; splits: number }[];
 };
 export type TimelineItem = {
-  id: string; kind: 'start' | 'finish' | 'retired' | 'penalty' | 'winner' | 'leader' | 'official' | string;
+  id: string; kind: 'start' | 'finish' | 'retired' | 'penalty' | 'winner' | 'leader' | 'official' | 'redflag' | 'redflag_off' | 'cancelled' | 'amended' | string;
   post?: number; post_kind?: string; label?: string; car?: string; driver?: string; title: string; body?: string; at: string;
   comments?: number; comments_on?: boolean; pinned?: boolean;
 };
@@ -263,8 +270,8 @@ export type Season = {
 export type CrewProfile = {
   server: string; name: string; role: string; nat: string; car: string; team: string; bio: string; photo: string; since: number | null;
   career: { starts: number | null; wins: number | null; podiums: number | null; titles: number | null };
-  in_rally_hub: { starts: number; wins: number; podiums: number; best: number | null };
-  history: { event_id: number; event: string; date: string; role: string; car: string; vehicle: string; pos: number | null; of: number; out: boolean; cls: string }[];
+  in_rally_hub: { starts: number; wins: number; podiums: number; best: number | null; stage_wins?: number };
+  history: { event_id: number; event: string; date: string; role: string; car: string; vehicle: string; pos: number | null; of: number; out: boolean; cls: string; stage_wins?: number }[];
   champ: Champ;
 };
 export type Poll = {
@@ -272,6 +279,11 @@ export type Poll = {
   options: { text: string; image: string }[]; votes: number[] | null; total: number; mine: number | null;
 };
 export type FanComment = { id: number; name: string; body: string; at: string };
+export type HeadToHead = {
+  server: string; a: string; b: string; a_ahead: number; b_ahead: number; a_stage_wins: number; b_stage_wins: number;
+  events: { event_id: number; event: string; date: string; ahead: 'a' | 'b' | null;
+    a: { car: string; pos: number | null; stage_wins: number }; b: { car: string; pos: number | null; stage_wins: number } }[];
+};
 
 export const hubKeys = {
   hub: (id: number) => 'hub:' + id,
@@ -282,6 +294,7 @@ export const hubKeys = {
   comments: (post: number) => 'comments:' + post,
   season: 'season',
   crew: (name: string) => 'crew:' + name.toLowerCase(),
+  h2h: (a: string, b: string) => 'h2h:' + a.toLowerCase() + '|' + b.toLowerCase(),
 };
 
 const H = 'api/fan_hub.php?a=';
@@ -292,6 +305,7 @@ export const hub = {
   splits: (id: number, sid: number) => load<Splits>(hubKeys.splits(id, sid), H + 'splits&id=' + id + '&sid=' + sid),
   season: () => load<Season>(hubKeys.season, H + 'season'),
   crew: (name: string) => load<CrewProfile>(hubKeys.crew(name), H + 'crew&name=' + encodeURIComponent(name)),
+  h2h: (a: string, b: string) => load<HeadToHead>(hubKeys.h2h(a, b), H + 'h2h&name=' + encodeURIComponent(a) + '&vs=' + encodeURIComponent(b)),
   comments: (post: number) => load<{ comments: FanComment[] }>(hubKeys.comments(post), H + 'comments&post=' + post),
   polls: (id: number, token: string) => load<{ polls: Poll[] }>(hubKeys.polls(id), H + 'polls&id=' + id + (token ? '&token=' + token : '')),
 };

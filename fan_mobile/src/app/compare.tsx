@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { api, hub, keys, type OverallRow, type Splits } from '../lib/api';
+import { api, hub, hubKeys, keys, type OverallRow, type Splits } from '../lib/api';
 import { useStore } from '../lib/store';
 import { useMember } from '../lib/member';
 import { useData } from '../lib/useData';
@@ -133,7 +133,7 @@ export default function Compare() {
             <Pill text={`#${A.car} faster on ${winsA} stage${winsA === 1 ? '' : 's'}`} color={C.blue} bg={C.blueSoft} />
             <Pill text={`#${B.car} faster on ${winsB} stage${winsB === 1 ? '' : 's'}`} color={C.red} bg={C.redSoft} />
           </View>
-          <Text style={st.small}>Times include penalties. P = overall position after that stage. Results are provisional until the event’s final classification.</Text>
+          <Text style={st.small}>Times include penalties. P = overall position after that stage. {res.data.status === 'official' || res.data.status === 'amended' ? 'Official classification.' : 'Provisional until the official classification.'}</Text>
 
           {splitStages.length ? (
             <>
@@ -169,9 +169,49 @@ export default function Compare() {
               <Text style={st.small}>Split times come from each car’s GPS tracker crossing the split line. The gap shows who was ahead at each point of the stage.</Text>
             </>
           ) : null}
+          <HeadToHead a={A} b={B} />
         </View>
       )}
     </ScrollView>
+  );
+}
+
+/** The two drivers at earlier events in Rally Hub: who finished ahead, and stage wins. */
+function HeadToHead({ a, b }: { a: OverallRow; b: OverallRow }) {
+  const load = useCallback(() => hub.h2h(a.driver, b.driver), [a.driver, b.driver]);
+  const ok = !!a.driver && !!b.driver;
+  const h = useData(ok ? hubKeys.h2h(a.driver, b.driver) : null, ok ? load : null);
+  const d = h.data;
+  if (!ok) return null;
+  return (
+    <>
+      <Text style={st.h2}>Head to head</Text>
+      <Text style={[st.small, { textAlign: 'left', marginTop: 0 }]}>{a.driver} and {b.driver} at every event timed by Rally Hub.</Text>
+      {!d ? (h.error ? <Text style={st.small}>Couldn’t load their history.</Text> : <Loading />) : !d.events.length ? (
+        <Card style={{ marginTop: 10 }}><Text style={st.small}>They haven’t met at an earlier event in Rally Hub yet.</Text></Card>
+      ) : (
+        <>
+          <View style={st.vs}>
+            <View style={[st.hh, { borderTopColor: C.blue }]}><Text style={[st.hhN, { color: C.blue }]}>{d.a_ahead}</Text><Text style={st.p}>finished ahead</Text><Text style={st.p}>{d.a_stage_wins} stage wins</Text></View>
+            <Text style={st.vsTxt}>{d.events.length} event{d.events.length === 1 ? '' : 's'}</Text>
+            <View style={[st.hh, { borderTopColor: C.red }]}><Text style={[st.hhN, { color: C.red }]}>{d.b_ahead}</Text><Text style={st.p}>finished ahead</Text><Text style={st.p}>{d.b_stage_wins} stage wins</Text></View>
+          </View>
+          <View style={st.table}>
+            {d.events.map((e, i) => (
+              <View key={e.event_id} style={[st.tr, i === 0 && { borderTopWidth: 0 }]}>
+                <View style={{ flex: 2 }}>
+                  <Text style={[st.t, { fontSize: 12 }]} numberOfLines={1}>{e.event}</Text>
+                  <Text style={st.p}>{e.date}</Text>
+                </View>
+                <Text style={[st.t, st.c, { textAlign: 'right', color: e.ahead === 'a' ? C.blue : C.ink }]}>{e.a.pos ? 'P' + e.a.pos : 'OUT'}</Text>
+                <Text style={[st.t, st.c, { textAlign: 'right', color: e.ahead === 'b' ? C.red : C.ink }]}>{e.b.pos ? 'P' + e.b.pos : 'OUT'}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={st.small}>Overall finishing positions. Left: {a.driver}. Right: {b.driver}.</Text>
+        </>
+      )}
+    </>
   );
 }
 
@@ -192,6 +232,8 @@ const st = StyleSheet.create({
   side: { flex: 1, backgroundColor: C.card, borderRadius: 16, padding: 12, borderTopWidth: 4, gap: 4, ...shadow },
   name: { fontFamily: F.heavy, fontSize: 14, color: C.ink },
   pos: { fontFamily: F.black, fontSize: 20 },
+  hh: { flex: 1, backgroundColor: C.card, borderRadius: 16, padding: 12, borderTopWidth: 4, alignItems: 'center', marginTop: 10, ...shadow },
+  hhN: { fontFamily: F.black, fontSize: 26 },
   h2: { fontFamily: F.black, fontSize: 17, color: C.ink, marginTop: 22, marginBottom: 4 },
   big: { fontFamily: F.black, fontSize: 17, color: C.ink },
   small: { fontFamily: F.regular, fontSize: 12, color: C.mute, marginTop: 8, textAlign: 'center' },

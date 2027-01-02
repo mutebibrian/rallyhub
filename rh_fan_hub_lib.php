@@ -61,6 +61,14 @@ function fh_schema(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS fan_app_comments (id INT AUTO_INCREMENT PRIMARY KEY, post_id INT NOT NULL, voter CHAR(40) NOT NULL,
         name VARCHAR(60) NOT NULL DEFAULT '', body VARCHAR(600) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'pending',
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_p (post_id, status))$t");
+    // Results change history: every change to a stage time or penalty a crew already had, and when results became official
+    $pdo->exec("CREATE TABLE IF NOT EXISTS fan_app_result_snap (event_id INT PRIMARY KEY, snap MEDIUMTEXT NOT NULL, official_at DATETIME NULL,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)$t");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS fan_app_seen (event_id INT NOT NULL, k VARCHAR(40) NOT NULL, at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (event_id, k))$t");   // when something was first noticed (a stage marked cancelled)
+    $pdo->exec("CREATE TABLE IF NOT EXISTS fan_app_result_log (id INT AUTO_INCREMENT PRIMARY KEY, event_id INT NOT NULL, car VARCHAR(10) NOT NULL,
+        driver VARCHAR(120) NOT NULL DEFAULT '', stage VARCHAR(20) NOT NULL DEFAULT '', what VARCHAR(12) NOT NULL, before_v VARCHAR(40) NOT NULL DEFAULT '',
+        after_v VARCHAR(40) NOT NULL DEFAULT '', after_official TINYINT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_ev (event_id, created_at))$t");
 }
 
 /** A fan, as stored: a hash of the app token, never the token itself. */
@@ -317,6 +325,32 @@ function fh_feed(PDO $pdo, int $eid): array {
             }
         }
     } catch (Throwable $e) { error_log('[fan_hub] feed story: ' . $e->getMessage()); }
+    try {   // red flags on a stage (issued and cleared): safety information, shown to every fan
+        $q = $pdo->prepare("SELECT f.id, f.stage_name, f.status, COALESCE(f.issued_at, f.incident_time, f.created_at) AS at, COALESCE(f.deactivated_at, f.cleared_at) AS cleared,
+                rs.section_code, rs.section_name FROM red_flags f LEFT JOIN rally_sections rs ON rs.id = f.section_id
+            WHERE f.event_id = ? AND f.severity = 'red' ORDER BY at DESC LIMIT 40"); $q->execute([$eid]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $stage = trim((string)($r['section_code'] ?: $r['stage_name']));
+            $items[] = ['id' => 'r' . $r['id'], 'kind' => 'redflag', 'car' => '', 'driver' => '', 'title' => 'Red flag' . ($stage !== '' ? " on $stage" : ''),
+                'body' => trim((string)$r['section_name']) !== '' ? $r['section_name'] . ' · stage stopped' : 'Stage stopped', 'at' => fh_iso((string)$r['at'])];
+            if ($r['cleared']) $items[] = ['id' => 'rc' . $r['id'], 'kind' => 'redflag_off', 'car' => '', 'driver' => '', 'title' => 'Red flag cleared' . ($stage !== '' ? " on $stage" : ''),
+                'body' => (string)$r['section_name'], 'at' => fh_iso((string)$r['cleared'])];
+        }
+    } catch (Throwable $e) {}   // no race-control tables on this server
+    try {   // stages cancelled by the organisers (time = when Rally Hub first saw it cancelled)
+        fh_schema($pdo);
+        $q = $pdo->prepare("SELECT id, section_code, section_name FROM rally_sections WHERE event_id = ? AND status = 'cancelled'"); $q->execute([$eid]);
+        $seen = $pdo->prepare("INSERT IGNORE INTO fan_app_seen (event_id, k) VALUES (?, ?)");
+        $at = $pdo->prepare("SELECT at FROM fan_app_seen WHERE event_id = ? AND k = ?");
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $seen->execute([$eid, 'cancel:' . $r['id']]); $at->execute([$eid, 'cancel:' . $r['id']]);
+            $items[] = ['id' => 'c' . $r['id'], 'kind' => 'cancelled', 'car' => '', 'driver' => '',
+                'title' => "{$r['section_code']} cancelled", 'body' => (string)$r['section_name'], 'at' => fh_iso((string)$at->fetchColumn())];
+        }
+    } catch (Throwable $e) { error_log('[fan_hub] feed cancelled: ' . $e->getMessage()); }
+    foreach (fh_result_changes($pdo, $eid, 40) as $c) $items[] = ['id' => 'a' . $c['id'], 'kind' => 'amended', 'car' => $c['car'], 'driver' => $c['driver'],
+        'title' => "#{$c['car']} {$c['stage']} " . ($c['what'] === 'penalty' ? 'penalty changed' : ($c['what'] === 'removed' ? 'time removed' : 'time changed')),
+        'body' => trim(($c['driver'] ? $c['driver'] . ' · ' : '') . ($c['before'] !== '' ? $c['before'] . ' → ' : '') . $c['after']), 'at' => $c['at']];
     foreach (fh_posts($pdo, $eid, 40) as $p) $items[] = ['id' => 'o' . $p['id'], 'kind' => 'official', 'post' => $p['id'], 'post_kind' => $p['kind'], 'label' => $p['label'],
         'car' => '', 'driver' => '', 'title' => $p['title'], 'body' => $p['body'], 'at' => $p['at'], 'comments' => $p['comments'], 'comments_on' => $p['comments_on'], 'pinned' => $p['pinned']];
     $items = array_values(array_filter($items, fn($i) => $i['at'] !== null));
@@ -445,7 +479,7 @@ function fh_splits(PDO $pdo, int $eid, int $sid): array {
 
 /** Every finished event's overall classification, by driver and co-driver (cached 30 min: it is heavy). */
 function fh_history(PDO $pdo): array {
-    $c = fh_cache_get('history', 1800);
+    $c = fh_cache_get('history2', 1800);
     if ($c !== null) return json_decode($c, true) ?: [];
     $extras = fh_event_extras($pdo); $out = [];
     $evs = $pdo->query("SELECT id, event_name, event_date, location, status FROM rally_events WHERE event_date IS NOT NULL ORDER BY event_date DESC LIMIT 40")->fetchAll(PDO::FETCH_ASSOC);
@@ -457,13 +491,15 @@ function fh_history(PDO $pdo): array {
         } catch (Throwable $e) { continue; }
         $n = count(array_filter($p['overall'], fn($r) => $r['pos'] !== null));
         if (!$n) continue;
+        $sw = []; foreach (fh_stage_story($p) as $x) { $c = (string)$x['winner']['car']; $sw[$c] = ($sw[$c] ?? 0) + 1; }
         foreach ($p['overall'] as $r) foreach (['driver' => $r['driver'], 'co_driver' => $r['co_driver']] as $role => $name) {
             if (trim($name) === '') continue;
             $out[fh_key($name)][] = ['event_id' => (int)$ev['id'], 'event' => trim((string)$ev['event_name']), 'date' => substr((string)$ev['event_date'], 0, 10),
-                'role' => $role, 'car' => $r['car'], 'vehicle' => $r['vehicle'], 'pos' => $r['pos'], 'of' => $n, 'out' => $r['out'], 'cls' => $r['cls']];
+                'role' => $role, 'car' => $r['car'], 'vehicle' => $r['vehicle'], 'pos' => $r['pos'], 'of' => $n, 'out' => $r['out'], 'cls' => $r['cls'],
+                'stage_wins' => $sw[(string)$r['car']] ?? 0];
         }
     }
-    fh_cache_put('history', json_encode($out, JSON_UNESCAPED_UNICODE));
+    fh_cache_put('history2', json_encode($out, JSON_UNESCAPED_UNICODE));
     return $out;
 }
 
@@ -493,12 +529,94 @@ function fh_crew_profile(PDO $pdo, string $name): array {
     $hist = fh_history($pdo)[$k] ?? [];
     $done = array_filter($hist, fn($h) => $h['pos'] !== null);
     $auto = ['starts' => count($hist), 'wins' => count(array_filter($done, fn($h) => $h['pos'] === 1)), 'podiums' => count(array_filter($done, fn($h) => $h['pos'] <= 3)),
-        'best' => $done ? min(array_column($done, 'pos')) : null];
+        'best' => $done ? min(array_column($done, 'pos')) : null, 'stage_wins' => array_sum(array_map(fn($h) => (int)($h['stage_wins'] ?? 0), $hist))];
     $champ = fh_champ_index($pdo)[$k] ?? null;
     return ['name' => $prof ? (string)$prof['name'] : $name, 'role' => (string)($prof['role'] ?? ''), 'nat' => (string)($prof['nat'] ?? ''), 'car' => (string)($prof['car'] ?? ''),
         'team' => (string)($prof['team'] ?? ''), 'bio' => (string)($prof['bio'] ?? ''), 'photo' => fh_upload_url((string)($prof['photo'] ?? '')), 'since' => isset($prof['since']) ? (int)$prof['since'] ?: null : null,
         'career' => ['starts' => $prof['starts'] ?? null, 'wins' => $prof['wins'] ?? null, 'podiums' => $prof['podiums'] ?? null, 'titles' => $prof['titles'] ?? null],
         'in_rally_hub' => $auto, 'history' => array_values($hist), 'champ' => $champ];
+}
+
+/**
+ * Head to head: every finished event in Rally Hub where both people were classified or started,
+ * who finished ahead, and stage wins. Names are matched the same way as the profiles.
+ */
+function fh_head_to_head(PDO $pdo, string $a, string $b): array {
+    $h = fh_history($pdo); $ha = $h[fh_key($a)] ?? []; $hb = $h[fh_key($b)] ?? [];
+    $byEv = []; foreach ($hb as $x) $byEv[$x['event_id']] = $x;
+    $rows = []; $aw = 0; $bw = 0;
+    foreach ($ha as $x) {
+        $y = $byEv[$x['event_id']] ?? null;
+        if (!$y || $x['car'] === $y['car']) continue;   // same car = same crew, not a duel
+        $pa = $x['out'] ? null : $x['pos']; $pb = $y['out'] ? null : $y['pos'];
+        $ahead = $pa !== null && ($pb === null || $pa < $pb) ? 'a' : ($pb !== null ? 'b' : null);
+        if ($ahead === 'a') $aw++; elseif ($ahead === 'b') $bw++;
+        $rows[] = ['event_id' => $x['event_id'], 'event' => $x['event'], 'date' => $x['date'], 'a' => ['car' => $x['car'], 'pos' => $pa, 'stage_wins' => $x['stage_wins'] ?? 0],
+            'b' => ['car' => $y['car'], 'pos' => $pb, 'stage_wins' => $y['stage_wins'] ?? 0], 'ahead' => $ahead];
+    }
+    return ['a' => $a, 'b' => $b, 'events' => $rows, 'a_ahead' => $aw, 'b_ahead' => $bw,
+        'a_stage_wins' => array_sum(array_column(array_column($rows, 'a'), 'stage_wins')), 'b_stage_wins' => array_sum(array_column(array_column($rows, 'b'), 'stage_wins'))];
+}
+
+// ───────────────────────── Results status and change history ─────────────────────────
+
+/**
+ * Where an event's results stand: 'live' (the rally is running), 'provisional' (times can still change),
+ * 'official' (the organisers closed the event) or 'amended' (something changed after it was official).
+ * Also records every change to a stage time or penalty a crew already had (fan_app_result_log).
+ * $payload: fa_results_payload() output for any category.
+ */
+function fh_result_status(PDO $pdo, array $ev, array $payload): array {
+    fh_schema($pdo);
+    $eid = (int)$ev['id'];
+    $q = $pdo->prepare("SELECT snap, official_at FROM fan_app_result_snap WHERE event_id = ?"); $q->execute([$eid]);
+    $row = $q->fetch(PDO::FETCH_ASSOC) ?: null;
+    $old = $row ? (json_decode((string)$row['snap'], true) ?: []) : [];
+    $officialAt = $row['official_at'] ?? null;
+    $codes = []; foreach ($payload['sections'] as $s) $codes[(string)$s['id']] = (string)$s['code'];
+    $new = $old; $changes = [];
+    foreach ($payload['overall'] as $r) {
+        $car = (string)$r['car'];
+        foreach ((array)$r['st'] as $sid => $x) {
+            $v = [round((float)$x[0], 1), round((float)$x[1], 1)];
+            $was = $old[$car][$sid] ?? null;
+            if ($was !== null && $was != $v) {
+                $what = $was[0] != $v[0] ? 'time' : 'penalty';
+                $changes[] = [$car, (string)$r['driver'], $codes[(string)$sid] ?? '', $what,
+                    $what === 'time' ? fh_fmt($was[0]) : '+' . fh_fmt($was[1]), $what === 'time' ? fh_fmt($v[0]) : '+' . fh_fmt($v[1])];
+            }
+            $new[$car][$sid] = $v;
+        }
+    }
+    $final = ($ev['status'] ?? '') === 'completed';
+    if ($final && !$officialAt) $officialAt = fh_now()->format('Y-m-d H:i:s');
+    if ($changes) {
+        $ins = $pdo->prepare("INSERT INTO fan_app_result_log (event_id, car, driver, stage, what, before_v, after_v, after_official) VALUES (?,?,?,?,?,?,?,?)");
+        foreach ($changes as $c) $ins->execute([$eid, $c[0], $c[1], $c[2], $c[3], $c[4], $c[5], $officialAt && $row && $row['official_at'] ? 1 : 0]);
+    }
+    if (!$row || $changes || $new != $old || ($final && !$row['official_at']))
+        $pdo->prepare("INSERT INTO fan_app_result_snap (event_id, snap, official_at) VALUES (?,?,?) ON DUPLICATE KEY UPDATE snap = VALUES(snap), official_at = COALESCE(official_at, VALUES(official_at))")
+            ->execute([$eid, json_encode($new), $officialAt]);
+    if (!$final && $row && $row['official_at']) $pdo->prepare("UPDATE fan_app_result_snap SET official_at = NULL WHERE event_id = ?")->execute([$eid]);   // event reopened
+    $state = fa_event_state($ev);
+    $amended = $final && (int)$pdo->query("SELECT COUNT(*) FROM fan_app_result_log WHERE event_id = $eid AND after_official = 1")->fetchColumn() > 0;
+    $status = $final ? ($amended ? 'amended' : 'official') : (in_array($state, ['live', 'today'], true) ? 'live' : ($state === 'finished' ? 'provisional' : 'upcoming'));
+    $label = ['live' => 'Live · provisional', 'provisional' => 'Provisional', 'official' => 'Official', 'amended' => 'Official · amended', 'upcoming' => 'Not started'][$status];
+    $note = ['live' => 'Times come in as crews finish and can still change (penalties, checks by the officials).',
+        'provisional' => 'Times can still change until the organisers publish the official classification.',
+        'official' => 'Official classification published by the organisers.',
+        'amended' => 'Official classification, changed after it was published. See the changes below.',
+        'upcoming' => ''][$status];
+    return ['status' => $status, 'status_label' => $label, 'status_note' => $note, 'official_at' => fh_iso($final ? $officialAt : null), 'changes' => fh_result_changes($pdo, $eid, 30)];
+}
+
+/** Latest recorded result changes of an event, newest first. */
+function fh_result_changes(PDO $pdo, int $eid, int $limit = 30): array {
+    try {
+        $q = $pdo->prepare("SELECT * FROM fan_app_result_log WHERE event_id = ? ORDER BY id DESC LIMIT " . (int)$limit); $q->execute([$eid]);
+        return array_map(fn($r) => ['id' => (int)$r['id'], 'car' => (string)$r['car'], 'driver' => (string)$r['driver'], 'stage' => (string)$r['stage'], 'what' => (string)$r['what'],
+            'before' => (string)$r['before_v'], 'after' => (string)$r['after_v'], 'after_official' => (bool)$r['after_official'], 'at' => fh_iso((string)$r['created_at'])], $q->fetchAll(PDO::FETCH_ASSOC));
+    } catch (Throwable $e) { return []; }
 }
 
 // ───────────────────────── Alerts ─────────────────────────

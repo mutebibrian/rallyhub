@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { peek, type Loaded } from './api';
+import { refreshEvery, useSettings } from './settings';
 
 type Held<T> = { key: string | null; data: T | null; cached: boolean; savedAt: number; error: boolean };
 
@@ -36,11 +37,14 @@ export function useData<T>(key: string | null, loader: (() => Promise<Loaded<T>>
     return () => { alive = false; clearTimeout(t); };
   }, [key, run]);
 
+  // the fan's settings can slow this down (low data, once a minute) or stop it (pull down only)
+  const settings = useSettings();
+  const period = refreshEvery(every, settings);
   useEffect(() => {
-    if (!every || !key) return;
-    const t = setInterval(() => { if (AppState.currentState === 'active') run(); }, every);
+    if (!period || !key) return;
+    const t = setInterval(() => { if (AppState.currentState === 'active') run(); }, period);
     return () => clearInterval(t);
-  }, [every, key, run]);
+  }, [period, key, run]);
 
   const mine = held.key === key;
   return {

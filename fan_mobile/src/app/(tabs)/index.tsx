@@ -11,7 +11,7 @@ import { useStore } from '../../lib/store';
 import { useData } from '../../lib/useData';
 import { clock, countdown, fmtGap, fmtTime } from '../../lib/format';
 import { C, F, podium, shadow } from '../../components/theme';
-import { Card, CarNo, Empty, Loading, Names, OfflineNote, SectionTitle, StateBadge } from '../../components/ui';
+import { Card, CarNo, Empty, Loading, Names, NetImage, OfflineNote, SectionTitle, StateBadge } from '../../components/ui';
 import { CrewLiveCard, useHub, when } from '../../components/hub';
 
 export default function Home() {
@@ -346,7 +346,7 @@ function Podium({ rows }: { rows: OverallRow[] }) {
 function Poster({ uri, label }: { uri: string; label: string }) {
   const [ratio, setRatio] = useState(0.8);
   useEffect(() => { Image.getSize(uri, (w, h) => h && setRatio(w / h), () => {}); }, [uri]);
-  return <Image source={{ uri }} style={[st.poster, { aspectRatio: ratio }]} resizeMode="cover" accessibilityLabel={label} />;
+  return <NetImage uri={uri} style={[st.poster, { aspectRatio: ratio }]} label={label} />;
 }
 
 function Fact({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: string }) {

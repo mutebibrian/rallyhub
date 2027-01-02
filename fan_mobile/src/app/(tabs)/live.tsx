@@ -23,7 +23,13 @@ const LOOK: Record<string, Look> = {
   penalty: { icon: 'alert-circle', color: C.amber, bg: C.amberSoft },
   retired: { icon: 'close-circle', color: C.red, bg: C.redSoft },
   official: { icon: 'megaphone', color: '#fff', bg: C.red },
+  redflag: { icon: 'flag', color: '#fff', bg: C.red },
+  redflag_off: { icon: 'flag-outline', color: C.green, bg: C.greenSoft },
+  cancelled: { icon: 'ban', color: C.red, bg: C.redSoft },
+  amended: { icon: 'create', color: C.violet, bg: '#EEF0FF' },
 };
+/** Shown to every fan, member or not: official announcements and safety (red flags, cancelled stages). */
+const FREE = ['official', 'redflag', 'redflag_off', 'cancelled'];
 type Filter = 'all' | 'mine' | 'official';
 
 export default function Live() {
@@ -51,8 +57,8 @@ export default function Live() {
 
   const items = held && held.ev === eventId ? held.items : null;
   let shown = items ?? [];
-  if (!m.isMember || filter === 'official') shown = shown.filter((i) => i.kind === 'official');
-  else if (filter === 'mine') shown = shown.filter((i) => i.kind === 'official' || (i.car && following.includes(i.car)));
+  if (!m.isMember || filter === 'official') shown = shown.filter((i) => FREE.includes(i.kind));
+  else if (filter === 'mine') shown = shown.filter((i) => FREE.includes(i.kind) || (i.car && following.includes(i.car)));
 
   return (
     <View style={st.fill}>
@@ -112,7 +118,7 @@ function Row({ item, last, following }: { item: TimelineItem; last: boolean; fol
         <View style={[st.icon, { backgroundColor: look.bg }]}><Ionicons name={look.icon} size={15} color={look.color} /></View>
         {!last ? <View style={st.railLine} /> : null}
       </View>
-      <View style={[st.body, mine && st.mine]}>
+      <View style={[st.body, mine && st.mine, item.kind === 'redflag' && st.red]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text style={st.title} numberOfLines={2}>{item.title}</Text>
           {mine ? <Ionicons name="star" size={13} color={C.gold} /> : null}
@@ -139,6 +145,7 @@ const st = StyleSheet.create({
   railLine: { flex: 1, width: 2, backgroundColor: C.line, marginVertical: 2 },
   body: { flex: 1, backgroundColor: C.card, borderRadius: 14, padding: 11, marginBottom: 10, ...shadow },
   mine: { borderLeftWidth: 3, borderLeftColor: C.gold },
+  red: { borderWidth: 1.5, borderColor: C.red },
   title: { flex: 1, fontFamily: F.bold, fontSize: 14, color: C.ink },
   sub: { fontFamily: F.regular, fontSize: 12.5, color: C.mute, marginTop: 2 },
   at: { fontFamily: F.semi, fontSize: 11.5, color: C.faint, marginTop: 4 },

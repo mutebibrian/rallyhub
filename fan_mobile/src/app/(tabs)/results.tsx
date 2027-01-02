@@ -3,13 +3,13 @@ import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { api, keys, type OverallRow, type StageRow } from '../../lib/api';
+import { api, keys, type OverallRow, type ResultChange, type StageRow } from '../../lib/api';
 import { useStore } from '../../lib/store';
 import { useMember } from '../../lib/member';
 import { useData } from '../../lib/useData';
-import { fmtGap, fmtPen, fmtTime } from '../../lib/format';
+import { clock, fmtGap, fmtPen, fmtTime } from '../../lib/format';
 import { C, F, podium, shadow } from '../../components/theme';
-import { CarNo, Chips, ClassTag, Empty, Loading, Locked, Names, OfflineNote, TopBar } from '../../components/ui';
+import { CarNo, Chips, ClassTag, Empty, Loading, Locked, Names, OfflineNote, StatusPill, TopBar } from '../../components/ui';
 
 type Row = { kind: 'overall'; r: OverallRow } | { kind: 'stage'; r: StageRow };
 
@@ -42,7 +42,9 @@ export default function ResultsScreen() {
 
   const stageInfo = d?.sections.find((x) => String(x.id) === shown);
   const classified = rows.filter((x) => x.r.pos !== null).length;
-  const status = d ? (d.state === 'finished' ? 'Final times' : live ? 'Live · updates by itself' : 'Provisional') : '';
+  const status = d ? (d.status_label ?? (d.state === 'finished' ? 'Final times' : live ? 'Live · updates by itself' : 'Provisional')) : '';
+  const [showChanges, setShowChanges] = useState(false);
+  const updated = d ? clock(d.server) : '';
 
   if (!open) {
     return (
@@ -78,10 +80,27 @@ export default function ResultsScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={st.headTitle}>{shown === 'overall' ? 'Overall classification' : `${stageInfo?.code} · ${stageInfo?.name}`}</Text>
                   <Text style={st.headSub}>
-                    {shown !== 'overall' && stageInfo?.km ? `${stageInfo.km.toFixed(2)} km · ` : ''}{cat === 'All' ? 'All crews' : cat} · {classified} classified · {status}
+                    {shown !== 'overall' && stageInfo?.km ? `${stageInfo.km.toFixed(2)} km · ` : ''}{cat === 'All' ? 'All crews' : cat} · {classified} classified{d.status ? '' : ' · ' + status}
                   </Text>
                 </View>
               </View>
+              {d.status && d.status !== 'upcoming' ? (
+                <View style={st.statusBox}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <StatusPill status={d.status} label={status} />
+                    <Text style={st.updated}>Updated {updated}</Text>
+                  </View>
+                  {d.status_note ? <Text style={st.statusNote}>{d.status_note}</Text> : null}
+                  {d.changes?.length ? (
+                    <Pressable onPress={() => setShowChanges(!showChanges)} style={st.changesBtn} accessibilityRole="button">
+                      <Ionicons name="create-outline" size={14} color={C.violet} />
+                      <Text style={st.changesBtnTxt}>{showChanges ? 'Hide' : 'Show'} {d.changes.length} change{d.changes.length > 1 ? 's' : ''} to times already published</Text>
+                      <Ionicons name={showChanges ? 'chevron-up' : 'chevron-down'} size={14} color={C.violet} />
+                    </Pressable>
+                  ) : null}
+                  {showChanges ? d.changes?.map((c) => <ChangeRow key={c.id} c={c} />) : null}
+                </View>
+              ) : null}
               {rows.length >= 3 && rows[0].r.pos === 1 ? <Top3 rows={rows.slice(0, 3)} /> : null}
               {rows.length ? (
                 <View style={st.colHead}>
@@ -163,7 +182,27 @@ function StageRight({ r }: { r: StageRow }) {
   );
 }
 
+/** One change to a time or penalty that had already been published. */
+function ChangeRow({ c }: { c: ResultChange }) {
+  return (
+    <View style={st.change}>
+      <Text style={st.changeTitle}>#{c.car} {c.driver} · {c.stage} {c.what === 'penalty' ? 'penalty' : 'time'}</Text>
+      <Text style={st.changeBody}>{c.before ? `${c.before} → ` : ''}{c.after}{c.after_official ? ' · after the official results' : ''}</Text>
+      <Text style={st.changeAt}>{c.at.slice(0, 10)} {clock(c.at)} (rally time)</Text>
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
+  statusBox: { marginHorizontal: 14, marginBottom: 10, backgroundColor: C.card, borderRadius: 14, padding: 12, ...shadow },
+  updated: { fontFamily: F.semi, fontSize: 11.5, color: C.faint },
+  statusNote: { fontFamily: F.regular, fontSize: 12.5, color: C.mute, marginTop: 6, lineHeight: 17 },
+  changesBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
+  changesBtnTxt: { fontFamily: F.bold, fontSize: 12.5, color: C.violet },
+  change: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, paddingTop: 8, marginTop: 8 },
+  changeTitle: { fontFamily: F.bold, fontSize: 13, color: C.ink },
+  changeBody: { fontFamily: F.regular, fontSize: 12.5, color: C.ink2, marginTop: 1 },
+  changeAt: { fontFamily: F.semi, fontSize: 11, color: C.faint, marginTop: 2 },
   fill: { flex: 1, backgroundColor: C.bg },
   filters: { backgroundColor: C.card, paddingVertical: 2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },

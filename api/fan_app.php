@@ -95,7 +95,11 @@ try {
     require_once __DIR__ . '/../auto_penalties_lib.php';
     rh_auto_run($pdo, $id);   // automatic penalties, when switched on (at most once a minute), as on the results page
     [$sections, $devices, $results] = rh_results_load($pdo, $id);
-    fa_send($file, $dir, ['server' => $server, 'event_id' => $id, 'state' => fa_event_state($ev)] + fa_results_payload($sections, $devices, $results, $cat));
+    $payload = fa_results_payload($sections, $devices, $results, $cat);
+    $status = [];
+    try { $status = fh_result_status($pdo, $ev, $cat === 'All' ? $payload : fa_results_payload($sections, $devices, $results, 'All')); }
+    catch (Throwable $e) { error_log('[fan_app] result status: ' . $e->getMessage()); }
+    fa_send($file, $dir, ['server' => $server, 'event_id' => $id, 'state' => fa_event_state($ev)] + $status + $payload);
 } catch (Throwable $e) {
     error_log('[fan_app] ' . $e->getMessage());
     http_response_code(500);

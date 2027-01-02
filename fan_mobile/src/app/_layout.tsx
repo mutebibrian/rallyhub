@@ -89,6 +89,7 @@ export default function RootLayout() {
               <Stack.Screen name="compare" options={{ title: 'Compare two crews' }} />
               <Stack.Screen name="season" options={{ title: 'Championship' }} />
               <Stack.Screen name="profile" options={{ title: 'Profile' }} />
+              <Stack.Screen name="settings" options={{ title: 'Settings' }} />
               <Stack.Screen name="community" options={{ title: 'Fan zone' }} />
               <Stack.Screen name="post/[id]" options={{ title: 'Announcement' }} />
             </Stack>

@@ -22,7 +22,7 @@ header('Cache-Control: no-cache');
 $a = (string)($_GET['a'] ?? '');
 $id = (int)($_GET['id'] ?? 0);
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
-$ttl = ['hub' => 15, 'feed' => 5, 'crews' => 5, 'splits' => 15, 'season' => 120, 'crew' => 300, 'comments' => 10];
+$ttl = ['hub' => 15, 'feed' => 5, 'crews' => 5, 'splits' => 15, 'season' => 120, 'crew' => 300, 'comments' => 10, 'h2h' => 300];
 if (!$post && !isset($ttl[$a]) && $a !== 'polls') { http_response_code(400); echo '{"error":"unknown request"}'; exit; }
 
 require_once __DIR__ . '/../rh_db.php';
@@ -87,8 +87,8 @@ try {
     }
 
     // ── Public, shared for a few seconds ──
-    $sid = (int)($_GET['sid'] ?? 0); $nm = trim((string)($_GET['name'] ?? '')); $pid = (int)($_GET['post'] ?? 0);
-    $key = "$a|$id|$sid|" . strtolower($nm) . "|$pid";
+    $sid = (int)($_GET['sid'] ?? 0); $nm = trim((string)($_GET['name'] ?? '')); $nm2 = mb_substr(trim((string)($_GET['vs'] ?? '')), 0, 120); $pid = (int)($_GET['post'] ?? 0);
+    $key = "$a|$id|$sid|" . strtolower($nm) . "|" . strtolower($nm2) . "|$pid";
     if (($c = fh_cache_get($key, $ttl[$a])) !== null) { header('X-RH-Cache: HIT'); echo $c; exit; }
     $server = fh_now()->format('c');
     if (in_array($a, ['hub', 'feed', 'crews', 'splits'], true) && $id <= 0) fh_fail(400, 'event id missing');
@@ -120,6 +120,10 @@ try {
         case 'crew':
             if ($nm === '') fh_fail(400, 'name missing');
             $o = ['server' => $server] + fh_crew_profile($pdo, $nm);
+            break;
+        case 'h2h':
+            if ($nm === '' || $nm2 === '') fh_fail(400, 'two names needed');
+            $o = ['server' => $server] + fh_head_to_head($pdo, $nm, $nm2);
             break;
         case 'comments':
             $o = ['server' => $server, 'post' => $pid, 'comments' => fh_comments($pdo, $pid)];

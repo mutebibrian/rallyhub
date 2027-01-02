@@ -12,7 +12,7 @@ import { fanSend, hub, type Poll } from '../lib/api';
 import { useStore } from '../lib/store';
 import { useMember } from '../lib/member';
 import { C, F, shadow } from '../components/theme';
-import { Button, Card, Empty, Loading, SectionTitle } from '../components/ui';
+import { Button, Card, Empty, Loading, NetImage, SectionTitle } from '../components/ui';
 import { useHub } from '../components/hub';
 
 export default function Community() {
@@ -80,7 +80,7 @@ export default function Community() {
           <SectionTitle>Winners</SectionTitle>
           {awards.map((p) => (
             <View key={p.id} style={st.award}>
-              <Image source={{ uri: p.url }} style={st.awardImg} />
+              <NetImage uri={p.url} style={st.awardImg} label={p.caption} />
               <View style={st.awardBar}>
                 <Ionicons name="trophy" size={16} color={C.gold} />
                 <Text style={st.awardTxt}>{p.award === 'photo' ? 'Photo of the event' : 'Fan of the rally'} · {p.name || 'Fan'}</Text>
@@ -142,7 +142,7 @@ export default function Community() {
           <View style={st.grid}>
             {rest.map((p) => (
               <View key={p.id} style={st.tile}>
-                <Image source={{ uri: p.url }} style={st.tileImg} />
+                <NetImage uri={p.url} style={st.tileImg} label={p.caption} />
                 <Text style={st.tileTxt} numberOfLines={1}>{p.name || 'Fan'}{p.caption ? ` · ${p.caption}` : ''}</Text>
               </View>
             ))}

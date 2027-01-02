@@ -1,11 +1,12 @@
-import type { ReactNode } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, type ImageStyle, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { C, F, shadow } from './theme';
 import { ago, flag } from '../lib/format';
 import type { EventState } from '../lib/api';
+import { useSettings } from '../lib/settings';
 
 /** Light top bar: logo, screen title and the open event, with a red line under it. */
 export function TopBar({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
@@ -209,4 +210,51 @@ export const s = StyleSheet.create({
   lockIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: C.red, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   lockTitle: { fontSize: 19, fontFamily: F.heavy, color: C.ink, textAlign: 'center' },
   lockTxt: { fontSize: 14, fontFamily: F.regular, color: C.mute, textAlign: 'center', lineHeight: 20 },
+});
+
+/**
+ * A photo from the internet. In low-data mode it waits for a tap ("Tap to load photo"), so a fan on
+ * weak or costly data only downloads the pictures they want.
+ */
+export function NetImage({ uri, style, label, resizeMode = 'cover' }: {
+  uri: string; style: StyleProp<ImageStyle>; label?: string; resizeMode?: 'cover' | 'contain';
+}) {
+  const { lowData } = useSettings();
+  const [asked, setAsked] = useState(false);
+  if (lowData && !asked) {
+    return (
+      <Pressable onPress={() => setAsked(true)} style={[style, ui.imgWait]} accessibilityRole="button" accessibilityLabel={'Load photo' + (label ? ': ' + label : '')}>
+        <Ionicons name="image-outline" size={22} color={C.faint} />
+        <Text style={ui.imgWaitTxt}>Tap to load photo</Text>
+      </Pressable>
+    );
+  }
+  return <Image source={{ uri }} style={style} resizeMode={resizeMode} accessibilityLabel={label} />;
+}
+
+export type ResultStatus = 'live' | 'provisional' | 'official' | 'amended' | 'upcoming';
+const STATUS_LOOK: Record<ResultStatus, { bg: string; fg: string; icon: keyof typeof Ionicons.glyphMap }> = {
+  live: { bg: C.redSoft, fg: C.red, icon: 'radio-button-on' },
+  provisional: { bg: C.amberSoft, fg: '#92400E', icon: 'time-outline' },
+  official: { bg: C.greenSoft, fg: C.green, icon: 'checkmark-circle' },
+  amended: { bg: '#EEF0FF', fg: C.violet, icon: 'create-outline' },
+  upcoming: { bg: C.line, fg: C.mute, icon: 'calendar-outline' },
+};
+
+/** Live / Provisional / Official / Amended, as the server reports it. */
+export function StatusPill({ status, label }: { status: ResultStatus; label: string }) {
+  const l = STATUS_LOOK[status] ?? STATUS_LOOK.provisional;
+  return (
+    <View style={[ui.pill, { backgroundColor: l.bg }]} accessibilityLabel={'Results status: ' + label}>
+      <Ionicons name={l.icon} size={12} color={l.fg} />
+      <Text style={[ui.pillTxt, { color: l.fg }]}>{label.toUpperCase()}</Text>
+    </View>
+  );
+}
+
+const ui = StyleSheet.create({
+  imgWait: { backgroundColor: C.line, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  imgWaitTxt: { fontFamily: F.semi, fontSize: 11.5, color: C.mute },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  pillTxt: { fontFamily: F.bold, fontSize: 10.5, letterSpacing: 0.4 },
 });

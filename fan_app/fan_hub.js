@@ -163,21 +163,22 @@
   function hubData() { return get('hub:' + S.id, HUB + 'hub&id=' + S.id).then(function (r) { S.hub = r; return r; }); }
 
   // ── Live feed ──
-  var ICON = {start: '&#9654;', finish: '&#127937;', retired: '&#10060;', penalty: '&#9888;', winner: '&#127942;', leader: '&#11088;', official: '&#128227;'};
+  var ICON = {start: '&#9654;', finish: '&#127937;', retired: '&#10060;', penalty: '&#9888;', winner: '&#127942;', leader: '&#11088;', official: '&#128227;', redflag: '&#128681;', redflag_off: '&#9989;', cancelled: '&#128683;', amended: '&#9999;&#65039;'};
+    var FREE = ['official', 'redflag', 'redflag_off', 'cancelled'];   // safety and official: every fan
   function feed(mem) {
     if (!S.busy.feed) loading();
     get('feed:' + S.id, HUB + 'feed&id=' + S.id).then(function (r) {
       if (S.tab !== 'feed') return;
       var items = r.d.items || [];
-      if (!mem || S.feedFilter === 'official') items = items.filter(function (i) { return i.kind === 'official'; });
-      else if (S.feedFilter === 'mine') items = items.filter(function (i) { return i.kind === 'official' || (i.car && following.indexOf(String(i.car)) >= 0); });
+      if (!mem || S.feedFilter === 'official') items = items.filter(function (i) { return FREE.indexOf(i.kind) >= 0; });
+      else if (S.feedFilter === 'mine') items = items.filter(function (i) { return FREE.indexOf(i.kind) >= 0 || (i.car && following.indexOf(String(i.car)) >= 0); });
       var h = offNote(r);
       if (mem) h += '<div class="rhh-chips">' + [['all', 'Everything'], ['mine', 'My crews (' + following.length + ')'], ['official', 'Official']].map(function (c) {
         return '<button type="button" class="rhh-chip' + (S.feedFilter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>';
       else h += '<div class="rhh-lock" style="text-align:left;margin-bottom:10px"><p class="rhh-p" style="margin:0">&#128274; Fan members also see every start and finish, new leaders, stage winners, penalties and retirements as they happen. <a href="#" data-act="plans">Start free trial</a></p></div>';
       if (!items.length) h += '<div class="rhh-card"><div class="rhh-h">Nothing here yet</div><p class="rhh-p">During the rally, starts, finishes, new leaders and official announcements appear here the moment they happen.</p></div>';
       h += items.slice(0, 80).map(function (i) {
-        var off = i.kind === 'official';
+        var off = i.kind === 'official' || i.kind === 'redflag' || i.kind === 'cancelled';
         return '<div class="rhh-card"' + (off ? ' style="border-left:4px solid #e10600"' : '') + '><div class="rhh-row"><div style="font-size:18px;width:24px;text-align:center">' + (ICON[i.kind] || '&#8226;') + '</div><div style="flex:1">' +
           (off ? '<div class="rhh-k">' + esc(i.label || 'Announcement') + ' · ' + hm(i.at) + '</div>' : '') +
           '<div class="rhh-h" style="font-size:15px">' + esc(i.title) + (i.car && following.indexOf(String(i.car)) >= 0 ? ' <span style="color:#f5b400">&#9733;</span>' : '') + '</div>' +

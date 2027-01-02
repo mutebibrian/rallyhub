@@ -30,6 +30,9 @@ const GROUPS: { title: string; items: Item[] }[] = [
     { icon: 'star', color: '#CA8A04', title: 'Fan packages', text: 'Plans and prices', to: '/plans' },
     { icon: 'flag', color: '#334155', title: 'Other events', text: 'Pick another rally', to: '/events' },
   ] },
+  { title: 'App', items: [
+    { icon: 'settings', color: '#475569', title: 'Settings', text: 'Low-data mode, how often screens update', to: '/settings' },
+  ] },
 ];
 
 export default function More() {

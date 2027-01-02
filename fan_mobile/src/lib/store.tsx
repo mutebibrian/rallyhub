@@ -5,6 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, keys, peek, saveForOffline, type EventCard } from './api';
+import { offlineEvery, useSettings } from './settings';
 
 type Store = {
   events: EventCard[];
@@ -55,13 +56,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })();
   }, [refreshEvents]);
 
-  // Keep a copy of the open event on the phone for stages with no signal (again every 10 minutes while open).
+  // Keep a copy of the open event on the phone for stages with no signal (again every 10 minutes while open,
+  // every 30 in low-data mode).
+  const settings = useSettings();
+  const every = offlineEvery(settings);
   useEffect(() => {
     if (!eventId) return;
     const first = setTimeout(() => { saveForOffline(eventId).catch(() => {}); }, 4000);
-    const t = setInterval(() => { saveForOffline(eventId).catch(() => {}); }, 10 * 60 * 1000);
+    const t = setInterval(() => { saveForOffline(eventId).catch(() => {}); }, every);
     return () => { clearTimeout(first); clearInterval(t); };
-  }, [eventId]);
+  }, [eventId, every]);
 
   const setEventId = useCallback((id: number) => {
     setEventIdState(id);
