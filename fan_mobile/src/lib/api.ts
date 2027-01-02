@@ -275,6 +275,11 @@ export type FanComment = { id: number; name: string; body: string; at: string };
 
 export const hubKeys = {
   hub: (id: number) => 'hub:' + id,
+  feed: (id: number) => 'feed:' + id,
+  crews: (id: number) => 'crews:' + id,
+  splits: (id: number, sid: number) => 'splits:' + id + ':' + sid,
+  polls: (id: number) => 'polls:' + id,
+  comments: (post: number) => 'comments:' + post,
   season: 'season',
   crew: (name: string) => 'crew:' + name.toLowerCase(),
 };
@@ -282,13 +287,13 @@ export const hubKeys = {
 const H = 'api/fan_hub.php?a=';
 export const hub = {
   hub: (id: number) => load<Hub>(hubKeys.hub(id), H + 'hub&id=' + id),
-  feed: (id: number) => getJson<{ server: string; items: TimelineItem[] }>(H + 'feed&id=' + id),
-  crews: (id: number) => getJson<{ server: string; crews: Record<string, CrewLive> }>(H + 'crews&id=' + id),
-  splits: (id: number, sid: number) => getJson<Splits>(H + 'splits&id=' + id + '&sid=' + sid),
+  feed: (id: number) => load<{ server: string; items: TimelineItem[] }>(hubKeys.feed(id), H + 'feed&id=' + id),
+  crews: (id: number) => load<{ server: string; crews: Record<string, CrewLive> }>(hubKeys.crews(id), H + 'crews&id=' + id),
+  splits: (id: number, sid: number) => load<Splits>(hubKeys.splits(id, sid), H + 'splits&id=' + id + '&sid=' + sid),
   season: () => load<Season>(hubKeys.season, H + 'season'),
   crew: (name: string) => load<CrewProfile>(hubKeys.crew(name), H + 'crew&name=' + encodeURIComponent(name)),
-  comments: (post: number) => getJson<{ comments: FanComment[] }>(H + 'comments&post=' + post),
-  polls: (id: number, token: string) => getJson<{ polls: Poll[] }>(H + 'polls&id=' + id + (token ? '&token=' + token : '')),
+  comments: (post: number) => load<{ comments: FanComment[] }>(hubKeys.comments(post), H + 'comments&post=' + post),
+  polls: (id: number, token: string) => load<{ polls: Poll[] }>(hubKeys.polls(id), H + 'polls&id=' + id + (token ? '&token=' + token : '')),
 };
 
 /** Fans sending something: a vote, a comment or a photo. Throws the server's message when refused. */
@@ -309,3 +314,20 @@ export const fanSend = {
     return send<{ ok: boolean; message: string }>('photo', f, false);
   },
 };
+
+/**
+ * Saves everything a fan may need for an event on the phone, in the background, as soon as it is opened
+ * with a connection: event page, start list, results, map, itinerary, guide, safety and the championship.
+ * Then all of it still opens at a stage with no signal.
+ */
+export async function saveForOffline(id: number): Promise<void> {
+  const jobs: Promise<unknown>[] = [
+    api.event(id), api.startList(id), api.results(id, 'All'), api.map(id), hub.hub(id), hub.crews(id), hub.feed(id), hub.season(),
+  ];
+  const res = await Promise.allSettled(jobs);
+  const h = res[4];
+  if (h.status === 'fulfilled') {
+    const d = (h.value as Loaded<Hub>).data;
+    if (!(h.value as Loaded<Hub>).cached) await Promise.allSettled(d.split_stages.map((x) => hub.splits(id, x.id)));
+  }
+}

@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useStore } from '../lib/store';
 import { C, F } from '../components/theme';
-import { Button, Card, Empty, Loading, SectionTitle } from '../components/ui';
+import { Button, Card, Empty, Loading, SectionTitle, OfflineNote } from '../components/ui';
 import { InfoRow, useHub, when } from '../components/hub';
 
 const call = (p: string) => Linking.openURL('tel:' + p.replace(/[^\d+]/g, ''));
@@ -18,6 +18,7 @@ export default function SafetyScreen() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
       refreshControl={<RefreshControl refreshing={d.refreshing} onRefresh={d.refresh} colors={[C.red]} />}>
+      {d.cached ? <OfflineNote savedAt={d.savedAt} /> : null}
       <View style={st.sos}>
         <Ionicons name="call" size={22} color="#fff" />
         <View style={{ flex: 1 }}>

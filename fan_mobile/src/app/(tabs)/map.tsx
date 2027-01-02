@@ -10,7 +10,7 @@ import { useData } from '../../lib/useData';
 import { useStore } from '../../lib/store';
 import { useMember } from '../../lib/member';
 import { C, F, shadow } from '../../components/theme';
-import { Locked, TopBar } from '../../components/ui';
+import { Locked, OfflineNote, TopBar } from '../../components/ui';
 // the package's class typings don't match this React version; same component, plain props
 const WV = WebView as unknown as ComponentType<WebViewProps & { ref?: Ref<WebView> }>;
 
@@ -74,6 +74,7 @@ export default function MapScreen() {
   return (
     <View style={st.fill}>
       <TopBar title="Live map" subtitle={event?.name} />
+      {md.cached ? <OfflineNote savedAt={md.savedAt} /> : null}
       <View style={{ flex: 1 }}>
         <WV ref={web} source={{ html: MAP_HTML, baseUrl: 'https://rally-hub.app/' }} originWhitelist={['*']} onMessage={onMessage}
           style={{ flex: 1 }} javaScriptEnabled domStorageEnabled setSupportMultipleWindows={false} />

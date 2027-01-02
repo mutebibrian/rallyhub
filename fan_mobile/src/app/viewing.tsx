@@ -8,7 +8,7 @@ import { useData } from '../lib/useData';
 import { useStore } from '../lib/store';
 import { useMember } from '../lib/member';
 import { C, F, shadow } from '../components/theme';
-import { Button, Empty, Loading, Locked } from '../components/ui';
+import { Button, Empty, Loading, Locked, OfflineNote } from '../components/ui';
 
 export default function Viewing() {
   const { eventId } = useStore();
@@ -32,7 +32,7 @@ export default function Viewing() {
       contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 40 }}
       data={[...spots, ...others]}
       keyExtractor={(s, i) => s.name + i}
-      ListHeaderComponent={<Text style={st.intro}>Get there early: roads to the stages close before the first car. Stay behind the tape and follow the marshals.</Text>}
+      ListHeaderComponent={<>{md.cached ? <OfflineNote savedAt={md.savedAt} /> : null}<Text style={st.intro}>Get there early: roads to the stages close before the first car. Stay behind the tape and follow the marshals.</Text></>}
       ListEmptyComponent={<Empty icon="eye-outline" title="No viewing points yet" text="They appear here when the organisers publish the spectator map." />}
       renderItem={({ item: s }) => {
         const n = spots.indexOf(s);

@@ -7,7 +7,7 @@ import { useData } from '../lib/useData';
 import { useStore } from '../lib/store';
 import { flag } from '../lib/format';
 import { C, F, podium, shadow } from '../components/theme';
-import { Card, Empty, Loading, SectionTitle } from '../components/ui';
+import { Card, Empty, Loading, SectionTitle, OfflineNote } from '../components/ui';
 
 export default function Profile() {
   const { name = '' } = useLocalSearchParams<{ name: string }>();
@@ -24,6 +24,7 @@ export default function Profile() {
     : [['Starts', String(rh.starts)], ['Wins', String(rh.wins)], ['Podiums', String(rh.podiums)]];
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
+      {d.cached ? <OfflineNote savedAt={d.savedAt} /> : null}
       <Stack.Screen options={{ title: p.name }} />
       <Card style={st.head}>
         {p.photo ? <Image source={{ uri: p.photo }} style={st.photo} /> : <View style={[st.photo, st.ph]}><Text style={st.init}>{p.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</Text></View>}

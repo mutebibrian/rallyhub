@@ -3,7 +3,7 @@ import { Image, Linking, ScrollView, StyleSheet, Text, View } from 'react-native
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useStore } from '../../lib/store';
 import { C, F } from '../../components/theme';
-import { Button, Card, Empty, Loading } from '../../components/ui';
+import { Button, Card, Empty, Loading, OfflineNote } from '../../components/ui';
 import { InfoRow, Pill, useHub } from '../../components/hub';
 
 const maps = (dest: string, origin?: string, mode?: string) =>
@@ -20,6 +20,7 @@ export default function SpotScreen() {
   const park = s.parking.lat != null && s.parking.lng != null ? `${s.parking.lat},${s.parking.lng}` : '';
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
+      {d.cached ? <OfflineNote savedAt={d.savedAt} /> : null}
       <Stack.Screen options={{ title: s.name }} />
       {s.photo ? <Image source={{ uri: s.photo }} style={st.photo} /> : null}
       <View style={{ padding: 14 }}>

@@ -35,7 +35,7 @@ export default function Home() {
   useEffect(() => {
     if (!eventId || !m.isMember || !followKey) return;
     let alive = true;
-    const get = () => hub.crews(eventId).then((d) => { if (alive) setCrews({ ev: eventId, list: d.crews }); }).catch(() => {});
+    const get = () => hub.crews(eventId).then((d) => { if (alive) setCrews({ ev: eventId, list: d.data.crews }); }).catch(() => {});
     get();
     const t = live ? setInterval(get, 20000) : undefined;
     return () => { alive = false; if (t) clearInterval(t); };
@@ -169,6 +169,7 @@ export default function Home() {
           <Tile icon="eye" color="#16A34A" title="Spectator guide" text="Where to watch, parking" lock={!m.isMember} onPress={() => router.push('/guide')} />
           <Tile icon="calendar" color="#0E7490" title="Itinerary" text="Stages and ceremonies" onPress={() => router.push('/itinerary')} />
           <Tile icon="stopwatch" color="#BE123C" title="Split times" text="Fastest at every split" lock={!m.isMember} onPress={() => router.push('/splits')} />
+          <Tile icon="git-compare" color="#DB2777" title="Compare crews" text="Two crews side by side" lock={!m.isMember} onPress={() => router.push('/compare')} />
           <Tile icon="podium" color="#A16207" title="Championship" text="Standings and winners" onPress={() => router.push('/season')} />
           <Tile icon="people" color="#EA580C" title="Fan zone" text="Polls and photos" onPress={() => router.push('/community')} />
           <Tile icon="medkit" color="#DC2626" title="Safety" text="Emergency contacts" onPress={() => router.push('/safety')} />

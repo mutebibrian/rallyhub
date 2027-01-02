@@ -12,7 +12,7 @@ import { useMember } from '../lib/member';
 import { useData } from '../lib/useData';
 import { fmtGap, fmtTime } from '../lib/format';
 import { C, F, podium, shadow } from '../components/theme';
-import { Button, Chips, Empty, Loading, Locked } from '../components/ui';
+import { Button, Chips, Empty, Loading, Locked, OfflineNote } from '../components/ui';
 import { Pill, useHub } from '../components/hub';
 
 export default function SplitsScreen() {
@@ -27,7 +27,7 @@ export default function SplitsScreen() {
   const withSplits = new Set((hd.data?.split_stages ?? []).map((x) => x.id));
   const [sid, setSid] = useState<number>(Number(params.sid) || 0);
   const cur = sid || (hd.data?.split_stages[0]?.id ?? res.data?.last_stage ?? sections[0]?.id ?? 0);
-  const [data, setData] = useState<{ sid: number; d: Splits } | null>(null);
+  const [data, setData] = useState<{ sid: number; d: Splits; saved: number | null } | null>(null);
   const [err, setErr] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState<string[]>([]);
@@ -35,7 +35,7 @@ export default function SplitsScreen() {
   const get = useCallback(async () => {
     if (!eventId || !cur || !m.isMember) return;
     setBusy(true);
-    try { setData({ sid: cur, d: await hub.splits(eventId, cur) }); setErr(false); } catch { setErr(true); } finally { setBusy(false); }
+    try { { const r = await hub.splits(eventId, cur); setData({ sid: cur, d: r.data, saved: r.cached ? r.savedAt : null }); }; setErr(false); } catch { setErr(true); } finally { setBusy(false); }
   }, [eventId, cur, m.isMember]);
   useEffect(() => {
     const first = setTimeout(get, 0);
@@ -68,6 +68,7 @@ export default function SplitsScreen() {
         refreshControl={<RefreshControl refreshing={busy && !!d} onRefresh={get} colors={[C.red]} />}>
         {!d ? (err ? <Empty icon="cloud-offline-outline" title="Couldn't load the split times" /> : <Loading />) : (
           <>
+            {data?.saved ? <OfflineNote savedAt={data.saved} /> : null}
             <View style={st.head}>
               <Text style={st.title}>{d.section?.code} {d.section?.name}</Text>
               <Pill text={d.provisional ? 'PROVISIONAL' : 'OFFICIAL'} color={d.provisional ? C.amber : C.green} bg={d.provisional ? C.amberSoft : C.greenSoft} />

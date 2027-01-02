@@ -12,11 +12,11 @@ import { useStore } from '../../lib/store';
 import { useData } from '../../lib/useData';
 import { flag, fmtGap, fmtPen, fmtTime } from '../../lib/format';
 import { C, F, podium, shadow } from '../../components/theme';
-import { Button, Card, CarNo, ClassTag, Empty, Loading, SectionTitle } from '../../components/ui';
+import { Button, Card, CarNo, ClassTag, Empty, Loading, SectionTitle, OfflineNote } from '../../components/ui';
 
 export default function CrewScreen() {
   const { car } = useLocalSearchParams<{ car: string }>();
-  const { eventId, event, isFollowing, toggleFollow } = useStore();
+  const { eventId, event, isFollowing, toggleFollow, following: followList } = useStore();
   const live = event?.state === 'live' || event?.state === 'today';
   const loadRes = useCallback(() => api.results(eventId!, 'All'), [eventId]);
   const loadSl = useCallback(() => api.startList(eventId!), [eventId]);
@@ -35,7 +35,7 @@ export default function CrewScreen() {
   useEffect(() => {
     if (!eventId || !mem.isMember) return;
     let alive = true;
-    const get = () => hub.crews(eventId).then((d) => { if (alive) setLive({ ev: eventId, c: d.crews[String(car)] ?? null }); }).catch(() => {});
+    const get = () => hub.crews(eventId).then((d) => { if (alive) setLive({ ev: eventId, c: d.data.crews[String(car)] ?? null }); }).catch(() => {});
     get();
     const t = live ? setInterval(get, 20000) : undefined;
     return () => { alive = false; if (t) clearInterval(t); };
@@ -69,6 +69,7 @@ export default function CrewScreen() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 30 }}
       refreshControl={<RefreshControl refreshing={res.refreshing} onRefresh={() => { res.refresh(); sl.refresh(); }} colors={[C.red]} />}>
+      {res.cached ? <OfflineNote savedAt={res.savedAt} /> : null}
       <Stack.Screen options={{ title: `Car ${car}` }} />
       <Card style={st.head}>
         <CarNo n={String(car)} big />
@@ -85,6 +86,9 @@ export default function CrewScreen() {
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
         <Button title={sharing ? 'Preparing…' : 'Share card'} icon="share-social" kind="light" style={{ flex: 1 }} disabled={sharing} onPress={share} />
         <Button title="Profile" icon="person" kind="light" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/profile', params: { name: crew.driver } })} />
+      </View>
+      <View style={{ marginTop: 10 }}>
+        <Button title="Compare with another crew" icon="git-compare" kind="light" onPress={() => router.push({ pathname: '/compare', params: { a: String(car), b: followList.find((x) => x !== String(car)) ?? '' } })} />
       </View>
       {lc && lc.state !== 'not_started' ? <View style={{ marginTop: 12 }}><CrewLiveCard c={lc} noHead /></View> : null}
       <DriverShareCard ref={shareRef} car={String(car)} driver={crew.driver} co={crew.co_driver} vehicle={crew.vehicle} place={place} line={placeLine} event={event?.name ?? ''} />

@@ -20,7 +20,7 @@ export default function PostScreen() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const load = useCallback(async () => { try { setComments((await hub.comments(Number(id))).comments); } catch { setComments([]); } }, [id]);
+  const load = useCallback(async () => { try { setComments((await hub.comments(Number(id))).data.comments); } catch { setComments([]); } }, [id]);
   useEffect(() => { const t = setTimeout(load, 0); return () => clearTimeout(t); }, [load]);
 
   if (!hd.data) return hd.error ? <Empty icon="cloud-offline-outline" title="Couldn't load" /> : <Loading />;

@@ -113,7 +113,7 @@ export function OfflineNote({ savedAt }: { savedAt: number }) {
   return (
     <View style={s.offline}>
       <Ionicons name="cloud-offline-outline" size={16} color={C.amber} />
-      <Text style={s.offlineTxt}>No connection · showing what was saved {ago(savedAt)}</Text>
+      <Text style={s.offlineTxt}>No connection · last updated {new Date(savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} ({ago(savedAt)})</Text>
     </View>
   );
 }

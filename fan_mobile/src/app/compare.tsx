@@ -1,15 +1,15 @@
 /** Compare two crews over the whole rally: every stage time, who was faster, the running gap and positions after each stage. */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { api, keys, type OverallRow } from '../lib/api';
+import { api, hub, keys, type OverallRow, type Splits } from '../lib/api';
 import { useStore } from '../lib/store';
 import { useMember } from '../lib/member';
 import { useData } from '../lib/useData';
 import { fmtTime } from '../lib/format';
 import { C, F, shadow } from '../components/theme';
-import { Card, CarNo, Chips, Empty, Loading, Locked } from '../components/ui';
-import { Pill } from '../components/hub';
+import { Card, CarNo, Chips, Empty, Loading, Locked, OfflineNote } from '../components/ui';
+import { Pill, useHub } from '../components/hub';
 
 export default function Compare() {
   const p = useLocalSearchParams<{ a?: string; b?: string }>();
@@ -21,6 +21,19 @@ export default function Compare() {
   const rows = useMemo(() => res.data?.overall ?? [], [res.data]);
   const [a, setA] = useState(p.a ?? following[0] ?? '');
   const [b, setB] = useState(p.b ?? following[1] ?? '');
+  const hd = useHub(m.isMember ? eventId : null);
+  const splitStages = useMemo(() => hd.data?.split_stages ?? [], [hd.data]);
+  const [ss, setSs] = useState<number>(0);
+  const cur = ss || splitStages[splitStages.length - 1]?.id || 0;
+  const [sp, setSp] = useState<{ sid: number; d: Splits } | null>(null);
+  useEffect(() => {
+    if (!eventId || !cur || !m.isMember) return;
+    let alive = true;
+    const get = () => hub.splits(eventId, cur).then((r) => { if (alive) setSp({ sid: cur, d: r.data }); }).catch(() => {});
+    get();
+    const t = live ? setInterval(get, 30000) : undefined;
+    return () => { alive = false; if (t) clearInterval(t); };
+  }, [eventId, cur, live, m.isMember]);
 
   /** Position of every crew after each stage, from the running totals of crews that have a time on every stage so far. */
   const posAfter = useMemo(() => {
@@ -68,8 +81,16 @@ export default function Compare() {
     }
   }
 
+  const spd = sp && sp.sid === cur ? sp.d : null;
+  const sa = spd?.rows.find((x) => x.car === a);
+  const sb = spd?.rows.find((x) => x.car === b);
+  const splitLines = spd && sa && sb
+    ? [...spd.splits.map((x, i) => ({ name: x.name, ta: sa.splits[i] ?? null, tb: sb.splits[i] ?? null })), { name: 'Finish', ta: sa.finish, tb: sb.finish }]
+    : [];
+
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
+      {res.cached ? <OfflineNote savedAt={res.savedAt} /> : null}
       <Text style={st.lbl}>CREW A</Text>
       <Chips value={a} onChange={setA} small items={chips.filter((c) => c.key !== b)} label="Crew A" />
       <Text style={st.lbl}>CREW B</Text>
@@ -91,10 +112,10 @@ export default function Compare() {
           <View style={st.table}>
             <View style={[st.tr, { borderTopWidth: 0 }]}>
               <Text style={[st.th, { width: 46 }]}>STAGE</Text>
-              <Text style={[st.th, st.c]}>#{A.car}</Text>
-              <Text style={[st.th, st.c]}>#{B.car}</Text>
-              <Text style={[st.th, st.c]}>FASTER</Text>
-              <Text style={[st.th, st.c]}>RUNNING</Text>
+              <Text style={[st.th, st.c, st.ch]}>#{A.car}</Text>
+              <Text style={[st.th, st.c, st.ch]}>#{B.car}</Text>
+              <Text style={[st.th, st.c, st.ch]}>FASTER</Text>
+              <Text style={[st.th, st.c, st.ch]}>RUNNING</Text>
             </View>
             {lines.map((l) => (
               <View key={l.k} style={st.tr}>
@@ -113,6 +134,41 @@ export default function Compare() {
             <Pill text={`#${B.car} faster on ${winsB} stage${winsB === 1 ? '' : 's'}`} color={C.red} bg={C.redSoft} />
           </View>
           <Text style={st.small}>Times include penalties. P = overall position after that stage. Results are provisional until the event’s final classification.</Text>
+
+          {splitStages.length ? (
+            <>
+              <Text style={st.h2}>Split times</Text>
+              <Chips value={cur} onChange={setSs} small label="Stage" items={splitStages.map((x) => ({ key: x.id, label: x.code }))} />
+              {!spd ? <Loading /> : !sa || !sb ? (
+                <Text style={st.small}>No split times for both crews on this stage yet.</Text>
+              ) : (
+                <View style={st.table}>
+                  <View style={[st.tr, { borderTopWidth: 0 }]}>
+                    <Text style={[st.th, { width: 70 }]}>POINT</Text>
+                    <Text style={[st.th, st.c, st.ch]}>#{A.car}</Text>
+                    <Text style={[st.th, st.c, st.ch]}>#{B.car}</Text>
+                    <Text style={[st.th, st.c, st.ch]}>GAP</Text>
+                  </View>
+                  {splitLines.map((l) => {
+                    const d = l.ta != null && l.tb != null ? l.ta - l.tb : null;
+                    return (
+                      <View key={l.name} style={st.tr}>
+                        <Text style={[st.code, { width: 70, fontSize: 12 }]} numberOfLines={1}>{l.name}</Text>
+                        <Text style={[st.t, st.c, { textAlign: 'right' }]}>{l.ta != null ? fmtTime(l.ta, 1) : '–'}</Text>
+                        <Text style={[st.t, st.c, { textAlign: 'right' }]}>{l.tb != null ? fmtTime(l.tb, 1) : '–'}</Text>
+                        <View style={st.c}>{d === null ? <Text style={st.p}>–</Text> : d === 0 ? <Text style={st.p}>level</Text> :
+                          <Text style={[st.t, { color: d < 0 ? C.blue : C.red }]}>#{d < 0 ? A.car : B.car} {Math.abs(d).toFixed(1)}</Text>}</View>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+              <View style={{ marginTop: 6 }}>
+                <Pill text={spd?.provisional === false ? 'OFFICIAL' : 'PROVISIONAL'} color={spd?.provisional === false ? C.green : C.amber} bg={spd?.provisional === false ? C.greenSoft : C.amberSoft} />
+              </View>
+              <Text style={st.small}>Split times come from each car’s GPS tracker crossing the split line. The gap shows who was ahead at each point of the stage.</Text>
+            </>
+          ) : null}
         </View>
       )}
     </ScrollView>
@@ -136,12 +192,14 @@ const st = StyleSheet.create({
   side: { flex: 1, backgroundColor: C.card, borderRadius: 16, padding: 12, borderTopWidth: 4, gap: 4, ...shadow },
   name: { fontFamily: F.heavy, fontSize: 14, color: C.ink },
   pos: { fontFamily: F.black, fontSize: 20 },
+  h2: { fontFamily: F.black, fontSize: 17, color: C.ink, marginTop: 22, marginBottom: 4 },
   big: { fontFamily: F.black, fontSize: 17, color: C.ink },
   small: { fontFamily: F.regular, fontSize: 12, color: C.mute, marginTop: 8, textAlign: 'center' },
   table: { backgroundColor: C.card, borderRadius: 16, paddingHorizontal: 10, marginTop: 12, ...shadow },
   tr: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   th: { fontFamily: F.heavy, fontSize: 10, color: C.faint, letterSpacing: 0.8 },
   c: { flex: 1, alignItems: 'flex-end' },
+  ch: { textAlign: 'right' },
   code: { fontFamily: F.black, color: C.red },
   t: { fontFamily: F.bold, fontSize: 12.5, color: C.ink, fontVariant: ['tabular-nums'] },
   p: { fontFamily: F.semi, fontSize: 11, color: C.mute, fontVariant: ['tabular-nums'] },

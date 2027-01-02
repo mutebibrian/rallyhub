@@ -11,7 +11,7 @@ import { hub, type TimelineItem } from '../../lib/api';
 import { useStore } from '../../lib/store';
 import { useMember } from '../../lib/member';
 import { C, F, shadow } from '../../components/theme';
-import { Chips, Empty, Loading, TopBar } from '../../components/ui';
+import { Chips, Empty, Loading, OfflineNote, TopBar } from '../../components/ui';
 import { when } from '../../components/hub';
 
 type Look = { icon: keyof typeof Ionicons.glyphMap; color: string; bg: string };
@@ -29,7 +29,7 @@ type Filter = 'all' | 'mine' | 'official';
 export default function Live() {
   const { eventId, event, following } = useStore();
   const m = useMember();
-  const [held, setHeld] = useState<{ ev: number; items: TimelineItem[]; at: number } | null>(null);
+  const [held, setHeld] = useState<{ ev: number; items: TimelineItem[]; at: number; saved: number | null } | null>(null);
   const [err, setErr] = useState(false);
   const [pull, setPull] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
@@ -38,8 +38,8 @@ export default function Live() {
   const get = useCallback(async () => {
     if (!eventId) return;
     try {
-      const d = await hub.feed(eventId);
-      setHeld({ ev: eventId, items: d.items, at: Date.now() }); setErr(false);
+      const r = await hub.feed(eventId);
+      setHeld({ ev: eventId, items: r.data.items, at: Date.now(), saved: r.cached ? r.savedAt : null }); setErr(false);
     } catch { setErr(true); }
   }, [eventId]);
 
@@ -67,7 +67,7 @@ export default function Live() {
           keyExtractor={(i) => i.id}
           contentContainerStyle={{ padding: 14, paddingTop: m.isMember ? 2 : 14, paddingBottom: 40 }}
           refreshControl={<RefreshControl refreshing={pull} onRefresh={async () => { setPull(true); await get(); setPull(false); }} colors={[C.red]} />}
-          ListHeaderComponent={!m.isMember ? (
+          ListHeaderComponent={<>{held?.saved ? <OfflineNote savedAt={held.saved} /> : null}{!m.isMember ? (
             <Pressable onPress={() => router.push(m.trialUsed ? '/plans' : '/welcome')} style={st.upsell}>
               <Ionicons name="lock-closed" size={18} color={C.red} />
               <Text style={st.upsellTxt}>Fan members also see every start and finish, new leaders, stage winners, penalties and retirements as they happen.</Text>
@@ -75,7 +75,7 @@ export default function Live() {
             </Pressable>
           ) : filter === 'mine' && !following.length ? (
             <View style={st.hint}><Text style={st.hintTxt}>Follow crews with the ★ on the start list or a crew’s page to see only their updates here.</Text></View>
-          ) : undefined}
+          ) : null}</>}
           ListEmptyComponent={<Empty icon="pulse-outline" title={live ? 'Waiting for the first car' : 'Nothing here yet'}
             text={live ? 'Starts, finishes and announcements appear here the moment they happen.' : 'During the rally, every start, finish, new leader and official announcement appears here.'} />}
           renderItem={({ item, index }) => <Row item={item} last={index === shown.length - 1} following={following} />}

@@ -29,7 +29,7 @@ export default function Community() {
 
   const loadPolls = useCallback(async () => {
     if (!eventId) return;
-    try { setPolls({ ev: eventId, list: (await hub.polls(eventId, m.token)).polls }); } catch { /* keep the last list */ }
+    try { setPolls({ ev: eventId, list: (await hub.polls(eventId, m.token)).data.polls }); } catch { /* keep the last list */ }
   }, [eventId, m.token]);
   useEffect(() => { const t = setTimeout(loadPolls, 0); return () => clearTimeout(t); }, [loadPolls]);
 

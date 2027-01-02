@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useStore } from '../lib/store';
 import { useMember } from '../lib/member';
 import { C, F, shadow } from '../components/theme';
-import { Empty, Loading, Locked } from '../components/ui';
+import { Empty, Loading, Locked, OfflineNote } from '../components/ui';
 import { Pill, useHub } from '../components/hub';
 import Viewing from './viewing';
 
@@ -22,6 +22,7 @@ export default function Guide() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 40 }}
       refreshControl={<RefreshControl refreshing={d.refreshing} onRefresh={d.refresh} colors={[C.red]} />}>
+      {d.cached ? <OfflineNote savedAt={d.savedAt} /> : null}
       <Text style={st.intro}>Approved viewing points. Get there early: access roads close before the first car. Stay in the official area and follow the marshals.</Text>
       {d.data.spots.map((s, i) => (
         <Pressable key={s.id} onPress={() => router.push({ pathname: '/spot/[id]', params: { id: String(s.id) } })} style={st.card} accessibilityRole="button">
