@@ -1,0 +1,49 @@
+# Builds the Rally Hub fan app for iPhone from the same code as Android (fan_mobile/), to check that
+# it builds and to try it in the iPhone Simulator on a Mac.
+# Runs on every push that changes fan_mobile/, or by hand: Actions > "Fan app iPhone" > Run workflow.
+# The Simulator app is attached to the run ("rally-hub-fan-ios-simulator") and published on the
+# release "fan-ios-simulator-latest". It cannot go on a real iPhone: that needs an Apple Developer
+# account and the signed build from EAS (eas build --platform ios), see fan_mobile/README-ios.md.
+name: Fan app iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: [fia-compliance, main]
+    paths: ['fan_mobile/**', '.github/workflows/fan-ios.yml']
+permissions:
+  contents: write
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 90
+    defaults: { run: { working-directory: fan_mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: fan_mobile/package-lock.json }
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --clean
+      - name: Build for the iPhone Simulator (no signing)
+        run: |
+          WS=$(ls -d ios/*.xcworkspace | head -1); SCHEME=$(basename "$WS" .xcworkspace)
+          echo "Workspace $WS, scheme $SCHEME"
+          set -o pipefail
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 40
+          APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
+          echo "Built $APP"
+          (cd "$(dirname "$APP")" && zip -qry "$GITHUB_WORKSPACE/rally-hub-fan-ios-simulator.zip" "$(basename "$APP")")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rally-hub-fan-ios-simulator
+          path: rally-hub-fan-ios-simulator.zip
+          retention-days: 30
+      - name: Publish on the fan-ios-simulator-latest release
+        working-directory: .
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view fan-ios-simulator-latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create fan-ios-simulator-latest -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "Rally Hub fan app for iPhone Simulator (latest test build)" \
+              --notes "For testing on a Mac only: unzip and drag Rally Hub.app onto a running iPhone Simulator. Real iPhones need the signed build from EAS (App Store / TestFlight)."
+          gh release upload fan-ios-simulator-latest rally-hub-fan-ios-simulator.zip -R "$GITHUB_REPOSITORY" --clobber
