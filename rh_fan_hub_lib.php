@@ -342,10 +342,20 @@ function fh_feed(PDO $pdo, int $eid): array {
         $q = $pdo->prepare("SELECT id, section_code, section_name FROM rally_sections WHERE event_id = ? AND status = 'cancelled'"); $q->execute([$eid]);
         $seen = $pdo->prepare("INSERT IGNORE INTO fan_app_seen (event_id, k) VALUES (?, ?)");
         $at = $pdo->prepare("SELECT at FROM fan_app_seen WHERE event_id = ? AND k = ?");
-        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+        // A stage first seen cancelled long after the event's last timing (e.g. when this feature arrived):
+        // show it at the event's last activity, not today.
+        $last = null;
+        if ($rows) {
+            $l = $pdo->prepare("SELECT MAX(COALESCE(f.ff_time, f.created_at)) FROM rhl_ff_times f JOIN rhl_sections s ON s.id = f.section_id
+                JOIN rally_sections rs ON rs.id = s.rally_section_id WHERE rs.event_id = ?"); $l->execute([$eid]); $last = $l->fetchColumn() ?: null;
+        }
+        foreach ($rows as $r) {
             $seen->execute([$eid, 'cancel:' . $r['id']]); $at->execute([$eid, 'cancel:' . $r['id']]);
+            $when = (string)$at->fetchColumn();
+            if ($last && strtotime($when) > strtotime((string)$last) + 12 * 3600) $when = (string)$last;
             $items[] = ['id' => 'c' . $r['id'], 'kind' => 'cancelled', 'car' => '', 'driver' => '',
-                'title' => "{$r['section_code']} cancelled", 'body' => (string)$r['section_name'], 'at' => fh_iso((string)$at->fetchColumn())];
+                'title' => "{$r['section_code']} cancelled", 'body' => (string)$r['section_name'], 'at' => fh_iso($when)];
         }
     } catch (Throwable $e) { error_log('[fan_hub] feed cancelled: ' . $e->getMessage()); }
     foreach (fh_result_changes($pdo, $eid, 40) as $c) $items[] = ['id' => 'a' . $c['id'], 'kind' => 'amended', 'car' => $c['car'], 'driver' => $c['driver'],
