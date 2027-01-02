@@ -173,7 +173,7 @@
       'body.dark #bdTabs a{color:#94a3b8}body.dark #bdTabs a.on{color:#ff4d3d}' +
       '#bdTabs a:active{background:rgba(225,6,0,.08)}' +
       'body[data-bdtab=home] [data-tab]:not([data-tab=home]),body[data-bdtab=start] [data-tab]:not([data-tab=start]),' +
-      'body[data-bdtab=results] [data-tab]:not([data-tab=results]),body[data-bdtab=map] [data-tab]:not([data-tab=map]){display:none!important}' +
+      'body[data-bdtab=results] [data-tab]:not([data-tab=results]),body[data-bdtab=map] [data-tab]:not([data-tab=map]),body[data-bdtab=hub] [data-tab]:not([data-tab=hub]){display:none!important}' +
       'body[data-bdtab]:not([data-bdtab=home]) .bd-wrap>.section-header:first-of-type{margin-top:.4rem}' +
       '.bd-tiles{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin:0 0 1.2rem;order:-1}' +
       '.bd-tiles a{display:flex;flex-direction:column;gap:.2rem;padding:1rem .9rem;border-radius:18px;background:var(--bd-card);border:1px solid var(--bd-line);color:var(--bd-text);text-decoration:none;box-shadow:0 6px 18px -12px rgba(15,23,42,.35);-webkit-tap-highlight-color:transparent}' +
@@ -205,7 +205,7 @@
                    '.filter-buttons', '#viewingPointsList', '#startListContainer', '.schedule-table'];
     hideSel.forEach(function (s) { document.querySelectorAll(s).forEach(function (el) { el.style.display = 'none'; }); });
     document.querySelectorAll('.container > .section-header').forEach(function (h) {
-      if (h.id !== 'sec-fankit') h.style.display = 'none';
+      if (h.id !== 'sec-fankit' && h.id !== 'sec-fanhub') h.style.display = 'none';
     });
     document.querySelectorAll('.tip-box p').forEach(function (p) { if (/#\w+Rally|#KCB|#NRC/.test(p.textContent)) p.textContent = '#BoxingDaySprint #FMU #RallyHub'; });
 
@@ -226,6 +226,7 @@
       '<a href="#bd-startlist"><i class="fas fa-list-ol"></i> Start List</a>' +
       '<a href="#bd-directions"><i class="fas fa-diamond-turn-right"></i> Directions</a>' +
       '<a href="#bd-results"><i class="fas fa-trophy"></i> Results</a>' +
+      '<a href="#sec-fanhub"><i class="fas fa-bolt"></i> Fan Hub</a>' +
       '<a href="#sec-fankit"><i class="fas fa-backpack"></i> Fan Kit</a>';
 
     // Event selector: this event first; choosing it shows the front page
@@ -337,12 +338,14 @@
     var fk = document.getElementById('sec-fankit');                 // fan survival kit goes with the map
     for (var el = fk; el; el = el.nextElementSibling) { if (el.classList.contains('bd-past')) { tag(el, 'home'); break; } tag(el, 'map'); }
     tag(document.querySelector('footer'), 'home');
+    tag(document.getElementById('sec-fanhub'), 'hub'); tag(document.getElementById('rhHub'), 'hub');   // fan hub (fan_hub.js), if it is already on the page
 
     var tabs = document.createElement('nav'); tabs.id = 'bdTabs'; tabs.setAttribute('aria-label', 'Sections');
     tabs.innerHTML =
       '<a href="#home" data-t="home"><i class="fas fa-house"></i>Home</a>' +
       '<a href="#start" data-t="start"><i class="fas fa-list-ol"></i>' + (over ? 'Entry list' : 'Start list') + '</a>' +
       '<a href="#results" data-t="results"><i class="fas fa-trophy"></i>Results</a>' +
+      '<a href="#hub" data-t="hub"><i class="fas fa-bolt"></i>Live</a>' +
       '<a href="#map" data-t="map"><i class="fas fa-map-location-dot"></i>Map</a>' +
       '<a href="' + EV.results + '&alerts=1" data-t="alerts"><i class="fas fa-bell"></i>Alerts</a>';
     document.body.appendChild(tabs);
@@ -359,13 +362,13 @@
 
     var phone = window.matchMedia('(max-width: 820px)');
     var ALIAS = {'': 'home', home: 'home', top: 'home', 'bd-countdown': 'home', start: 'start', 'bd-startlist': 'start', 'bd-stages': 'start',
-                 results: 'results', 'bd-results': 'results', map: 'map', 'bd-directions': 'map', 'sec-fankit': 'map'};
+                 results: 'results', 'bd-results': 'results', map: 'map', 'bd-directions': 'map', 'sec-fankit': 'map', hub: 'hub', 'sec-fanhub': 'hub'};
     function showTab(fromHash) {
       var h = location.hash.replace('#', ''), t = ALIAS[h];
       if (!t) return;                                               // some other link on the page: leave it
       if (!phone.matches) {                                         // computers: one page as before, jump to the section
         document.body.removeAttribute('data-bdtab');
-        var target = document.getElementById({home: 'bdEvent', start: 'bd-startlist', results: 'bd-results', map: 'bd-directions'}[t]);
+        var target = document.getElementById({home: 'bdEvent', start: 'bd-startlist', results: 'bd-results', map: 'bd-directions', hub: 'sec-fanhub'}[t]);
         if (fromHash && target && h !== '' ) target.scrollIntoView({behavior: 'smooth', block: 'start'});
         return;
       }
