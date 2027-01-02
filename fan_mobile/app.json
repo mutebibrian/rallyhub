@@ -3,14 +3,14 @@
     "name": "Rally Hub",
     "slug": "rally-hub",
     "scheme": "rallyhub",
-    "version": "2.6.0",
+    "version": "2.6.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "backgroundColor": "#ffffff",
     "ios": {
       "bundleIdentifier": "app.rallyhub.fan",
-      "buildNumber": "13",
+      "buildNumber": "14",
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
@@ -21,7 +21,7 @@
     },
     "android": {
       "package": "app.rallyhub.fan",
-      "versionCode": 13,
+      "versionCode": 14,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",

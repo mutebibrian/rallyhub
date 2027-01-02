@@ -15,8 +15,8 @@
     var me = document.currentScript && document.currentScript.src;
     if (me) {
       var dir = me.replace(/[^\/?#]*([?#].*)?$/, '');
-      var fe = document.createElement('script'); fe.src = dir + 'fan_event.js?v=20270102a'; (document.head || document.documentElement).appendChild(fe);
-      var fw = document.createElement('script'); fw.src = dir + 'fan_welcome.js?v=20261228a'; (document.head || document.documentElement).appendChild(fw);   // welcome screen + fan packages
+      var fe = document.createElement('script'); fe.src = dir + 'fan_event.js?v=20270102c'; (document.head || document.documentElement).appendChild(fe);
+      var fw = document.createElement('script'); fw.src = dir + 'fan_welcome.js?v=20270102c'; (document.head || document.documentElement).appendChild(fw);   // welcome screen + fan packages
       var fh = document.createElement('script'); fh.src = dir + 'fan_hub.js?v=20270102b'; (document.head || document.documentElement).appendChild(fh);   // fan hub: live feed, crews, compare, guide, safety, championship, fan zone
     }
   } catch (e) {}

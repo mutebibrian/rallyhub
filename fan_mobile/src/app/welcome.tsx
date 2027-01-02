@@ -36,9 +36,9 @@ export default function Welcome() {
             <View style={{ flex: 1 }} />
             <Text onPress={later} style={st.skip} accessibilityRole="button">Skip</Text>
           </View>
-          <Text style={st.tag}>OFFICIAL LIVE TIMING & SPECTATOR GUIDE</Text>
+          <Text style={st.tag}>THE HOME OF LIVE MOTORSPORT</Text>
           <Text style={st.h1}>Welcome to{'\n'}Rally Hub</Text>
-          <Text style={st.lead}>Your live rally companion: follow every car, every stage and every result as it happens.</Text>
+          <Text style={st.lead}>From live rally timing & results</Text>
           {event && d ? (
             <View style={st.ev}>
               <View style={st.date}>

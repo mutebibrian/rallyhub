@@ -175,9 +175,9 @@
   function icon(n) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[n] + '</svg>'; }
   function welcome() {
     shell('<section class="wh">' +
-        '<span class="wh-tag">Official live timing &amp; spectator guide</span>' +
+        '<span class="wh-tag">The Home of Live Motorsport</span>' +
         '<h1>Welcome to <em>Rally Hub</em></h1>' +
-        '<p class="wh-lead">Your live rally companion: follow every car, every stage and every result as it happens.</p>' +
+        '<p class="wh-lead">From live rally timing &amp; results</p>' +
         '<div class="wh-ev"><div class="wh-date"><small>DEC</small><b>26</b></div><div class="wh-evt"><b>' + esc(EVENT_NAME) + '</b><small>Saturday 26 December &middot; Festino City, Mukono</small></div>' +
         '<div class="wh-cd" id="rhWcd" aria-label="Time to the start"></div></div>' +
       '</section>' +

@@ -198,7 +198,7 @@
     // Title and badge
     document.title = 'Rally Hub | ' + EV.name;
     document.querySelectorAll('.rally-badge').forEach(function (b) { b.textContent = EV.name; });
-    document.querySelectorAll('.hero .tagline').forEach(function (t) { t.textContent = 'Live Timing \u00b7 Results \u00b7 Spectator Guide'; });
+    document.querySelectorAll('.hero .tagline').forEach(function (t) { t.textContent = 'The Home of Live Motorsport. From live rally timing & results'; });
 
     // Hide the previous rally's own sections (its countdown, map, viewing points, start list, itinerary)
     var hideSel = ['.stats-grid', '#liveNowBanner', '#countdownContainer', '#nextStageBanner', '.map-container',
