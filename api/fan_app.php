@@ -39,7 +39,8 @@ try {
     $pdo = rh_new_pdo([PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
     $tz = new DateTimeZone('Africa/Kampala');
     $server = (new DateTime('now', $tz))->format('c');
-    $extras = fa_event_extras();
+    require_once __DIR__ . '/../rh_fan_hub_lib.php';
+    $extras = fh_event_extras($pdo);   // code + what organisers typed in fan_app_admin.php
 
     if ($a === 'events') {
         $rows = $pdo->query("SELECT e.id, e.event_name, e.event_date, e.location, e.status FROM rally_events e

@@ -50,7 +50,9 @@ function rp_schema(PDO $pdo): void {
 
 /** Topics from a subscribe request: ['cars','event'] → "cars,event" (at least one) */
 function rp_topics($in): string {
-    $t = is_array($in) ? array_values(array_intersect(['cars', 'event'], array_map('strval', $in))) : ['cars', 'event'];
+    // cars: my crews' starts and finishes · lead: my crew takes the lead · event: race updates · news: organisers' announcements, schedule and guide changes
+    $all = ['cars', 'lead', 'event', 'news'];
+    $t = is_array($in) ? array_values(array_intersect($all, array_map('strval', $in))) : $all;
     return $t ? implode(',', $t) : 'cars,event';
 }
 
@@ -291,5 +293,26 @@ function rp_after_stage(PDO $pdo, int $rhlSectionId, string $car): int {
         'url'   => "results_public.php?event_id=$eventId&view=stage&section_id=$sid",
         'tag'   => "rh-res-$eventId-$sid-$car",
     ];
-    return rp_send($pdo, $eventId, $msg, 'cars', $car, "res$eventId$sid$car");
+    $sent = rp_send($pdo, $eventId, $msg, 'cars', $car, "res$eventId$sid$car");
+    $sent += rp_lead_check($pdo, $eventId);
+    return $sent;
+}
+
+/** "#38 now leads the rally": sent to fans following that car (topic 'lead') when the overall leader changes. */
+function rp_lead_check(PDO $pdo, int $eventId): int {
+    try {
+        require_once __DIR__ . '/rh_fan_hub_lib.php';
+        $res = fh_results($pdo, $eventId); $leader = null; $after = '';
+        foreach (fh_stage_story($res['payload']) as $x) if ($x['leader']) { $leader = $x['leader']; $after = $x['code']; }
+        if (!$leader) return 0;
+        $car = (string)$leader['car'];
+        $q = $pdo->prepare("SELECT mkey FROM results_push_sent WHERE event_id = ? AND mkey LIKE 'lead:%' LIMIT 1"); $q->execute([$eventId]);
+        $prev = (string)$q->fetchColumn();
+        if ($prev === "lead:$car") return 0;
+        $pdo->prepare("DELETE FROM results_push_sent WHERE event_id = ? AND mkey LIKE 'lead:%'")->execute([$eventId]);
+        if (!rp_claim($pdo, $eventId, "lead:$car")) return 0;   // another request got there first
+        if ($prev === '') return 0;   // first leader of the rally: the stage alerts already say it
+        return rp_send($pdo, $eventId, ['title' => "👑 #$car now leads the rally", 'body' => trim($leader['driver'] . " · after $after"),
+            'url' => "results_public.php?event_id=$eventId", 'tag' => "rh-lead-$eventId-$car"], 'lead', $car);
+    } catch (Throwable $e) { error_log('[results_push] lead: ' . $e->getMessage()); return 0; }
 }

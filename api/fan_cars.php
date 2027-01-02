@@ -34,10 +34,10 @@ try {
     $cars = [];
     try { $q = $pdo->prepare("SELECT DISTINCT st.device_id FROM section_times st JOIN rally_sections s ON s.id = st.section_id WHERE s.event_id = ?");
           $q->execute([$id]); $cars = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN)); } catch (Throwable $e) {}
-    $rows = $pdo->query("SELECT g.device_id, g.latitude AS lat, g.longitude AS lng, g.speed, g.timestamp AS t, d.car_number, d.driver_name
+    $rows = $pdo->query("SELECT g.device_id, g.latitude AS lat, g.longitude AS lng, g.speed, g.created_at AS t, d.car_number, d.driver_name
         FROM gps_data g JOIN devices d ON d.id = g.device_id
         WHERE g.id IN (SELECT MAX(id) FROM gps_data GROUP BY device_id) AND d.status = 'active'
-          AND g.timestamp >= NOW() - INTERVAL 15 MINUTE")->fetchAll();
+          AND g.created_at >= NOW() - INTERVAL 15 MINUTE")->fetchAll();
     $onStage = [];
     try { $onStage = array_flip(array_map('intval', $pdo->query("SELECT DISTINCT device_id FROM active_section_runs WHERE status = 'in_progress'")->fetchAll(PDO::FETCH_COLUMN))); } catch (Throwable $e) {}
     $out = [];

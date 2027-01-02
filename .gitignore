@@ -15,3 +15,6 @@ config/secrets.php.*
 config/users.php
 config/vapid.php
 website/rallyhub-website.zip
+
+# fans' and organisers' uploaded pictures (server only)
+fan_app/uploads/
