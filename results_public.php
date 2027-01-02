@@ -59,7 +59,9 @@ $multiLeg=count($days)>1;
 $selSec=null;foreach($sections as $s){if($s['id']==$selSection){$selSec=$s;break;}}
 function fmtT($s){if(!$s)return "--:--:--";$s=round($s,2);$h=floor($s/3600);$m=floor(fmod($s,3600)/60);$sc=floor(fmod($s,60));$cs=round(fmod($s,1)*100);if($cs>=100){$cs-=100;$sc++;}if($sc>=60){$sc-=60;$m++;}if($m>=60){$m-=60;$h++;}return $h.":".str_pad($m,2,"0",STR_PAD_LEFT).":".str_pad($sc,2,"0",STR_PAD_LEFT).".".str_pad($cs,2,"0",STR_PAD_LEFT);}
 function fmtD($s){if(!$s||$s<=0)return "";return "+".number_format($s,1);}
-function srcBadge($src){ return ''; }   // time source is for officials only, not shown to fans
+function srcBadge($src){   // time source is for officials only; a notional time is marked N, as on official results
+    return $src === 'notional' ? '<span title="Notional time: the stage was stopped and the Clerk of the Course set this time" style="margin-left:5px;font-size:10px;font-weight:800;background:#DBEAFE;color:#1D4ED8;border-radius:4px;padding:1px 4px;vertical-align:middle">N</span>' : '';
+}
 /** Stage name for fans without "Lane A/B": "Lane A (Loop 1)" -> "Loop 1" */
 function pubStageName($n){$o=trim(preg_replace(['/\blane\s*[A-Z]\b/i','/[()]/','/\s+/'],['','',' '],(string)$n));return $o;}
 function carLogoHtml($model,$size=28){

@@ -25,7 +25,8 @@ function rh_results_load(PDO $pdo, int $eventId): array {
         $in=implode(',',array_fill(0,count($sids),'?'));
 
         // -- 1. AUTO times from section_times (most accurate first) --------------
-        // Priority within section_times: completed > notional
+        // Priority within section_times: notional > completed (a notional time is set on purpose by the
+        // Clerk of the Course for a stopped stage and replaces any other time of that crew, see blocked_stage.php)
         // GPS line-timing rows (timing_method set) are a backup: a marshal-app time for the same car replaces them (step 3)
         static $hasMethod=null;
         if($hasMethod===null){try{$hasMethod=(bool)$pdo->query("SHOW COLUMNS FROM section_times LIKE 'timing_method'")->fetch();}catch(Throwable $e){$hasMethod=false;}}
@@ -44,7 +45,7 @@ function rh_results_load(PDO $pdo, int $eventId): array {
               AND st.status IN ('completed','notional','dnf','dns')
               AND d.car_number NOT IN ('44', '100')   -- set on the server: tracker stage times of these cars are not used
             ORDER BY st.section_id, st.device_id,
-                     FIELD(st.status,'completed','notional','dnf','dns'),
+                     FIELD(st.status,'notional','completed','dnf','dns'),
                      st.total_seconds ASC
         ");
         $autoRes->execute(array_merge([$eventId],$sids));

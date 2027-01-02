@@ -1,623 +1,324 @@
 <?php
 session_start();
-if(empty($_SESSION['logged_in'])||!in_array($_SESSION['role']??'',['admin','organiser','coc'])){header('Location: login.php');exit;}
+if (empty($_SESSION['logged_in']) || !in_array($_SESSION['role'] ?? '', ['admin', 'organiser', 'coc'])) { header('Location: login.php'); exit; }
 /**
- * blocked_stage.php — Rally Hub
+ * blocked_stage.php — notional times for a stopped or blocked stage.
  *
- * FIA-standard notional time tool.
+ * When a stage is stopped (a car blocking the road, an accident, a red flag), the Clerk of the
+ * Course gives each affected crew a notional time for the WHOLE stage.
  *
- * When a car stops mid-stage and blocks the road, the marshal records
- * the exact km point of the blockage. Every driver who was stopped
- * receives a "notional time" = (blockage_km / stage_km) × best_ref_time,
- * where best_ref_time is their fastest completed time on any other stage
- * in the same event (pro-rated to the blocked stage's distance).
+ *   1. Pick the event and the stage.
+ *   2. Tick the affected crews (every crew on the entry list, whatever timed them).
+ *   3. Pick the method. The page suggests each crew's time:
+ *        - Fastest time: the fastest stage time of the crews who finished (not ticked), or
+ *        - Fastest in class: the same, within the crew's class (falls back to overall).
+ *      The Clerk of the Course can type a different time for any crew before saving.
+ *   4. Optionally mark where the road was blocked on the map, as a record.
+ *   5. Save: each time goes to section_times with status 'notional', the method and the reason.
+ *      In the results a notional time replaces any other time of that crew on that stage.
  *
- * This page:
- *   1. Admin picks the affected stage
- *   2. Clicks on the map to place the blockage marker
- *      → system calculates km from stage start automatically
- *   3. Ticks which drivers were blocked
- *   4. Preview shows calculated notional time for each
- *   5. Save writes them to section_times with status='notional'
+ * Nothing here changes a finisher's time. Times that were already shown to fans show up in the
+ * results change history when they change.
  */
-require_once 'config/database.php';
+require_once __DIR__ . '/rh_db.php';
+require_once __DIR__ . '/results_lib.php';
+$pdo = rh_new_pdo([PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 
-error_reporting(E_ALL);
-ini_set('display_errors', 1);
-
-$message = '';
-$error   = '';
-
-// ── Load events & sections ─────────────────────────────────────────────────
-$events = $pdo->query("SELECT id, event_name FROM rally_events ORDER BY event_date DESC")->fetchAll();
-$eventId = intval($_GET['event_id'] ?? ($events[0]['id'] ?? 0));
-
-$sections = [];
-if ($eventId) {
-    $sections = $pdo->prepare("
-        SELECT id, section_name, section_code, start_lat, start_lng,
-               end_lat, end_lng, distance_km
-        FROM rally_sections
-        WHERE event_id = ? AND status = 'active'
-        ORDER BY section_name
-    ");
-    $sections->execute([$eventId]);
-    $sections = $sections->fetchAll();
+function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
+function fmt_t($s): string {
+    if ($s === null || $s === '' || (float)$s <= 0) return '—';
+    $s = round((float)$s, 1); $m = (int)floor($s / 60); $r = $s - $m * 60;
+    return sprintf('%d:%04.1f', $m, $r);
+}
+/** "3:05.4", "185.4", "1:02:03" → seconds, or null */
+function parse_t(string $v): ?float {
+    $v = trim(str_replace(',', '.', $v)); if ($v === '') return null;
+    $p = explode(':', $v); $s = 0.0;
+    foreach ($p as $x) { if (!is_numeric($x)) return null; $s = $s * 60 + (float)$x; }
+    return $s > 0 ? round($s, 1) : null;
 }
 
-$sectionId = intval($_GET['section_id'] ?? ($sections[0]['id'] ?? 0));
-$section   = null;
-foreach ($sections as $s) {
-    if ($s['id'] == $sectionId) { $section = $s; break; }
-}
+if (empty($_SESSION['bs_token'])) $_SESSION['bs_token'] = bin2hex(random_bytes(16));
+$token = $_SESSION['bs_token'];
 
-// ── Devices for this event (have any section_times or active) ──────────────
-$devices = $pdo->query("SELECT id, driver_name, vehicle_name, car_number FROM devices WHERE status='active' ORDER BY driver_name")->fetchAll();
+// Columns this page writes (older databases may not have them)
+try {
+    $colTypes = array_column($pdo->query("SHOW COLUMNS FROM section_times")->fetchAll(PDO::FETCH_ASSOC), 'Type', 'Field');
+    foreach (['avg_speed' => 'DECIMAL(6,1) NULL', 'penalty_reason' => 'VARCHAR(255) NULL', 'blockage_km' => 'DECIMAL(8,3) NULL',
+              'blockage_lat' => 'DECIMAL(10,7) NULL', 'blockage_lng' => 'DECIMAL(10,7) NULL', 'notional_reason' => 'TEXT NULL',
+              'best_ref_seconds' => 'DECIMAL(10,3) NULL', 'created_at' => 'DATETIME NULL'] as $c => $def)
+        if (!isset($colTypes[$c])) $pdo->exec("ALTER TABLE section_times ADD COLUMN $c $def");
+    // The reason holds the method and the reference crew: a short VARCHAR would cut it
+    if (isset($colTypes['notional_reason']) && preg_match('/char\((\d+)\)/i', $colTypes['notional_reason'], $m) && (int)$m[1] < 500)
+        $pdo->exec("ALTER TABLE section_times MODIFY COLUMN notional_reason TEXT NULL");
+} catch (Throwable $e) { error_log('[blocked_stage] schema: ' . $e->getMessage()); }
 
-// ── SAVE ACTION ────────────────────────────────────────────────────────────
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_notional'])) {
-    try {
-        $blockageKm  = floatval($_POST['blockage_km']);
-        $blockageLat = floatval($_POST['blockage_lat']) ?: null;
-        $blockageLng = floatval($_POST['blockage_lng']) ?: null;
-        $blockedDevices = $_POST['blocked_devices'] ?? [];
-        $reason      = trim($_POST['reason'] ?? 'Road blocked — notional time awarded (FIA standard)');
-        $stageDist   = floatval($section['distance_km']);
-        $ratio       = $stageDist > 0 ? $blockageKm / $stageDist : 0;
-        $saved       = 0;
+$events  = $pdo->query("SELECT id, event_name, event_date FROM rally_events ORDER BY event_date DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC);
+$eventId = (int)($_GET['event_id'] ?? ($events[0]['id'] ?? 0));
+[$sections, $devices, $results] = $eventId ? rh_results_load($pdo, $eventId) : [[], [], []];
+$sectionId = (int)($_GET['section_id'] ?? ($sections[0]['id'] ?? 0));
+$section = null; foreach ($sections as $s) if ((int)$s['id'] === $sectionId) $section = $s;
+$stageRows = $section ? ($results[$sectionId] ?? []) : [];
 
-        foreach ($blockedDevices as $devId) {
-            $devId = intval($devId);
-
-            // Best previous completed time on any OTHER stage in this event
-            $best = $pdo->prepare("
-                SELECT MIN(st.total_seconds) as best_secs
-                FROM section_times st
-                JOIN rally_sections s ON st.section_id = s.id
-                WHERE st.device_id = ?
-                  AND s.event_id   = ?
-                  AND st.section_id != ?
-                  AND st.status    = 'completed'
-            ");
-            $best->execute([$devId, $eventId, $sectionId]);
-            $bestRow = $best->fetch();
-
-            if (!$bestRow['best_secs']) {
-                // No previous time — use average of ALL drivers on that stage
-                $avg = $pdo->prepare("
-                    SELECT AVG(total_seconds) as avg_secs
-                    FROM section_times
-                    WHERE section_id = ? AND status = 'completed'
-                ");
-                $avg->execute([$sectionId]);
-                $avgRow = $avg->fetch();
-                $refSecs = $avgRow['avg_secs'] ?: null;
-                $reasonSuffix = ' (avg reference — no personal best available)';
-            } else {
-                // Pro-rate the best time to the full stage distance first,
-                // then multiply by the blockage ratio.
-                // best_secs is for whatever distance that stage was — we
-                // normalise to per-km then scale to blockage distance.
-                $refSecs      = $bestRow['best_secs'];
-                $reasonSuffix = '';
+$message = ''; $error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $section) {
+    if (!hash_equals($token, (string)($_POST['token'] ?? ''))) {
+        $error = 'The page was open too long. Reload it and try again.';
+    } elseif (isset($_POST['remove_id'])) {
+        $q = $pdo->prepare("DELETE FROM section_times WHERE id = ? AND section_id = ? AND status = 'notional'");
+        $q->execute([(int)$_POST['remove_id'], $sectionId]);
+        $message = $q->rowCount() ? 'Notional time removed. The crew\'s own time (if any) counts again.' : 'Nothing was removed.';
+    } elseif (isset($_POST['save_notional'])) {
+        $times  = $_POST['time'] ?? [];
+        $picked = array_map('intval', $_POST['crew'] ?? []);
+        $method = ($_POST['method'] ?? 'fastest') === 'class' ? 'class' : 'fastest';
+        $reason = trim((string)($_POST['reason'] ?? '')) ?: 'Stage stopped';
+        $bKm  = is_numeric($_POST['blockage_km'] ?? '') ? (float)$_POST['blockage_km'] : null;
+        $bLat = is_numeric($_POST['blockage_lat'] ?? '') ? (float)$_POST['blockage_lat'] : null;
+        $bLng = is_numeric($_POST['blockage_lng'] ?? '') ? (float)$_POST['blockage_lng'] : null;
+        $devById = []; foreach ($devices as $d) $devById[(int)$d['id']] = $d;
+        // Finishers: crews with their own time on this stage that are not being given a notional time
+        $fin = [];
+        foreach ($stageRows as $did => $r)
+            if (($r['status'] ?? '') === 'classified' && ($r['time_source'] ?? '') !== 'notional' && (float)$r['time_seconds'] > 0 && !in_array((int)$did, $picked, true))
+                $fin[] = ['car' => $r['car_number'], 'cls' => (string)($r['class'] ?? ''), 't' => (float)$r['time_seconds']];
+        usort($fin, fn($a, $b) => $a['t'] <=> $b['t']);
+        $saved = 0; $skipped = [];
+        $pdo->beginTransaction();
+        try {
+            foreach ($picked as $did) {
+                if (!isset($devById[$did])) continue;
+                $d = $devById[$did];
+                $ref = null;
+                if ($method === 'class') foreach ($fin as $f) if ($f['cls'] !== '' && $f['cls'] === (string)$d['class']) { $ref = $f; break; }
+                $refNote = $ref ? "fastest time in class {$ref['cls']}" : 'fastest time';
+                if (!$ref) $ref = $fin[0] ?? null;
+                $typed = parse_t((string)($times[$did] ?? ''));
+                $sugg  = $ref ? round($ref['t'], 1) : null;
+                $t = $typed ?? $sugg;
+                if (!$t) { $skipped[] = '#' . $d['car_number']; continue; }
+                $how = ($typed !== null && $typed != $sugg)
+                    ? 'time set by the Clerk of the Course' . ($sugg ? ' (suggested ' . fmt_t($sugg) . ')' : '')
+                    : "$refNote on the stage (car #{$ref['car']}, " . fmt_t($ref['t']) . ')';
+                $pdo->prepare("DELETE FROM section_times WHERE device_id = ? AND section_id = ? AND status = 'notional'")->execute([$did, $sectionId]);
+                $pdo->prepare("INSERT INTO section_times (device_id, section_id, event_id, start_time, end_time, total_seconds, avg_speed,
+                        penalty_seconds, penalty_reason, blockage_km, blockage_lat, blockage_lng, notional_reason, best_ref_seconds, status, created_at)
+                        VALUES (?, ?, ?, NOW(), NOW(), ?, ?, 0, NULL, ?, ?, ?, ?, ?, 'notional', NOW())")
+                    ->execute([$did, $sectionId, $eventId, $t,
+                        (float)($section['distance_km'] ?? 0) > 0 ? round((float)$section['distance_km'] / ($t / 3600), 1) : 0,
+                        $bKm, $bLat, $bLng, "$reason. Notional time: $how.", $sugg]);
+                $saved++;
             }
-
-            if (!$refSecs) continue;
-
-            // Notional = ref_time × ratio (distance covered / total distance)
-            $notionalSecs = round($refSecs * $ratio);
-
-            // Calculate avg speed for the notional run
-            $avgSpeed = $blockageKm > 0 && $notionalSecs > 0
-                ? round(($blockageKm / ($notionalSecs / 3600)), 1)
-                : 0;
-
-            // Remove any existing notional entry for this driver+section
-            $pdo->prepare("DELETE FROM section_times WHERE device_id=? AND section_id=? AND status='notional'")
-                ->execute([$devId, $sectionId]);
-
-            // Insert notional time
-            $pdo->prepare("
-                INSERT INTO section_times
-                    (device_id, section_id, event_id, start_time, end_time,
-                     total_seconds, avg_speed, penalty_seconds, penalty_reason,
-                     blockage_km, blockage_lat, blockage_lng,
-                     notional_reason, best_ref_seconds, status, created_at)
-                VALUES
-                    (?, ?, ?, NOW(), NOW(),
-                     ?, ?, 0, NULL,
-                     ?, ?, ?,
-                     ?, ?, 'notional', NOW())
-            ")->execute([
-                $devId, $sectionId, $eventId,
-                $notionalSecs, $avgSpeed,
-                $blockageKm, $blockageLat, $blockageLng,
-                $reason . $reasonSuffix, $refSecs,
-            ]);
-            $saved++;
-        }
-        $message = "$saved notional time(s) saved successfully.";
-    } catch (PDOException $e) {
-        $error = $e->getMessage();
+            $pdo->commit();
+            $message = "$saved notional time(s) saved." . ($skipped ? ' No time for ' . implode(', ', $skipped) . ': no crew has finished this stage yet, so type a time for them.' : '');
+        } catch (Throwable $e) { $pdo->rollBack(); $error = 'Not saved: ' . $e->getMessage(); }
+        [$sections, $devices, $results] = rh_results_load($pdo, $eventId);
+        foreach ($sections as $s) if ((int)$s['id'] === $sectionId) $section = $s;
+        $stageRows = $results[$sectionId] ?? [];
     }
 }
 
-// ── Existing notional times for this section ───────────────────────────────
-$existingNotional = [];
-if ($sectionId) {
-    $stmt = $pdo->prepare("
-        SELECT st.*, d.driver_name, d.car_number, d.vehicle_name
-        FROM section_times st
-        JOIN devices d ON d.id = st.device_id
-        WHERE st.section_id = ? AND st.status = 'notional'
-        ORDER BY st.total_seconds
-    ");
-    $stmt->execute([$sectionId]);
-    $existingNotional = $stmt->fetchAll();
+// Notional times already saved on this stage
+$existing = [];
+if ($section) {
+    $q = $pdo->prepare("SELECT st.*, d.driver_name, d.car_number, d.class FROM section_times st JOIN devices d ON d.id = st.device_id
+        WHERE st.section_id = ? AND st.status = 'notional' ORDER BY CAST(d.car_number AS UNSIGNED)");
+    $q->execute([$sectionId]); $existing = $q->fetchAll(PDO::FETCH_ASSOC);
 }
 
-function fmtTime($s) {
-    if (!$s) return '—';
-    return sprintf('%d:%02d', floor($s/60), intval($s) % 60);
-}
+// The reason last used on this stage, without the method part, so saving again keeps it
+$lastReason = 'Stage stopped';
+foreach ($existing as $n) { $r = preg_replace('/\. Notional time: .*$/s', '', (string)$n['notional_reason']); if ($r !== '') { $lastReason = $r; break; } }
 
-// Google Maps API key
-$googleKey = 'AIzaSyDM4WIGpXLJc-hCul4tXMkn1-ZhX5bIcVA';
+// Crew list: every crew on the entry list, with what they have on this stage now
+$crews = [];
+foreach ($devices as $d) {
+    $r = $stageRows[$d['id']] ?? null;
+    $state = !$r ? 'none' : (($r['time_source'] ?? '') === 'notional' ? 'notional' : ($r['status'] === 'classified' ? 'time' : $r['status']));
+    $crews[] = ['id' => (int)$d['id'], 'car' => $d['car_number'], 'name' => $d['driver_name'], 'co' => $d['co_driver'] ?? '', 'cls' => (string)($d['class'] ?? ''),
+        'state' => $state, 't' => $r ? (float)$r['time_seconds'] : 0, 'src' => $r['time_source'] ?? ''];
+}
+// Cars timed by the marshal app that are not on the entry list cannot get a notional time
+$unlisted = [];
+foreach ($stageRows as $did => $r) if (!is_numeric($did)) $unlisted[] = $r['car_number'];
+$srcName = ['completed' => 'tracker', 'rhl' => 'marshal app', 'manual' => 'manual', 'restart' => 'restart', 'notional' => 'notional'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Blocked Stage — Rally Hub</title><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=2"><link rel="manifest" href="/site.webmanifest?v=2">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg:#F0EDE6; --surface:#FFF; --surface2:#F7F4EF;
-            --border:rgba(0,0,0,0.08); --amber:#D9831E; --amber-lt:#FEF3E2;
-            --green:#1E9E5A; --green-lt:#E8F5EE;
-            --red:#D7263D; --red-lt:#FDECEA;
-            --blue:#1565C0; --blue-lt:#E3F0FF;
-            --mist:#6B7280; --text:#1A1D23;
-        }
-        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
-        body{background:var(--bg);color:var(--text);font-family:'Barlow',sans-serif;font-size:14px;min-height:100vh;}
-        .topbar{background:var(--surface);border-bottom:1px solid var(--border);box-shadow:0 1px 8px rgba(0,0,0,0.05);display:flex;align-items:center;padding:0 24px;height:56px;gap:32px;position:sticky;top:0;z-index:100;}
-        .topbar-brand{font-family:'Barlow Condensed',sans-serif;font-size:1.2rem;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--text);display:flex;align-items:center;gap:8px;text-decoration:none;}
-        .topbar-brand i{color:var(--amber);}
-        .topbar-nav{display:flex;align-items:center;gap:2px;overflow-x:auto;}
-        .topbar-nav a{color:var(--mist);text-decoration:none;padding:0 14px;height:56px;display:flex;align-items:center;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.06em;border-bottom:3px solid transparent;transition:all 0.18s;white-space:nowrap;}
-        .topbar-nav a:hover{color:var(--amber);background:var(--amber-lt);}
-        .topbar-nav a.active{color:var(--amber);border-bottom-color:var(--amber);}
-        .page-wrap{padding:20px;max-width:1400px;margin:0 auto;}
-        .page-title{font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:1.8rem;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px;}
-        .page-title i{color:var(--amber);}
-        .page-sub{color:var(--mist);font-size:0.85rem;margin-bottom:20px;}
-        .panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:18px;}
-        .panel-head{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--border);background:var(--surface2);}
-        .panel-title{font-family:'Barlow Condensed',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;font-size:0.85rem;color:var(--text);display:flex;align-items:center;gap:8px;}
-        .panel-title i{color:var(--amber);}
-        .panel-body{padding:18px;}
-        .form-label{font-family:'Barlow Condensed',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;font-size:0.75rem;color:var(--mist);margin-bottom:4px;display:block;}
-        .form-control,.form-select{border:1px solid var(--border);border-radius:6px;padding:9px 12px;background:var(--surface2);color:var(--text);font-family:'Barlow',sans-serif;width:100%;}
-        .form-control:focus,.form-select:focus{border-color:var(--amber);box-shadow:0 0 0 3px rgba(217,131,30,0.12);outline:none;background:#fff;}
-        #map{height:420px;border-radius:8px;background:var(--bg);}
-        .info-bar{background:var(--amber-lt);border:1px solid rgba(217,131,30,0.3);border-radius:8px;padding:12px 16px;display:flex;align-items:center;gap:10px;margin-bottom:14px;font-size:0.85rem;}
-        .info-bar i{color:var(--amber);flex-shrink:0;}
-        .blockage-readout{background:var(--surface2);border:2px solid var(--amber);border-radius:10px;padding:14px 18px;text-align:center;margin-bottom:14px;}
-        .blockage-readout .big{font-family:'JetBrains Mono',monospace;font-size:2.2rem;font-weight:700;color:var(--amber);}
-        .blockage-readout .lbl{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:0.07em;font-size:0.72rem;color:var(--mist);margin-top:2px;}
-        .driver-check-row{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border);gap:12px;}
-        .driver-check-row:last-child{border-bottom:none;}
-        .driver-check-row:hover{background:var(--amber-lt);}
-        .driver-name-cell{display:flex;align-items:center;gap:10px;flex:1;}
-        .d-avatar{width:32px;height:32px;border-radius:50%;background:var(--amber);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:0.9rem;flex-shrink:0;}
-        .notional-preview{font-family:'JetBrains Mono',monospace;font-size:0.85rem;color:var(--blue);font-weight:600;white-space:nowrap;}
-        .ref-time{font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--mist);}
-        .check-input{width:20px;height:20px;cursor:pointer;accent-color:var(--amber);}
-        .btn-save{background:var(--amber);color:#fff;border:none;padding:12px 28px;border-radius:8px;font-family:'Barlow Condensed',sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;cursor:pointer;font-size:1rem;transition:all 0.2s;}
-        .btn-save:hover{background:#b8691a;}
-        .btn-save:disabled{background:#ccc;cursor:not-allowed;}
-        .alert-success{background:var(--green-lt);color:var(--green);border-radius:8px;padding:12px 16px;margin-bottom:16px;border:1px solid rgba(30,158,90,0.2);}
-        .alert-danger{background:var(--red-lt);color:var(--red);border-radius:8px;padding:12px 16px;margin-bottom:16px;}
-        .notional-table{width:100%;border-collapse:collapse;}
-        .notional-table thead th{background:var(--surface2);padding:9px 14px;font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:0.05em;font-size:0.72rem;color:var(--mist);border-bottom:2px solid var(--amber);text-align:left;}
-        .notional-table tbody td{padding:10px 14px;border-bottom:1px solid var(--border);}
-        .badge-notional{background:#E3F0FF;color:var(--blue);padding:2px 10px;border-radius:10px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.05em;}
-        .ratio-bar{background:#E5E7EB;border-radius:4px;height:6px;overflow:hidden;margin-top:4px;}
-        .ratio-fill{background:var(--amber);height:100%;border-radius:4px;transition:width 0.3s;}
-    </style>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blocked Stage — Rally Hub</title>
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=2">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--red:#E10600;--navy:#0B1530;--ink:#0F172A;--mute:#64748B;--line:#E2E8F0;--bg:#F3F5F9;--ok:#16A34A;--amber:#D97706;--blue:#1D4ED8}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:10px 22px;display:flex;align-items:center;gap:14px;box-shadow:0 2px 0 var(--red)}
+header img{height:34px;background:#fff;border-radius:6px;padding:2px 6px}header h1{font-size:17px;margin:0}header .sp{flex:1}header a{color:#CBD5E1;text-decoration:none;font-weight:600}
+main{max-width:1180px;margin:0 auto;padding:20px 22px 60px}
+.card{background:#fff;border-radius:14px;padding:18px 20px;margin-bottom:16px;box-shadow:0 1px 2px rgba(15,23,42,.05),0 4px 14px rgba(15,23,42,.06)}
+.card h2{font-size:16px;margin:0 0 6px;display:flex;align-items:center;gap:8px}.card h2:before{content:"";width:4px;height:16px;border-radius:2px;background:var(--red)}
+.hint{color:var(--mute);font-size:12.5px;margin:0 0 10px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.row>div{flex:1;min-width:200px}
+label{display:block;font-weight:600;font-size:12.5px;color:#334155}
+select,input[type=text],input[type=number],textarea{width:100%;padding:9px 11px;border:1px solid #CBD5E1;border-radius:10px;font:inherit;margin-top:4px;background:#fff}
+textarea{min-height:60px}
+button{background:var(--red);color:#fff;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.45;cursor:default}
+button.sec{background:#fff;color:var(--ink);border:1px solid #CBD5E1}button.sm{padding:5px 10px;font-size:12.5px}
+.msg{background:#DCFCE7;color:#14532D;padding:11px 15px;border-radius:12px;margin-bottom:14px;font-weight:600}.err{background:#FEE2E2;color:#7F1D1D;padding:11px 15px;border-radius:12px;margin-bottom:14px}
+.warn{background:#FEF3C7;color:#78350F;padding:10px 14px;border-radius:10px;margin:8px 0;font-size:13px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.5px;background:#F8FAFC}
+td.mono,.mono{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+tr.on td{background:#FFF7ED}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:#E2E8F0;color:#334155}
+.tag.green{background:#DCFCE7;color:#166534}.tag.red{background:#FEE2E2;color:#991B1B}.tag.blue{background:#DBEAFE;color:var(--blue)}
+.methods{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 4px}.methods label{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;flex:1;min-width:240px;cursor:pointer;font-weight:500}
+.methods input{margin-top:3px;accent-color:var(--red)}.methods b{display:block}
+.t-in{width:110px;padding:6px 8px;margin:0}.sugg{color:var(--mute);font-size:12px}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--red)}
+@media (max-width:640px){.hm{display:none}main{padding:14px 10px 50px}.card{padding:14px}th,td{padding:7px 6px}.t-in{width:88px}header h1{font-size:15px}}
+#map{height:340px;border-radius:12px;margin:8px 0}
+.savebar{border-top:1px solid var(--line);padding:14px 0 0;margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+</style>
 </head>
 <body>
-<nav class="topbar">
-    <a class="topbar-brand" href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub" class="rh-logo" style="height:32px;width:auto;vertical-align:middle;background:#fff;border-radius:6px;padding:2px 6px;"></a>
-    <div class="topbar-nav">
-        <a href="index.php">Dashboard</a>
-        <a href="cars.php">Cars/Crews</a>
-        <a href="sections.php">Sections</a>
-        <a href="events.php">Events</a>
-        <a href="roadbook.php">Roadbook</a>
-        <a href="results.php">Results</a>
-        <a href="blocked_stage.php" class="active">Blocked Stage</a>
-        <a href="add_section.php" style="background:var(--amber);color:#fff;border-radius:6px;margin-left:6px;height:34px;border-bottom:none;padding:0 16px;">+ Add Stage</a>
-    </div>
-</nav>
+<header><a href="index.php"><img src="uploads/rallyhublogo.png" alt="Rally Hub"></a><h1>Blocked stage · notional times</h1><div class="sp"></div><a href="control_centre.php">&larr; Control Centre</a></header>
+<main>
+<?php if ($message): ?><div class="msg"><?= h($message) ?></div><?php endif; ?>
+<?php if ($error): ?><div class="err"><?= h($error) ?></div><?php endif; ?>
 
-<div class="page-wrap">
-    <div class="page-title"><i class="fas fa-road-barrier"></i> Blocked Stage</div>
-    <div class="page-sub">FIA-standard notional time tool — mark the blockage point on map, select affected drivers, system calculates pro-rated times automatically.</div>
-
-    <?php if ($message): ?><div class="alert-success"><i class="fas fa-check-circle me-2"></i><?= htmlspecialchars($message) ?></div><?php endif; ?>
-    <?php if ($error): ?><div class="alert-danger"><i class="fas fa-triangle-exclamation me-2"></i><?= htmlspecialchars($error) ?></div><?php endif; ?>
-
-    <!-- Event / Section selector -->
-    <div class="panel">
-        <div class="panel-head"><div class="panel-title"><i class="fas fa-filter"></i> Select Event & Stage</div></div>
-        <div class="panel-body">
-            <div class="row g-3">
-                <div class="col-md-5">
-                    <label class="form-label">Rally Event</label>
-                    <select class="form-select" onchange="location='blocked_stage.php?event_id='+this.value">
-                        <?php foreach ($events as $e): ?>
-                        <option value="<?= $e['id'] ?>" <?= $e['id']==$eventId?'selected':'' ?>><?= htmlspecialchars($e['event_name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="col-md-5">
-                    <label class="form-label">Affected Stage</label>
-                    <select class="form-select" onchange="location='blocked_stage.php?event_id=<?= $eventId ?>&section_id='+this.value">
-                        <option value="">— Select Stage —</option>
-                        <?php foreach ($sections as $s): ?>
-                        <option value="<?= $s['id'] ?>" <?= $s['id']==$sectionId?'selected':'' ?>>
-                            <?= htmlspecialchars(($s['section_code']?$s['section_code'].' — ':'').$s['section_name']) ?>
-                            (<?= $s['distance_km'] ?> km)
-                        </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <?php if ($section): ?>
-                <div class="col-md-2 d-flex align-items-end">
-                    <div style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;width:100%;text-align:center;">
-                        <div style="font-family:'JetBrains Mono',monospace;font-weight:700;font-size:1.1rem;color:var(--amber);"><?= $section['distance_km'] ?> km</div>
-                        <div style="font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-size:0.68rem;color:var(--mist);">Stage Length</div>
-                    </div>
-                </div>
-                <?php endif; ?>
-            </div>
-        </div>
-    </div>
-
-    <?php if ($section): ?>
-    <form method="POST">
-        <input type="hidden" name="blockage_km"  id="fBlockageKm"  value="">
-        <input type="hidden" name="blockage_lat" id="fBlockageLat" value="">
-        <input type="hidden" name="blockage_lng" id="fBlockageLng" value="">
-
-        <div class="row g-3">
-            <!-- Map column -->
-            <div class="col-lg-7">
-                <div class="panel">
-                    <div class="panel-head">
-                        <div class="panel-title"><i class="fas fa-map-marked-alt"></i> Mark Blockage Point</div>
-                        <span style="font-size:0.75rem;color:var(--mist);">Click anywhere on the stage to place marker</span>
-                    </div>
-                    <div class="panel-body">
-                        <div class="info-bar">
-                            <i class="fas fa-hand-pointer"></i>
-                            <span>Click on the map at the point where the car stopped and blocked the road. The system will calculate the exact distance from the stage start automatically.</span>
-                        </div>
-
-                        <div id="map"></div>
-
-                        <div class="blockage-readout mt-3" id="blockageReadout" style="display:none;">
-                            <div class="big"><span id="blockageKmDisplay">0.00</span> km</div>
-                            <div class="lbl">from stage start · <span id="blockagePctDisplay">0</span>% of stage completed</div>
-                            <div class="ratio-bar mt-2"><div class="ratio-fill" id="ratioFill" style="width:0%"></div></div>
-                        </div>
-                        <div id="noMarkerMsg" style="text-align:center;color:var(--mist);padding:14px 0;font-size:0.85rem;">
-                            <i class="fas fa-mouse-pointer me-1"></i> No blockage point set yet — click on the map
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Drivers column -->
-            <div class="col-lg-5">
-                <div class="panel">
-                    <div class="panel-head">
-                        <div class="panel-title"><i class="fas fa-users"></i> Blocked Drivers</div>
-                        <label style="font-size:0.75rem;color:var(--mist);cursor:pointer;">
-                            <input type="checkbox" id="checkAll" style="margin-right:4px;" onchange="toggleAll(this)"> Select all
-                        </label>
-                    </div>
-                    <div id="driverList">
-                        <?php foreach ($devices as $dev):
-                            // Get their best time on another stage in this event
-                            $bestStmt = $pdo->prepare("
-                                SELECT MIN(st.total_seconds) as best_secs
-                                FROM section_times st
-                                JOIN rally_sections s ON st.section_id = s.id
-                                WHERE st.device_id = ? AND s.event_id = ?
-                                  AND st.section_id != ? AND st.status = 'completed'
-                            ");
-                            $bestStmt->execute([$dev['id'], $eventId, $sectionId]);
-                            $bestTime = $bestStmt->fetchColumn();
-
-                            // Check if already has a notional time
-                            $hasNotional = false;
-                            foreach ($existingNotional as $en) {
-                                if ($en['device_id'] == $dev['id']) { $hasNotional = true; break; }
-                            }
-                        ?>
-                        <div class="driver-check-row" data-best="<?= $bestTime ?: 0 ?>">
-                            <div class="driver-name-cell">
-                                <input type="checkbox" name="blocked_devices[]" value="<?= $dev['id'] ?>"
-                                    class="check-input driver-cb"
-                                    <?= $hasNotional ? 'checked' : '' ?>
-                                    onchange="recalcAll()">
-                                <div class="d-avatar"><?= strtoupper(substr($dev['driver_name'],0,1)) ?></div>
-                                <div>
-                                    <div style="font-weight:600;font-size:0.88rem;"><?= htmlspecialchars($dev['driver_name']) ?></div>
-                                    <div style="font-size:0.7rem;color:var(--mist);">
-                                        <?= $dev['car_number']?'#'.$dev['car_number'].' · ':'' ?>
-                                        <?php if ($bestTime): ?>
-                                            Best ref: <span class="ref-time"><?= fmtTime($bestTime) ?></span>
-                                        <?php else: ?>
-                                            <span style="color:var(--amber);">No ref time — will use stage average</span>
-                                        <?php endif; ?>
-                                        <?= $hasNotional ? ' <span style="color:var(--blue);">· already has notional</span>' : '' ?>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="notional-preview" id="notional_<?= $dev['id'] ?>">—</div>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-
-                <!-- Reason field -->
-                <div class="panel">
-                    <div class="panel-head"><div class="panel-title"><i class="fas fa-edit"></i> Incident Note</div></div>
-                    <div class="panel-body">
-                        <label class="form-label">Reason / Notes</label>
-                        <textarea name="reason" class="form-control" rows="2"
-                            placeholder="e.g. Car #44 mechanical failure at km 12, blocked road for approx 8 minutes"
-                            ><?= htmlspecialchars("Road blocked — notional time awarded (FIA standard)") ?></textarea>
-                        <div style="font-size:0.72rem;color:var(--mist);margin-top:6px;">This note is stored with each notional time entry.</div>
-                    </div>
-                </div>
-
-                <button type="submit" name="save_notional" class="btn-save w-100" id="saveBtn" disabled>
-                    <i class="fas fa-calculator me-2"></i> Save Notional Times
-                </button>
-            </div>
-        </div>
-    </form>
-
-    <?php if (!empty($existingNotional)): ?>
-    <!-- Existing notional times for this section -->
-    <div class="panel mt-3">
-        <div class="panel-head">
-            <div class="panel-title"><i class="fas fa-list-check"></i> Saved Notional Times — <?= htmlspecialchars($section['section_name']) ?></div>
-            <span style="font-size:0.75rem;color:var(--mist);"><?= count($existingNotional) ?> entries</span>
-        </div>
-        <div style="overflow-x:auto;">
-            <table class="notional-table">
-                <thead>
-                    <tr>
-                        <th>Driver</th>
-                        <th>Car</th>
-                        <th>Blockage at</th>
-                        <th>% Covered</th>
-                        <th>Ref Time</th>
-                        <th>Notional Time</th>
-                        <th>Type</th>
-                    </tr>
-                </thead>
-                <tbody>
-                <?php foreach ($existingNotional as $n):
-                    $pct = $section['distance_km'] > 0 ? round(($n['blockage_km']/$section['distance_km'])*100) : 0;
-                ?>
-                <tr>
-                    <td><strong><?= htmlspecialchars($n['driver_name']) ?></strong></td>
-                    <td><?= $n['car_number']?'#'.$n['car_number']:'' ?></td>
-                    <td><span style="font-family:'JetBrains Mono',monospace;"><?= number_format($n['blockage_km'],3) ?> km</span></td>
-                    <td>
-                        <span style="font-family:'JetBrains Mono',monospace;"><?= $pct ?>%</span>
-                        <div class="ratio-bar"><div class="ratio-fill" style="width:<?= $pct ?>%"></div></div>
-                    </td>
-                    <td><span style="font-family:'JetBrains Mono',monospace;color:var(--mist);"><?= fmtTime($n['best_ref_seconds']) ?></span></td>
-                    <td><strong style="font-family:'JetBrains Mono',monospace;color:var(--amber);font-size:1rem;"><?= fmtTime($n['total_seconds']) ?></strong></td>
-                    <td><span class="badge-notional">Notional</span></td>
-                </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
-    <?php endif; ?>
-
-    <?php else: ?>
-    <div class="panel">
-        <div style="text-align:center;padding:60px 20px;color:var(--mist);">
-            <i class="fas fa-road-barrier" style="font-size:3rem;color:var(--amber);opacity:0.4;display:block;margin-bottom:16px;"></i>
-            <p>Select an event and stage above to begin.</p>
-        </div>
-    </div>
-    <?php endif; ?>
-
+<div class="card">
+  <h2>Event and stage</h2>
+  <form method="get" class="row">
+    <div><label>Event<select name="event_id" onchange="this.form.section_id.value='';this.form.submit()">
+      <?php foreach ($events as $e): ?><option value="<?= (int)$e['id'] ?>" <?= (int)$e['id'] === $eventId ? 'selected' : '' ?>><?= h($e['event_name']) ?> · <?= h($e['event_date']) ?></option><?php endforeach; ?>
+    </select></label></div>
+    <div><label>Stage<select name="section_id" onchange="this.form.submit()">
+      <?php foreach ($sections as $s): ?><option value="<?= (int)$s['id'] ?>" <?= (int)$s['id'] === $sectionId ? 'selected' : '' ?>><?= h($s['section_code']) ?> <?= h($s['section_name']) ?> · <?= h($s['distance_km']) ?> km</option><?php endforeach; ?>
+    </select></label></div>
+  </form>
+  <?php if (!$sections): ?><p class="warn">This event has no stages (cancelled stages are not listed: they do not count in the results).</p><?php endif; ?>
 </div>
 
 <?php if ($section): ?>
-<script>
-// Stage data from PHP
-const STAGE = {
-    startLat:  <?= floatval($section['start_lat']) ?>,
-    startLng:  <?= floatval($section['start_lng']) ?>,
-    endLat:    <?= floatval($section['end_lat']) ?>,
-    endLng:    <?= floatval($section['end_lng']) ?>,
-    distanceKm: <?= floatval($section['distance_km']) ?>,
-};
-
-// Best times per driver (for JS preview)
-const DRIVER_BESTS = {
-    <?php foreach ($devices as $dev):
-        $b = $pdo->prepare("
-            SELECT MIN(st.total_seconds) as best_secs
-            FROM section_times st
-            JOIN rally_sections s ON st.section_id=s.id
-            WHERE st.device_id=? AND s.event_id=? AND st.section_id!=? AND st.status='completed'
-        ");
-        $b->execute([$dev['id'], $eventId, $sectionId]);
-        $bv = $b->fetchColumn() ?: 0;
-    ?>
-    <?= $dev['id'] ?>: <?= intval($bv) ?>,
+<form method="post" id="nf">
+<input type="hidden" name="token" value="<?= h($token) ?>">
+<div class="card">
+  <h2>1 · Crews affected</h2>
+  <p class="hint">Tick every crew that was stopped or held up. Each one gets a notional time for the <b>whole stage</b>. A notional time replaces any other time of that crew on this stage (tracker, marshal app or manual). Crews you do not tick keep their own time and are used to work out the suggestion.</p>
+  <?php if ($unlisted): ?><p class="warn">Car(s) <?= h(implode(', ', array_map(fn($c) => "#$c", $unlisted))) ?> have a marshal-app time but are not on the entry list (Cars/Crews), so they cannot get a notional time until they are added there.</p><?php endif; ?>
+  <div class="methods">
+    <label><input type="radio" name="method" value="fastest" checked><span><b>Fastest time</b><span class="sugg">The fastest stage time of the crews who finished.</span></span></label>
+    <label><input type="radio" name="method" value="class"><span><b>Fastest time in the crew's class</b><span class="sugg">The fastest finisher in the same class. If nobody in that class finished, the overall fastest.</span></span></label>
+  </div>
+  <p class="hint">The Clerk of the Course decides. To give a crew a different time, type it in its box (m:ss.s, for example 3:12.5). A crew that already has a notional time shows it in its box; clear the box to use the suggestion.</p>
+  <div class="tw"><table>
+    <thead><tr><th><input type="checkbox" id="all" title="Tick all"></th><th>Car</th><th>Crew</th><th class="hm">Class</th><th>On this stage now</th><th>Notional time</th></tr></thead>
+    <tbody>
+    <?php foreach ($crews as $c): ?>
+      <tr data-id="<?= $c['id'] ?>">
+        <td><input type="checkbox" name="crew[]" value="<?= $c['id'] ?>" class="pick" <?= $c['state'] === 'notional' ? 'checked' : '' ?>></td>
+        <td><b>#<?= h($c['car']) ?></b></td>
+        <td><?= h($c['name']) ?><?= $c['co'] ? '<br><span class="sugg">' . h($c['co']) . '</span>' : '' ?></td>
+        <td class="hm"><?= h($c['cls']) ?></td>
+        <td><?php
+          if ($c['state'] === 'time') echo '<span class="mono">' . fmt_t($c['t']) . '</span> <span class="tag green">' . h($srcName[$c['src']] ?? $c['src']) . '</span>';
+          elseif ($c['state'] === 'notional') echo '<span class="mono">' . fmt_t($c['t']) . '</span> <span class="tag blue">notional</span>';
+          elseif ($c['state'] === 'none') echo '<span class="sugg">no time</span>';
+          else echo '<span class="tag red">' . h(strtoupper($c['state'])) . '</span>';
+        ?></td>
+        <td><input type="text" class="t-in mono" name="time[<?= $c['id'] ?>]" inputmode="decimal" placeholder="—" value="<?= $c['state'] === 'notional' ? h(fmt_t($c['t'])) : '' ?>" disabled> <span class="sugg" id="s<?= $c['id'] ?>"></span></td>
+      </tr>
     <?php endforeach; ?>
-};
+    </tbody>
+  </table></div>
+</div>
 
-// Stage average for drivers with no personal best
-<?php
-$avgStmt = $pdo->prepare("SELECT AVG(total_seconds) as a FROM section_times WHERE section_id=? AND status='completed'");
-$avgStmt->execute([$sectionId]);
-$stageAvg = intval($avgStmt->fetchColumn() ?: 0);
-?>
-const STAGE_AVG_SECS = <?= $stageAvg ?>;
+<div class="card">
+  <h2>2 · Where the road was blocked (record only)</h2>
+  <p class="hint">Optional. Click the map where the stage was blocked. This is kept with the notional times as a record; it does not change the times.<?= empty($section['route_waypoints']) ? ' This stage has no route line, so the km is a straight line from the start and only approximate: correct it if you know the road km.' : ' The km is measured along the stage route.' ?></p>
+  <div id="map"></div>
+  <div class="row">
+    <div><label>Km from the start<input type="number" step="0.01" min="0" name="blockage_km" id="bkm"></label></div>
+    <div><label>Latitude<input type="text" name="blockage_lat" id="blat" readonly></label></div>
+    <div><label>Longitude<input type="text" name="blockage_lng" id="blng" readonly></label></div>
+  </div>
+  <label style="margin-top:10px">Reason<textarea name="reason" placeholder="e.g. Stage stopped at 14:32 after car #12 went off and blocked the road at km 8.4"><?= h($lastReason) ?></textarea></label>
+  <div class="savebar">
+    <button type="submit" name="save_notional" value="1" id="save" disabled>Save notional times</button>
+    <span class="sugg" id="count">No crew ticked.</span>
+  </div>
+</div>
+</form>
 
-let map, startMarker, endMarker, blockageMarker = null;
-let blockageLatLng = null;
-
-// Haversine distance in km
-function haversineKm(lat1, lng1, lat2, lng2) {
-    const R = 6371;
-    const dLat = (lat2-lat1)*Math.PI/180;
-    const dLng = (lng2-lng1)*Math.PI/180;
-    const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-}
-
-// Project click point onto the start→end line segment (km along stage)
-function distAlongStage(clickLat, clickLng) {
-    // Simple: haversine from stage start to clicked point
-    // This gives a reasonable approximation for the distance the driver covered
-    const d = haversineKm(STAGE.startLat, STAGE.startLng, clickLat, clickLng);
-    // Clamp to stage distance
-    return Math.min(d, STAGE.distanceKm);
-}
-
-function fmtTime(s) {
-    if (!s) return '—';
-    return Math.floor(s/60) + ':' + String(Math.floor(s)%60).padStart(2,'0');
-}
-
-function recalcAll() {
-    const km = parseFloat(document.getElementById('fBlockageKm').value) || 0;
-    const ratio = STAGE.distanceKm > 0 ? km / STAGE.distanceKm : 0;
-    const hasMark = km > 0;
-    const hasCbs = document.querySelectorAll('.driver-cb:checked').length > 0;
-    document.getElementById('saveBtn').disabled = !(hasMark && hasCbs);
-
-    document.querySelectorAll('.driver-check-row').forEach(row => {
-        const devId = row.querySelector('.driver-cb').value;
-        const ref = DRIVER_BESTS[devId] || STAGE_AVG_SECS;
-        const notional = ref ? Math.round(ref * ratio) : 0;
-        const el = document.getElementById('notional_' + devId);
-        if (el) {
-            el.textContent = km > 0 && ref ? fmtTime(notional) : '—';
-        }
-    });
-}
-
-function placeBlockage(latlng) {
-    blockageLatLng = latlng;
-    const km = distAlongStage(latlng.lat(), latlng.lng());
-    const pct = STAGE.distanceKm > 0 ? (km / STAGE.distanceKm * 100) : 0;
-
-    document.getElementById('fBlockageKm').value  = km.toFixed(3);
-    document.getElementById('fBlockageLat').value = latlng.lat();
-    document.getElementById('fBlockageLng').value = latlng.lng();
-    document.getElementById('blockageKmDisplay').textContent = km.toFixed(2);
-    document.getElementById('blockagePctDisplay').textContent = pct.toFixed(0);
-    document.getElementById('ratioFill').style.width = pct.toFixed(0) + '%';
-    document.getElementById('blockageReadout').style.display = '';
-    document.getElementById('noMarkerMsg').style.display = 'none';
-
-    // Blockage marker
-    if (blockageMarker) blockageMarker.setMap(null);
-    blockageMarker = new google.maps.Marker({
-        position: latlng, map,
-        icon: {
-            path: google.maps.SymbolPath.CIRCLE,
-            scale: 14,
-            fillColor: '#D7263D', fillOpacity: 1,
-            strokeColor: '#fff', strokeWeight: 3,
-        },
-        title: 'Blockage point — ' + km.toFixed(2) + ' km from start',
-        zIndex: 10,
-    });
-
-    // Pulse circle around blockage point
-    new google.maps.Circle({
-        center: latlng, map, radius: 300,
-        fillColor: '#D7263D', fillOpacity: 0.15,
-        strokeColor: '#D7263D', strokeOpacity: 0.5, strokeWeight: 2,
-    });
-
-    recalcAll();
-}
-
-function initMap() {
-    const center = { lat: STAGE.startLat, lng: STAGE.startLng };
-    map = new google.maps.Map(document.getElementById('map'), {
-        center, zoom: 13,
-        mapTypeId: 'roadmap',
-        gestureHandling: 'greedy',
-        streetViewControl: false,
-    });
-
-    // Stage start marker
-    startMarker = new google.maps.Marker({
-        position: { lat: STAGE.startLat, lng: STAGE.startLng }, map,
-        icon: { url: 'https://maps.google.com/mapfiles/ms/icons/green-dot.png', scaledSize: new google.maps.Size(36,36) },
-        title: 'Stage Start',
-        label: { text: 'S', color: 'white', fontWeight: 'bold' },
-    });
-
-    // Stage finish marker
-    endMarker = new google.maps.Marker({
-        position: { lat: STAGE.endLat, lng: STAGE.endLng }, map,
-        icon: { url: 'https://maps.google.com/mapfiles/ms/icons/red-dot.png', scaledSize: new google.maps.Size(36,36) },
-        title: 'Stage Finish',
-        label: { text: 'F', color: 'white', fontWeight: 'bold' },
-    });
-
-    // Stage line
-    new google.maps.Polyline({
-        path: [{ lat: STAGE.startLat, lng: STAGE.startLng }, { lat: STAGE.endLat, lng: STAGE.endLng }],
-        geodesic: true, strokeColor: '#D9831E', strokeOpacity: 0.85, strokeWeight: 5, map,
-    });
-
-    // Fit map to stage
-    const bounds = new google.maps.LatLngBounds();
-    bounds.extend({ lat: STAGE.startLat, lng: STAGE.startLng });
-    bounds.extend({ lat: STAGE.endLat, lng: STAGE.endLng });
-    map.fitBounds(bounds);
-
-    // Click to place blockage
-    map.addListener('click', e => placeBlockage(e.latLng));
-}
-
-function toggleAll(cb) {
-    document.querySelectorAll('.driver-cb').forEach(c => c.checked = cb.checked);
-    recalcAll();
-}
-
-window.initMap = initMap;
-</script>
-<script src="https://maps.googleapis.com/maps/api/js?key=<?= $googleKey ?>&callback=initMap&loading=async" async defer></script>
+<div class="card">
+  <h2>Notional times on <?= h($section['section_code']) ?></h2>
+  <?php if (!$existing): ?><p class="hint">None yet.</p><?php else: ?>
+  <div class="tw"><table>
+    <thead><tr><th>Car</th><th>Crew</th><th>Time</th><th>Why</th><th>Blocked at</th><th>Saved</th><th></th></tr></thead>
+    <tbody><?php foreach ($existing as $n): ?>
+      <tr><td><b>#<?= h($n['car_number']) ?></b></td><td><?= h($n['driver_name']) ?></td><td class="mono"><?= fmt_t($n['total_seconds']) ?></td>
+        <td style="max-width:420px"><?= h($n['notional_reason']) ?></td>
+        <td class="mono"><?= $n['blockage_km'] !== null ? h(number_format((float)$n['blockage_km'], 2)) . ' km' : '—' ?></td>
+        <td class="sugg"><?= h(substr((string)$n['created_at'], 0, 16)) ?></td>
+        <td><form method="post" onsubmit="return confirm('Remove the notional time of car #<?= h($n['car_number']) ?>?')"><input type="hidden" name="token" value="<?= h($token) ?>"><input type="hidden" name="remove_id" value="<?= (int)$n['id'] ?>"><button class="sec sm">Remove</button></form></td></tr>
+    <?php endforeach; ?></tbody>
+  </table></div>
+  <?php endif; ?>
+</div>
 <?php endif; ?>
+</main>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+<?php if ($section): ?>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const CREWS = <?= json_encode(array_map(fn($c) => ['id' => $c['id'], 'car' => $c['car'], 'cls' => $c['cls'], 't' => $c['state'] === 'time' ? $c['t'] : 0], $crews)) ?>;
+const STAGE = <?= json_encode(['a' => [(float)($section['start_lat'] ?? 0), (float)($section['start_lng'] ?? 0)], 'b' => [(float)($section['end_lat'] ?? 0), (float)($section['end_lng'] ?? 0)], 'km' => (float)($section['distance_km'] ?? 0), 'route' => (string)($section['route_waypoints'] ?? '')]) ?>;
+const fmt = s => { if (!s) return '—'; s = Math.round(s * 10) / 10; const m = Math.floor(s / 60); return m + ':' + (s - m * 60).toFixed(1).padStart(4, '0'); };
+const picks = [...document.querySelectorAll('.pick')];
+function picked() { return new Set(picks.filter(p => p.checked).map(p => +p.value)); }
+function refresh() {
+  const on = picked(), method = document.querySelector('input[name=method]:checked').value;
+  const fin = CREWS.filter(c => c.t > 0 && !on.has(c.id)).sort((a, b) => a.t - b.t);
+  let missing = 0;
+  CREWS.forEach(c => {
+    const row = document.querySelector('tr[data-id="' + c.id + '"]'), inp = row.querySelector('.t-in'), s = document.getElementById('s' + c.id);
+    const isOn = on.has(c.id); row.classList.toggle('on', isOn); inp.disabled = !isOn;
+    if (!isOn) { s.textContent = ''; inp.placeholder = '—'; return; }
+    let ref = method === 'class' ? fin.find(f => f.cls && f.cls === c.cls) : null, note = ref ? 'fastest in ' + c.cls : 'fastest';
+    if (!ref) ref = fin[0];
+    if (ref) { inp.placeholder = fmt(ref.t); s.textContent = note + ': #' + ref.car; }
+    else { inp.placeholder = 'type a time'; s.textContent = 'nobody finished yet'; if (!inp.value.trim()) missing++; }
+  });
+  document.getElementById('save').disabled = !on.size;
+  document.getElementById('count').textContent = on.size ? on.size + ' crew(s) ticked. ' + (missing ? missing + ' still need a time typed in.' : 'Empty boxes use the suggested time.') : 'No crew ticked.';
+}
+picks.forEach(p => p.addEventListener('change', refresh));
+document.querySelectorAll('input[name=method]').forEach(p => p.addEventListener('change', refresh));
+document.getElementById('all').addEventListener('change', e => { picks.forEach(p => p.checked = e.target.checked); refresh(); });
+refresh();
+
+// Map: the stage, and a click marks the blockage (km along the route when the stage has one)
+function decode(str) { const pts = []; let i = 0, lat = 0, lng = 0; while (i < str.length) { for (const k of [0, 1]) { let b, sh = 0, r = 0; do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32); const d = (r & 1) ? ~(r >> 1) : (r >> 1); if (k) lng += d; else lat += d; } pts.push([lat / 1e5, lng / 1e5]); } return pts; }
+function hav(a, b) { const R = 6371, t = Math.PI / 180, dl = (b[0] - a[0]) * t, dn = (b[1] - a[1]) * t; const x = Math.sin(dl / 2) ** 2 + Math.cos(a[0] * t) * Math.cos(b[0] * t) * Math.sin(dn / 2) ** 2; return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x)); }
+let route = []; try { if (STAGE.route) route = decode(STAGE.route); } catch (e) { route = []; }
+const okA = STAGE.a[0] && STAGE.a[1];
+if (window.L && (okA || route.length)) {
+  const map = L.map('map'); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+  const line = route.length > 1 ? route : [STAGE.a, STAGE.b].filter(p => p[0] && p[1]);
+  if (line.length > 1) { L.polyline(line, { color: '#E10600', weight: 4 }).addTo(map); map.fitBounds(line, { padding: [20, 20] }); } else map.setView(line[0], 14);
+  if (okA) L.marker(STAGE.a, { title: 'Start' }).addTo(map).bindTooltip('Start');
+  let mk = null;
+  map.on('click', e => {
+    const p = [e.latlng.lat, e.latlng.lng]; let km;
+    if (route.length > 1) { let best = 1e9, acc = 0; km = 0; for (let i = 0; i < route.length; i++) { if (i) acc += hav(route[i - 1], route[i]); const d = hav(route[i], p); if (d < best) { best = d; km = acc; } } }
+    else km = Math.min(hav(STAGE.a, p), STAGE.km || 1e9);
+    if (mk) mk.setLatLng(e.latlng); else mk = L.circleMarker(e.latlng, { radius: 9, color: '#0B1530', fillColor: '#F59E0B', fillOpacity: 1 }).addTo(map);
+    document.getElementById('bkm').value = km.toFixed(2); document.getElementById('blat').value = p[0].toFixed(6); document.getElementById('blng').value = p[1].toFixed(6);
+  });
+} else document.getElementById('map').outerHTML = '<p class="warn">This stage has no start point or route on the map. Type the km if you know it.</p>';
+</script>
+<?php endif; ?>
 </body>
 </html>
