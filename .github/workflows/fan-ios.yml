@@ -40,10 +40,22 @@ jobs:
           APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
           echo "Built $APP"
           (cd "$(dirname "$APP")" && zip -qry "$GITHUB_WORKSPACE/rally-hub-fan-ios-simulator.zip" "$(basename "$APP")")
+      - name: Build an unsigned IPA for real iPhones (to sign on your own computer, e.g. Sideloadly)
+        run: |
+          WS=$(ls -d ios/*.xcworkspace | head -1); SCHEME=$(basename "$WS" .xcworkspace)
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build-device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > xcodebuild-device.log 2>&1 \
+            || { grep -n -E "error|failed" xcodebuild-device.log | grep -v "warning:" | tail -n 60; exit 1; }
+          APP=$(ls -d build-device/Build/Products/Release-iphoneos/*.app | head -1)
+          rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
+          zip -qry "$GITHUB_WORKSPACE/rally-hub-fan-unsigned.ipa" Payload
+          ls -la "$GITHUB_WORKSPACE/rally-hub-fan-unsigned.ipa"
       - uses: actions/upload-artifact@v4
         with:
           name: rally-hub-fan-ios-simulator
-          path: rally-hub-fan-ios-simulator.zip
+          path: |
+            rally-hub-fan-ios-simulator.zip
+            rally-hub-fan-unsigned.ipa
           retention-days: 30
       - name: Publish on the fan-ios-simulator-latest release
         working-directory: .
@@ -53,4 +65,4 @@ jobs:
             gh release create fan-ios-simulator-latest -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
               --title "Rally Hub fan app for iPhone Simulator (latest test build)" \
               --notes "For testing on a Mac only: unzip and drag Rally Hub.app onto a running iPhone Simulator. Real iPhones need the signed build from EAS (App Store / TestFlight)."
-          gh release upload fan-ios-simulator-latest rally-hub-fan-ios-simulator.zip -R "$GITHUB_REPOSITORY" --clobber
+          gh release upload fan-ios-simulator-latest rally-hub-fan-ios-simulator.zip rally-hub-fan-unsigned.ipa -R "$GITHUB_REPOSITORY" --clobber
