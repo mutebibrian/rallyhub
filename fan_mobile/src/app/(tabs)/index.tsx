@@ -129,6 +129,8 @@ export default function Home() {
           <Tile icon="eye" color="#16A34A" title="Viewing points" text="Where to watch" lock={!m.isMember} onPress={() => router.push('/viewing')} />
           <Tile icon="navigate" color="#0891B2" title="Directions" text={e.venue || 'Open in Maps'} onPress={directions} />
           <Tile icon="notifications" color="#DB2777" title="Alerts" text="Starts, finishes, leaders" lock={!m.isMember} onPress={() => router.navigate('/alerts')} />
+          <Tile icon="card" color="#7C3AED" title="Supporter card" text="QR card, partner offers" lock={!m.isMember} onPress={() => router.push('/card')} />
+          <Tile icon="star" color="#CA8A04" title="Fan packages" text={m.isMember && !m.onTrial ? 'Your package' : 'Plans and prices'} onPress={() => router.push('/plans')} />
         </View>
 
         {live && feed.length && m.isMember ? (
@@ -249,7 +251,7 @@ function MemberBanner({ onJoin }: { onJoin: () => void }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={st.memberTitle}>{m.onTrial ? `Free trial · ${m.daysLeft} day${m.daysLeft === 1 ? '' : 's'} left` : `${name} is on`}</Text>
-          <Text style={st.memberTxt}>{m.onTrial ? 'Upgrade so nothing stops when it ends.' : `${m.daysLeft} day${m.daysLeft === 1 ? '' : 's'} left · tap for your supporter card`}</Text>
+          <Text style={st.memberTxt}>{m.onTrial ? 'Tap for your supporter card · upgrade before it ends.' : `${m.daysLeft} day${m.daysLeft === 1 ? '' : 's'} left · tap for your supporter card`}</Text>
         </View>
         {m.onTrial ? <Text style={st.upgrade} onPress={() => router.push('/plans')}>Upgrade</Text> : <View style={st.cardPill}><Ionicons name="card" size={14} color={C.red} /><Text style={st.cardPillTxt}>My card</Text></View>}
       </Pressable>
